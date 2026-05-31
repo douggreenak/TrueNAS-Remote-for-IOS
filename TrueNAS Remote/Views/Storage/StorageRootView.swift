@@ -167,7 +167,7 @@ struct StorageRootView: View {
                     }
                 }
                 .listStyle(.insetGrouped)
-                .refreshable { await vm.refreshDatasets() }
+                .refreshable { await vm.refreshDatasets(force: true) }
             }
         }
     }

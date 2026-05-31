@@ -56,26 +56,30 @@ extension TrueNASNetworkManager {
         let params = try JSONSerialization.data(withJSONObject: [[graphItem]])
 
         let raw = try await call(method: "reporting.get_data", params: params)
-        let results = try JSONDecoder.truenas.decode([Response].self, from: raw)
 
-        guard let first = results.first,
-              let rows  = first.data,
-              !rows.isEmpty else { return [] }
+        // Decode and process the (potentially large) time-series payload off-actor
+        // so the actor stays free for other concurrent calls during chart updates.
+        return try await Task.detached {
+            let decoder = JSONDecoder()
+            guard let results = try? decoder.decode([Response].self, from: raw),
+                  let first   = results.first,
+                  let rows    = first.data,
+                  !rows.isEmpty
+            else { return [] }
 
-        // Legend[0] is always "time" — skip it; remaining entries are series names
-        let names = Array((first.legend ?? ["time", "value"]).dropFirst())
-        var series: [ReportingSeries] = names.map { ReportingSeries(name: $0, points: []) }
+            let names = Array((first.legend ?? ["time", "value"]).dropFirst())
+            var series: [ReportingSeries] = names.map { ReportingSeries(name: $0, points: []) }
 
-        for row in rows {
-            // row[0] = Unix timestamp, row[1…] = per-series values
-            guard row.count > 1, let ts = row.first, let timestamp = ts else { continue }
-            let t = Date(timeIntervalSince1970: timestamp)
-            for (i, val) in row.dropFirst().enumerated() {
-                if i < series.count, let v = val {
-                    series[i].points.append(ReportingPoint(time: t, value: v))
+            for row in rows {
+                guard row.count > 1, let ts = row.first, let timestamp = ts else { continue }
+                let t = Date(timeIntervalSince1970: timestamp)
+                for (i, val) in row.dropFirst().enumerated() {
+                    if i < series.count, let v = val {
+                        series[i].points.append(ReportingPoint(time: t, value: v))
+                    }
                 }
             }
-        }
-        return series
+            return series
+        }.value
     }
 }

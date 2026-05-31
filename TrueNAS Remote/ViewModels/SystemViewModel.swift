@@ -15,7 +15,7 @@ class SystemViewModel {
     var activeAlerts: [TrueNASAlert] { alerts.filter { !$0.dismissed }.sorted { $0.level.sortPriority < $1.level.sortPriority } }
     var criticalCount: Int { activeAlerts.filter { $0.level == .critical || $0.level == .error }.count }
 
-    private let network = TrueNASNetworkManager.shared
+    @ObservationIgnored private let network = TrueNASNetworkManager.shared
 
     func refresh() async {
         guard !isLoading else { return }

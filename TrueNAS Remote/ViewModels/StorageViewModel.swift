@@ -11,7 +11,9 @@ class StorageViewModel {
     var isLoading    = false
     var errorMessage : String?
 
-    private let network = TrueNASNetworkManager.shared
+    @ObservationIgnored private let network = TrueNASNetworkManager.shared
+    /// Timestamp of last successful dataset fetch — used to skip redundant tab-switch fetches.
+    @ObservationIgnored private var datasetsLastLoaded: Date?
 
     func refresh() async {
         guard !isLoading else { return }
@@ -90,8 +92,18 @@ class StorageViewModel {
         catch { /* silent — dashboard shows "Loading" until full refresh */ }
     }
 
-    func refreshDatasets(pool: String? = nil) async {
-        do { datasets = try await network.fetchDatasets(pool: pool) }
+    /// Fetches datasets. Skips the network call if data was loaded within the last
+    /// 30 seconds to avoid redundant fetches on repeated Datasets tab visits.
+    /// Pass `force: true` (e.g. from pull-to-refresh) to bypass the staleness check.
+    func refreshDatasets(pool: String? = nil, force: Bool = false) async {
+        if !force,
+           !datasets.isEmpty,
+           let last = datasetsLastLoaded,
+           Date().timeIntervalSince(last) < 30 { return }
+        do {
+            datasets = try await network.fetchDatasets(pool: pool)
+            datasetsLastLoaded = Date()
+        }
         catch { errorMessage = error.localizedDescription }
     }
 

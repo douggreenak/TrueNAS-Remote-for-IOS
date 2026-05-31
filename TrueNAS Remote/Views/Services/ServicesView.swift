@@ -3,6 +3,7 @@ import SwiftUI
 struct ServicesView: View {
     @Environment(ServicesViewModel.self)  private var vm
     @Environment(SettingsViewModel.self)  private var settings
+    @Environment(\.isCompactMode)        private var isCompactMode
     @State private var segment = 0   // 0=Apps 1=Services 2=VMs
     @State private var searchText = ""
 
@@ -106,6 +107,7 @@ struct ServicesView: View {
                     NavigationLink(destination: AppDetailView(app: app, vm: vm)) {
                         AppListRow(app: app)
                     }
+                    .compactListRow(isCompactMode)
                 }
                 .listStyle(.insetGrouped)
                 .refreshable { await vm.refresh() }
@@ -128,8 +130,10 @@ struct ServicesView: View {
                 Section("Running (\(running.count))") {
                     ForEach(running) { svc in
                         ServiceRow(service: svc) { action in
+                            Haptics.impact(.medium)
                             Task { await vm.controlService(svc, action: action) }
                         }
+                        .compactListRow(isCompactMode)
                     }
                 }
             }
@@ -137,8 +141,10 @@ struct ServicesView: View {
                 Section("Stopped (\(stopped.count))") {
                     ForEach(stopped) { svc in
                         ServiceRow(service: svc) { action in
+                            Haptics.impact(.medium)
                             Task { await vm.controlService(svc, action: action) }
                         }
+                        .compactListRow(isCompactMode)
                     }
                 }
             }
@@ -159,8 +165,10 @@ struct ServicesView: View {
             } else {
                 List(vm.vms) { vm_ in
                     VMRow(vm: vm_) { action in
+                        Haptics.impact(.medium)
                         Task { await vm.controlVM(vm_, action: action) }
                     }
+                    .compactListRow(isCompactMode)
                 }
                 .listStyle(.insetGrouped)
                 .refreshable { await vm.refresh() }
@@ -278,6 +286,7 @@ struct AppDetailView: View {
             Section("Controls") {
                 if app.status != .running {
                     Button {
+                        Haptics.impact()
                         Task { await vm.controlApp(app, action: "start") }
                     } label: {
                         Label("Start App", systemImage: "play.fill")
@@ -300,6 +309,7 @@ struct AppDetailView: View {
                 }
                 if app.updateAvailable {
                     Button {
+                        Haptics.impact()
                         Task { await vm.controlApp(app, action: "upgrade") }
                     } label: {
                         Label("Upgrade Available", systemImage: "arrow.up.circle.fill")
@@ -334,6 +344,7 @@ struct AppDetailView: View {
             if let a = pendingAction {
                 Button(a == "stop" ? "Stop App" : "Restart App",
                        role: a == "stop" ? .destructive : .none) {
+                    Haptics.warning()
                     Task { await vm.controlApp(app, action: a) }
                 }
             }

@@ -11,11 +11,11 @@ class NetworkViewModel {
     var isLoading    = false
     var errorMessage : String?
 
-    // Track previous fetch to compute per-second rates
-    private var previousInterfaceBytes: [String: (rx: Int64, tx: Int64)] = [:]
-    private var lastFetchTime: Date?
+    // Internal tracking vars — not observed by any view
+    @ObservationIgnored private var previousInterfaceBytes: [String: (rx: Int64, tx: Int64)] = [:]
+    @ObservationIgnored private var lastFetchTime: Date?
 
-    private let network = TrueNASNetworkManager.shared
+    @ObservationIgnored private let network = TrueNASNetworkManager.shared
 
     func refresh() async {
         guard !isLoading else { return }
@@ -31,6 +31,11 @@ class NetworkViewModel {
 
             let now = Date()
             let dt  = lastFetchTime.map { now.timeIntervalSince($0) } ?? 0
+
+            // Build O(1) lookup for existing traffic history before the map
+            let historyByID: [String: [TrafficSample]] = Dictionary(uniqueKeysWithValues:
+                interfaces.map { ($0.id, $0.trafficHistory) }
+            )
 
             // Enrich each interface with computed per-second rates + rolling history
             interfaces = rawIfaces.map { iface in
@@ -48,7 +53,7 @@ class NetworkViewModel {
                 }
 
                 // Rolling 60-sample history (one per refresh)
-                let prevHistory = interfaces.first(where: { $0.id == iface.id })?.trafficHistory ?? []
+                let prevHistory = historyByID[iface.id] ?? []
                 let newSample   = TrafficSample(time: now, inBytes: inRate, outBytes: outRate)
                 let history     = Array((prevHistory + [newSample]).suffix(60))
 

@@ -455,6 +455,121 @@ TrueNAS Remote/
 - [x] Build clean after Session 2 API fixes — BUILD SUCCEEDED (2026-05-24)
 - [x] Build clean after Session 3 nav + loading fixes — BUILD SUCCEEDED (2026-05-24)
 - [x] Build clean after Session 4 WebSocket migration — BUILD SUCCEEDED (2026-05-26)
+- [x] Build clean after Session 7 polish & 20-item mega-list — BUILD SUCCEEDED (2026-05-28)
+- [x] Build clean after Session 8 performance / lag fixes — BUILD SUCCEEDED (2026-05-30)
+
+---
+
+## Performance & Lag Fixes (2026-05-30 — Session 8)
+
+### Root causes identified and fixed
+
+**1. Actor held during JSON parsing in `_receiveLoop` (CRITICAL)**
+`TrueNASNetworkManager._receiveLoop` parsed every WebSocket message synchronously on
+the actor using `JSONSerialization.jsonObject()` + `JSONSerialization.data()` (double
+serialization). For large responses (reporting data, audit log, datasets), this held the
+actor exclusively for 10–100 ms, queuing every other concurrent API call behind it.
+- **Fix**: moved all parsing into `nonisolated static func _parseMessage(_:)` called via
+  `Task.detached { ... }`. The actor is free during the await; only the fast dict lookup
+  + continuation resume happens on the actor.
+
+**2. Actor held during JSON decoding in `call<T>()`**
+The typed `call<T: Decodable>()` decoded the response while holding the actor.
+- **Fix**: marked it `nonisolated`; creates an inline `JSONDecoder` and decodes on the
+  cooperative thread pool after the actor returns the raw `Data`. Also eliminates the
+  existing `@MainActor`-isolated `JSONDecoder.truenas` warning at that call site.
+
+**3. Reporting response decode on actor (CRITICAL — largest payloads)**
+`fetchReporting()` used the raw `call()` (returns `Data`) and then decoded + processed
+rows synchronously on the actor. Reporting responses are the largest in the app (all
+time-series data points).
+- **Fix**: wrapped the entire `JSONDecoder.decode + row processing` loop in
+  `Task.detached { ... }.value` inside `fetchReporting()`. Actor is free during all chart
+  data processing.
+
+**4. Datasets re-fetched on every Datasets tab visit**
+`StorageRootView` has `.task(id: segment) { if segment == 2 { await vm.refreshDatasets() } }`
+that fires on every switch to the Datasets tab — no staleness guard.
+- **Fix**: added `@ObservationIgnored private var datasetsLastLoaded: Date?` to
+  `StorageViewModel`; `refreshDatasets(force:)` skips the network call if data was loaded
+  within 30 seconds. Pull-to-refresh passes `force: true` to bypass the check.
+
+**5. Extra interface round-trip on every Dashboard poll**
+`DashboardViewModel.refreshCharts()` called `network.fetchInterfaces()` on every refresh
+cycle just to discover the primary interface name.
+- **Fix**: added `@ObservationIgnored private var cachedPrimaryInterface: String?`; only
+  fetches interfaces on first call; subsequent polls reuse the cached name. `resetCaches()`
+  clears it on server switch.
+
+**6. `@Observable` tracking overhead on private constants**
+All 9 ViewModels had `private let network = TrueNASNetworkManager.shared` tracked by the
+`@Observable` macro, generating unnecessary getter/setter observation wrappers.
+- **Fix**: added `@ObservationIgnored` to `private let network` (all 9 ViewModels),
+  `private var previousInterfaceBytes` and `private var lastFetchTime` (NetworkViewModel),
+  and `private let defaults` (SettingsViewModel).
+
+**7. O(n²) interface history lookup**
+`NetworkViewModel.refresh()` used `interfaces.first(where: { $0.id == iface.id })` inside
+a `.map`, making it O(n²) for n interfaces.
+- **Fix**: builds a `[String: [TrafficSample]]` dictionary once before the map; O(1) lookup.
+
+### Files changed
+- `Networking/TrueNASNetworkManager.swift` — `ParsedMessage` struct, `_parseMessage()` off-actor helper, `_receiveLoop` refactored with `Task.detached`, `call<T>()` made `nonisolated`
+- `Networking/TrueNASNetworkManager+Reporting.swift` — `fetchReporting()` decodes in `Task.detached`
+- `ViewModels/NetworkViewModel.swift` — `@ObservationIgnored` on tracking vars + O(1) history dict
+- `ViewModels/DashboardViewModel.swift` — `@ObservationIgnored` + `cachedPrimaryInterface` + `resetCaches()`
+- `ViewModels/StorageViewModel.swift` — `@ObservationIgnored` + `refreshDatasets(force:)` staleness guard
+- `ViewModels/ServicesViewModel.swift` — `@ObservationIgnored` on network
+- `ViewModels/SharesViewModel.swift` — `@ObservationIgnored` on network
+- `ViewModels/DataProtectionViewModel.swift` — `@ObservationIgnored` on network
+- `ViewModels/ReportingViewModel.swift` — `@ObservationIgnored` on network
+- `ViewModels/SystemViewModel.swift` — `@ObservationIgnored` on network
+- `ViewModels/SettingsViewModel.swift` — `@ObservationIgnored` on network + defaults
+- `Views/Dashboard/DashboardView.swift` — calls `vm.resetCaches()` on server switch
+- `Views/Storage/StorageRootView.swift` — pull-to-refresh passes `force: true`
+
+---
+
+## 20-Item Polish Mega-List (2026-05-27–28 — Sessions 6 & 7)
+
+### Status of all 20 items
+
+| # | Item | Status | Notes |
+|---|------|--------|-------|
+| 1 | Home screen shows "no pools found" incorrectly | ✅ Fixed | `refreshPoolsOnly()` called from `DashboardView.startPolling()` |
+| 2 | RAM indicator should NOT change color | ✅ Fixed | RAM ring hardcoded `.purple`; CPU still changes color with load |
+| 3 | Move graphs below rings to detail views | ✅ Fixed | Sparklines removed from Dashboard cards; live in `CPUDetailView`/`MemoryDetailView` |
+| 4 | Polish graphs | ✅ Done | `ReportingChartCard` redesigned: current-value headline, endpoint dot, avg reference line, chart background tint, thinner grid lines, richer gradient fill, line stroke 1.5pt, improved legend style |
+| 5 | UI freezes on refresh | ✅ Fixed | 15-s per-call timeout; fast/slow path split in DashboardViewModel; preconnect on launch |
+| 6 | Search bar causes tabs to jump | ✅ Fixed | `.searchable()` replaced with custom inline search bar in `safeAreaInset` VStack |
+| 7 | Disk info too cramped | ✅ Improved | DiskListRow redesigned with pool badge, status dot, error count, temperature inline |
+| 8 | Collapse/expand for datasets/pools | ✅ Fixed | `@State collapsedDatasets: Set<String>` + chevron button in `DatasetTreeRow` |
+| 9 | Tab flicker when switching | ✅ Fixed | `.animation(.none, value: segment)` on `tabContent` in all 6 tabbed views |
+| 10 | Network traffic shows 0 | ✅ Fixed | Delta-based rates with `previousInterfaceBytes` dict + timestamps in `NetworkViewModel` |
+| 11 | Time range picker on every graph | ✅ Done | Reporting tab: global segmented picker; CPUDetailView & MemoryDetailView: local time-range picker that re-fetches on change |
+| 12 | "Are you sure" confirmations | ✅ Done | `confirmationDialog` on Stop/Restart in `ServiceRow`, `VMRow`, `AppDetailView` |
+| 13 | Multiple server support + quick switch | ✅ Done | `ServerProfile` model in `SettingsViewModel`; server list in Settings with add/edit/delete; server switcher chip in Dashboard toolbar; `ServerSwitcherSheet`; legacy credential migration on first launch |
+| 14 | Widgets (WidgetKit) | ⏭ Skipped | Requires new Xcode extension target; deferred |
+| 15 | Title/back arrow in wrong section | ✅ Fixed | `.toolbarTitleDisplayMode(.inline)` applied to all 9 tab root views and NavigationStack wrappers in `MainTabView` |
+| 16 | Replication/Cloud Sync too cluttered | ✅ Fixed | `ReplicationDetailView` + `CloudSyncDetailView` pushed via `NavigationLink` from list rows |
+| 17 | Apps tab appears first in Services | ✅ Fixed | Tab order in `ServicesView`: Apps (0), Services (1), VMs (2) |
+| 18 | Click into individual app | ✅ Fixed | `AppDetailView` with Start/Stop/Restart controls + `confirmationDialog` |
+| 19 | Tab scrolling resets to front | ✅ Fixed | `ScrollViewReader` + `.onChange(of: segment) { proxy.scrollTo(new, anchor: .center) }` in all 6 tabbed views |
+| 20 | More customization | ✅ Done | Haptic feedback toggle + compact mode toggle in Settings; `Haptics.swift` static helper reads UserDefaults; compact mode injected via `EnvironmentKey` from app root; `compactListRow()` view modifier applied to Services/VMs/Apps rows |
+
+### Key files changed this session (7)
+
+- **`ViewModels/SettingsViewModel.swift`** — Complete rewrite: `ServerProfile` struct (Codable, Identifiable), `servers: [ServerProfile]`, `activeServerID`, `serverSwitchToken`, `addServer/updateServer/deleteServer/switchToServer` methods, legacy credential migration, `hapticsEnabled` + `compactMode` toggles
+- **`Views/Settings/SettingsView.swift`** — Complete rewrite: Servers section (list + swipe actions + Add/Edit sheets), server switcher picker, Customisation section (haptics + compact mode toggles); `ServerEditSheet` modal
+- **`Views/Dashboard/DashboardView.swift`** — Server switcher chip in `.topBarLeading` toolbar; `ServerSwitcherSheet`; `Haptics.selection()` on switch; `rangeXAxis(for:)` View extension; `CPUDetailView` + `MemoryDetailView` both gained `@State timeRange` + range picker segmented control + `.task(id: timeRange)` refetch; `fetchCPUHistory`, `fetchMemoryHistory`, `fetchARCHistory`, `fetchTemperatureHistory` called for non-hourly ranges
+- **`ViewModels/DashboardViewModel.swift`** — Added `fetchCPUHistory`, `fetchMemoryHistory`, `fetchARCHistory`, `fetchTemperatureHistory` methods (range-aware, called from detail views)
+- **`Views/Reporting/ReportingView.swift`** — `ReportingChartCard` redesigned: current-value header, endpoint `PointMark`, average `RuleMark`, gradient `AreaMark`, 1.5pt `lineStyle`, chart plot background tint, finer axis lines with `StrokeStyle`, improved legend with rect swatches, `formatValue()` helper
+- **`Views/Components/Haptics.swift`** — NEW: static `Haptics` enum with `.impact()`, `.success()`, `.warning()`, `.error()`, `.selection()` — reads `hapticsEnabled` from `UserDefaults`
+- **`Views/Components/CompactMode.swift`** — NEW: `isCompactMode: Bool` environment key + `compactListRow(_ compact: Bool)` view modifier
+- **`TrueNAS_RemoteApp.swift`** — Added `.environment(\.isCompactMode, settings.compactMode)` injection
+- **`Views/Shares/SharesView.swift`** — `Haptics.impact(.light)` on SMB toggle
+- **`Views/Services/ServicesView.swift`** — `@Environment(\.isCompactMode)`; `Haptics.impact()` on all service/VM/app actions; `compactListRow()` on all rows; `Haptics.warning()` on Stop/Restart confirm
+- **`Views/DataProtection/DataProtectionView.swift`** — `Haptics.impact()` on all Run Now buttons
 
 ---
 

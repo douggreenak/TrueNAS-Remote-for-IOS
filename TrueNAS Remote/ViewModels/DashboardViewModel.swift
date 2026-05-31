@@ -13,7 +13,9 @@ class DashboardViewModel {
     var isLoadingCharts = false   // true while background reporting fetch is running
     var errorMessage    : String?
 
-    private let network = TrueNASNetworkManager.shared
+    @ObservationIgnored private let network = TrueNASNetworkManager.shared
+    /// Cached after first discovery so subsequent polls skip the extra interface fetch.
+    @ObservationIgnored private var cachedPrimaryInterface: String?
 
     // MARK: - Fast path
 
@@ -91,12 +93,14 @@ class DashboardViewModel {
         // Temperature: prefer aggregate 'cpu' series; fall back to first core
         temperatures = (tempData.first(where: { $0.name == "cpu" }) ?? tempData.first)?.points ?? []
 
-        // Network sparkline: discover primary active interface then fetch its reporting.
-        // Sequential by necessity (need the interface name before fetching data).
+        // Network sparkline: discover primary active interface on first call, then
+        // re-use the cached name so subsequent polls skip the extra round-trip.
         do {
-            let ifaces  = try await network.fetchInterfaces()
-            let primary = ifaces.first(where: { $0.linkState }) ?? ifaces.first
-            if let name = primary?.name {
+            if cachedPrimaryInterface == nil {
+                let ifaces = try await network.fetchInterfaces()
+                cachedPrimaryInterface = (ifaces.first(where: { $0.linkState }) ?? ifaces.first)?.name
+            }
+            if let name = cachedPrimaryInterface {
                 networkSeries = try await network.fetchReporting(
                     graph: .interface, identifier: name, unit: "HOURLY"
                 )
@@ -106,5 +110,36 @@ class DashboardViewModel {
         } catch {
             networkSeries = []
         }
+    }
+
+    // MARK: - Server switch
+
+    /// Called when the active server changes so cached per-server state is cleared.
+    func resetCaches() {
+        cachedPrimaryInterface = nil
+    }
+
+    // MARK: - Range-aware chart history (for detail views, #11)
+
+    func fetchCPUHistory(unit: String) async -> [ReportingPoint] {
+        let data = (try? await network.fetchReporting(graph: .cpu, unit: unit)) ?? []
+        return (data.first(where: { $0.name == "cpu" }) ?? data.first)?.points ?? []
+    }
+
+    func fetchMemoryHistory(unit: String, memTotal: Int64) async -> [ReportingPoint] {
+        let data = (try? await network.fetchReporting(graph: .memory, unit: unit)) ?? []
+        let avail = (data.first(where: { $0.name.lowercased() == "available" }) ?? data.first)?.points ?? []
+        let total = Double(memTotal)
+        return avail.map { ReportingPoint(time: $0.time, value: max(0, total - $0.value)) }
+    }
+
+    func fetchARCHistory(unit: String) async -> [ReportingPoint] {
+        let data = (try? await network.fetchReporting(graph: .arcsize, unit: unit)) ?? []
+        return (data.first(where: { $0.name.lowercased().contains("arc") }) ?? data.first)?.points ?? []
+    }
+
+    func fetchTemperatureHistory(unit: String) async -> [ReportingPoint] {
+        let data = (try? await network.fetchReporting(graph: .cputemp, unit: unit)) ?? []
+        return (data.first(where: { $0.name == "cpu" }) ?? data.first)?.points ?? []
     }
 }

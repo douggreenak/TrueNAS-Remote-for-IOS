@@ -96,6 +96,7 @@ struct SharesView: View {
             } else {
                 List(vm.smbShares) { share in
                     SMBShareRow(share: share) {
+                        Haptics.impact(.light)
                         Task { await vm.toggleSMB(share: share) }
                     }
                 }

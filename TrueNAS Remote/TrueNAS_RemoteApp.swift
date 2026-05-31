@@ -25,6 +25,7 @@ struct TrueNAS_RemoteApp: App {
                 .environment(system)
                 .environment(settings)
                 .tint(settings.accentColor)
+                .environment(\.isCompactMode, settings.compactMode)
         }
     }
 }

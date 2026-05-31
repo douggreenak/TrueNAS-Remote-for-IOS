@@ -25,7 +25,7 @@ class ReportingViewModel {
     // Populated on first refresh from the server's interface list
     var selectedInterface = ""
 
-    private let network = TrueNASNetworkManager.shared
+    @ObservationIgnored private let network = TrueNASNetworkManager.shared
 
     func refresh() async {
         isLoading = true; errorMessage = nil

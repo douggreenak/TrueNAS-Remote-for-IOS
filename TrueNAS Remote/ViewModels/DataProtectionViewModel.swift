@@ -11,7 +11,7 @@ class DataProtectionViewModel {
     var isLoading      = false
     var errorMessage   : String?
 
-    private let network = TrueNASNetworkManager.shared
+    @ObservationIgnored private let network = TrueNASNetworkManager.shared
 
     func refresh() async {
         guard !isLoading else { return }

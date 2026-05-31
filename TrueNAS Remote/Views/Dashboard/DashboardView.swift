@@ -10,6 +10,7 @@ struct DashboardView: View {
     private let cols = [GridItem(.flexible()), GridItem(.flexible())]
     /// Manually managed so it can be cancelled when the tab goes off-screen.
     @State private var pollingTask: Task<Void, Never>?
+    @State private var showServerSwitcher = false
 
     var body: some View {
         ScrollView {
@@ -27,13 +28,30 @@ struct DashboardView: View {
         .pageLoading(vm.isLoading && vm.systemInfo.memoryTotal == 0)
         .refreshable {
             await vm.refresh()
-            await vm.refreshCharts()   // pull-to-refresh also reloads charts immediately
+            await vm.refreshCharts()
         }
         .navigationTitle("Dashboard")
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
+            // Server switcher (only visible when multiple servers are configured)
+            ToolbarItem(placement: .topBarLeading) {
+                if settings.servers.count > 1 {
+                    Button { showServerSwitcher = true } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "server.rack").font(.caption2)
+                            Text(settings.activeServer?.displayName ?? "Server")
+                                .font(.caption.bold())
+                                .lineLimit(1)
+                                .frame(maxWidth: 120, alignment: .leading)
+                            Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                        }
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Color.accentColor.opacity(0.1), in: Capsule())
+                    }
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
-                // Show spinner while either system info or charts are loading
                 if vm.isLoading || vm.isLoadingCharts {
                     ProgressView().controlSize(.small)
                 }
@@ -41,6 +59,16 @@ struct DashboardView: View {
         }
         .onAppear  { startPolling() }
         .onDisappear { pollingTask?.cancel(); pollingTask = nil }
+        .onChange(of: settings.serverSwitchToken) { _, _ in
+            // Reset per-server caches then reload
+            vm.resetCaches()
+            pollingTask?.cancel()
+            pollingTask = nil
+            startPolling()
+        }
+        .sheet(isPresented: $showServerSwitcher) {
+            ServerSwitcherSheet(settings: settings)
+        }
     }
 
     private func startPolling() {
@@ -470,6 +498,11 @@ struct SystemSummaryDetailView: View {
 struct CPUDetailView: View {
     let vm: DashboardViewModel
 
+    @State private var timeRange: ReportingViewModel.TimeRange = .hour
+    @State private var displayHistory: [ReportingPoint] = []
+    @State private var displayTempHistory: [ReportingPoint] = []
+    @State private var isLoadingHistory = false
+
     private var color: Color {
         vm.systemInfo.cpuUsage > 85 ? .red : vm.systemInfo.cpuUsage > 60 ? .orange : .blue
     }
@@ -507,11 +540,30 @@ struct CPUDetailView: View {
                 cpuLoadRow("15 Minutes", value: vm.systemInfo.loadAvg15)
             }
 
-            // CPU history chart
-            if !vm.cpuHistory.isEmpty {
-                Section("1-Hour History") {
+            // CPU history chart with time range picker
+            Section {
+                Picker("Time Range", selection: $timeRange) {
+                    ForEach(ReportingViewModel.TimeRange.allCases, id: \.self) {
+                        Text($0.label).tag($0)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(.vertical, 4)
+
+                if isLoadingHistory {
+                    HStack {
+                        Spacer()
+                        ProgressView().controlSize(.small)
+                        Text("Loading…").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .padding(.vertical, 8)
+                } else if displayHistory.isEmpty {
+                    Text("No data").font(.caption).foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, alignment: .center).padding(.vertical, 8)
+                } else {
                     Chart {
-                        ForEach(Array(vm.cpuHistory.enumerated()), id: \.offset) { _, pt in
+                        ForEach(Array(displayHistory.enumerated()), id: \.offset) { _, pt in
                             LineMark(x: .value("Time", pt.time), y: .value("CPU %", pt.value))
                                 .foregroundStyle(color)
                                 .interpolationMethod(.catmullRom)
@@ -521,12 +573,7 @@ struct CPUDetailView: View {
                         }
                     }
                     .chartYScale(domain: 0...100)
-                    .chartXAxis {
-                        AxisMarks(values: .stride(by: .minute, count: 15)) { _ in
-                            AxisGridLine()
-                            AxisValueLabel(format: .dateTime.hour().minute())
-                        }
-                    }
+                    .rangeXAxis(for: timeRange)
                     .chartYAxis {
                         AxisMarks { v in
                             AxisGridLine()
@@ -540,12 +587,14 @@ struct CPUDetailView: View {
                     .frame(height: 160)
                     .padding(.vertical, 4)
                 }
+            } header: {
+                Text("CPU History")
             }
 
-            // Temperature
-            if !vm.temperatures.isEmpty {
+            // Temperature with time range
+            if !displayTempHistory.isEmpty {
                 Section("CPU Temperature") {
-                    if let latest = vm.temperatures.last {
+                    if let latest = displayTempHistory.last {
                         HStack {
                             Text("Current")
                             Spacer()
@@ -555,7 +604,7 @@ struct CPUDetailView: View {
                         }
                     }
                     Chart {
-                        ForEach(Array(vm.temperatures.enumerated()), id: \.offset) { _, pt in
+                        ForEach(Array(displayTempHistory.enumerated()), id: \.offset) { _, pt in
                             LineMark(x: .value("Time", pt.time), y: .value("°C", pt.value))
                                 .foregroundStyle(.orange)
                                 .interpolationMethod(.catmullRom)
@@ -585,6 +634,21 @@ struct CPUDetailView: View {
         .toolbarTitleDisplayMode(.inline)
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
+        .task(id: timeRange) { await loadHistory() }
+    }
+
+    private func loadHistory() async {
+        isLoadingHistory = true
+        defer { isLoadingHistory = false }
+        if timeRange == .hour && !vm.cpuHistory.isEmpty {
+            displayHistory     = vm.cpuHistory
+            displayTempHistory = vm.temperatures
+        } else {
+            async let cpuFetch  = vm.fetchCPUHistory(unit: timeRange.rawValue)
+            async let tempFetch = vm.fetchTemperatureHistory(unit: timeRange.rawValue)
+            displayHistory     = await cpuFetch
+            displayTempHistory = await tempFetch
+        }
     }
 
     private func cpuLoadRow(_ label: String, value: Double) -> some View {
@@ -602,9 +666,12 @@ struct CPUDetailView: View {
 struct MemoryDetailView: View {
     let vm: DashboardViewModel
 
-    private var appsUsed: Int64 {
-        max(0, vm.systemInfo.memoryUsed - vm.systemInfo.memoryZFSCache)
-    }
+    @State private var timeRange: ReportingViewModel.TimeRange = .hour
+    @State private var displayMemHistory: [ReportingPoint] = []
+    @State private var displayARCHistory: [ReportingPoint] = []
+    @State private var isLoadingHistory = false
+
+    private var appsUsed: Int64 { max(0, vm.systemInfo.memoryUsed - vm.systemInfo.memoryZFSCache) }
     private var arcUsed:  Int64 { vm.systemInfo.memoryZFSCache }
     private var free:     Int64 { max(0, vm.systemInfo.memoryTotal - vm.systemInfo.memoryUsed) }
     private var total:    Int64 { vm.systemInfo.memoryTotal }
@@ -613,15 +680,10 @@ struct MemoryDetailView: View {
         guard total > 0 else { return 0 }
         return Double(bytes) / Double(total)
     }
-
     private func fmt(_ bytes: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: bytes, countStyle: .binary)
     }
-
-    private var ramColor: Color {
-        vm.systemInfo.memoryUsedFraction > 0.9 ? .red
-            : vm.systemInfo.memoryUsedFraction > 0.75 ? .orange : .purple
-    }
+    private var ramColor: Color { .purple }   // stays purple — high ZFS ARC usage is normal
 
     var body: some View {
         List {
@@ -649,20 +711,13 @@ struct MemoryDetailView: View {
                 }
                 memRow("Free",           bytes: free,     color: .green)
 
-                // Stacked colour bar
                 GeometryReader { geo in
                     let w = geo.size.width
                     ZStack(alignment: .leading) {
-                        // Layer 1: green background (free)
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color.green.opacity(0.55))
-                        // Layer 2: orange up to total-used (ARC sits here)
-                        Rectangle()
-                            .fill(Color.orange)
+                        RoundedRectangle(cornerRadius: 6).fill(Color.green.opacity(0.55))
+                        Rectangle().fill(Color.orange)
                             .frame(width: max(0, w * frac(vm.systemInfo.memoryUsed)))
-                        // Layer 3: blue up to apps used
-                        Rectangle()
-                            .fill(Color.blue)
+                        Rectangle().fill(Color.blue)
                             .frame(width: max(0, w * frac(appsUsed)))
                     }
                     .frame(height: 12)
@@ -672,31 +727,37 @@ struct MemoryDetailView: View {
                 .padding(.vertical, 4)
             }
 
-            // Memory usage history
-            if !vm.memoryHistory.isEmpty {
-                Section("Usage History (1h)") {
+            // Memory usage history with range picker
+            Section {
+                Picker("Time Range", selection: $timeRange) {
+                    ForEach(ReportingViewModel.TimeRange.allCases, id: \.self) {
+                        Text($0.label).tag($0)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(.vertical, 4)
+
+                if isLoadingHistory {
+                    HStack {
+                        Spacer()
+                        ProgressView().controlSize(.small)
+                        Text("Loading…").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .padding(.vertical, 8)
+                } else if displayMemHistory.isEmpty {
+                    Text("No data").font(.caption).foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, alignment: .center).padding(.vertical, 8)
+                } else {
                     Chart {
-                        ForEach(Array(vm.memoryHistory.enumerated()), id: \.offset) { _, pt in
-                            LineMark(
-                                x: .value("Time", pt.time),
-                                y: .value("GB",   pt.value / 1e9)
-                            )
-                            .foregroundStyle(ramColor)
-                            .interpolationMethod(.catmullRom)
-                            AreaMark(
-                                x: .value("Time", pt.time),
-                                y: .value("GB",   pt.value / 1e9)
-                            )
-                            .foregroundStyle(ramColor.opacity(0.15))
-                            .interpolationMethod(.catmullRom)
+                        ForEach(Array(displayMemHistory.enumerated()), id: \.offset) { _, pt in
+                            LineMark(x: .value("Time", pt.time), y: .value("GB", pt.value / 1e9))
+                                .foregroundStyle(ramColor).interpolationMethod(.catmullRom)
+                            AreaMark(x: .value("Time", pt.time), y: .value("GB", pt.value / 1e9))
+                                .foregroundStyle(ramColor.opacity(0.15)).interpolationMethod(.catmullRom)
                         }
                     }
-                    .chartXAxis {
-                        AxisMarks(values: .stride(by: .minute, count: 15)) { _ in
-                            AxisGridLine()
-                            AxisValueLabel(format: .dateTime.hour().minute())
-                        }
-                    }
+                    .rangeXAxis(for: timeRange)
                     .chartYAxis {
                         AxisMarks { v in
                             AxisGridLine()
@@ -710,34 +771,26 @@ struct MemoryDetailView: View {
                     .frame(height: 160)
                     .padding(.vertical, 4)
                 }
+            } header: {
+                Text("Usage History")
             }
 
             // ZFS ARC history
-            if !vm.arcHistory.isEmpty {
-                Section("ZFS ARC History (1h)") {
+            if !displayARCHistory.isEmpty {
+                Section("ZFS ARC History") {
                     if arcUsed > 0 {
                         HStack {
                             Text("Current ARC Size")
                             Spacer()
-                            Text(fmt(arcUsed))
-                                .fontWeight(.medium).monospacedDigit()
-                                .foregroundStyle(.orange)
+                            Text(fmt(arcUsed)).fontWeight(.medium).monospacedDigit().foregroundStyle(.orange)
                         }
                     }
                     Chart {
-                        ForEach(Array(vm.arcHistory.enumerated()), id: \.offset) { _, pt in
-                            LineMark(
-                                x: .value("Time", pt.time),
-                                y: .value("GB",   pt.value / 1e9)
-                            )
-                            .foregroundStyle(Color.orange)
-                            .interpolationMethod(.catmullRom)
-                            AreaMark(
-                                x: .value("Time", pt.time),
-                                y: .value("GB",   pt.value / 1e9)
-                            )
-                            .foregroundStyle(Color.orange.opacity(0.15))
-                            .interpolationMethod(.catmullRom)
+                        ForEach(Array(displayARCHistory.enumerated()), id: \.offset) { _, pt in
+                            LineMark(x: .value("Time", pt.time), y: .value("GB", pt.value / 1e9))
+                                .foregroundStyle(Color.orange).interpolationMethod(.catmullRom)
+                            AreaMark(x: .value("Time", pt.time), y: .value("GB", pt.value / 1e9))
+                                .foregroundStyle(Color.orange.opacity(0.15)).interpolationMethod(.catmullRom)
                         }
                     }
                     .chartXAxis(.hidden)
@@ -760,6 +813,21 @@ struct MemoryDetailView: View {
         .toolbarTitleDisplayMode(.inline)
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
+        .task(id: timeRange) { await loadHistory() }
+    }
+
+    private func loadHistory() async {
+        isLoadingHistory = true
+        defer { isLoadingHistory = false }
+        if timeRange == .hour && !vm.memoryHistory.isEmpty {
+            displayMemHistory = vm.memoryHistory
+            displayARCHistory = vm.arcHistory
+        } else {
+            async let memFetch = vm.fetchMemoryHistory(unit: timeRange.rawValue, memTotal: vm.systemInfo.memoryTotal)
+            async let arcFetch = vm.fetchARCHistory(unit: timeRange.rawValue)
+            displayMemHistory  = await memFetch
+            displayARCHistory  = await arcFetch
+        }
     }
 
     private func memRow(_ label: String, bytes: Int64, color: Color) -> some View {
@@ -767,11 +835,92 @@ struct MemoryDetailView: View {
             Circle().fill(color).frame(width: 10, height: 10)
             Text(label)
             Spacer()
-            Text(fmt(bytes))
-                .foregroundStyle(.secondary).monospacedDigit()
+            Text(fmt(bytes)).foregroundStyle(.secondary).monospacedDigit()
             Text(String(format: "(%.0f%%)", frac(bytes) * 100))
                 .font(.caption).foregroundStyle(.tertiary).monospacedDigit()
         }
+    }
+}
+
+// MARK: - Range axis helper (shared by CPU + Memory detail views)
+private extension View {
+    func rangeXAxis(for range: ReportingViewModel.TimeRange) -> some View {
+        self.chartXAxis {
+            switch range {
+            case .hour:
+                AxisMarks(values: .stride(by: .minute, count: 15)) { _ in
+                    AxisGridLine()
+                    AxisValueLabel(format: .dateTime.hour().minute())
+                }
+            case .day:
+                AxisMarks(values: .stride(by: .hour, count: 4)) { _ in
+                    AxisGridLine()
+                    AxisValueLabel(format: .dateTime.hour())
+                }
+            case .week:
+                AxisMarks(values: .stride(by: .day, count: 1)) { _ in
+                    AxisGridLine()
+                    AxisValueLabel(format: .dateTime.weekday(.abbreviated))
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Server Switcher Sheet
+struct ServerSwitcherSheet: View {
+    let settings: SettingsViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List(settings.servers) { server in
+                Button {
+                    Haptics.selection()
+                    settings.switchToServer(server)
+                    dismiss()
+                } label: {
+                    HStack(spacing: 14) {
+                        ZStack {
+                            Circle()
+                                .fill(server.id == settings.activeServerID
+                                      ? Color.accentColor.opacity(0.15)
+                                      : Color.secondary.opacity(0.1))
+                                .frame(width: 36, height: 36)
+                            Image(systemName: "server.rack")
+                                .foregroundStyle(server.id == settings.activeServerID ? Color.accentColor : .secondary)
+                                .font(.system(size: 14))
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(server.displayName)
+                                .fontWeight(server.id == settings.activeServerID ? .semibold : .regular)
+                                .foregroundStyle(.primary)
+                            if !server.hostURL.isEmpty {
+                                Text(server.hostURL)
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        Spacer()
+                        if server.id == settings.activeServerID {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(Color.accentColor)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle("Switch Server")
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 }
 

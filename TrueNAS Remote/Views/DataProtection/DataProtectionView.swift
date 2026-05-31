@@ -109,6 +109,7 @@ struct DataProtectionView: View {
             } else {
                 List(vm.snapshotTasks) { task in
                     SnapshotTaskRow(task: task) {
+                        Haptics.impact()
                         Task { await vm.runSnapshotTask(task) }
                     }
                 }
@@ -128,9 +129,11 @@ struct DataProtectionView: View {
             } else {
                 List(vm.replication) { task in
                     NavigationLink(destination: ReplicationDetailView(task: task) {
+                        Haptics.impact()
                         Task { await vm.runReplication(task) }
                     }) {
                         ReplicationRow(task: task) {
+                            Haptics.impact()
                             Task { await vm.runReplication(task) }
                         }
                     }
@@ -151,9 +154,11 @@ struct DataProtectionView: View {
             } else {
                 List(vm.cloudSync) { task in
                     NavigationLink(destination: CloudSyncDetailView(task: task) {
+                        Haptics.impact()
                         Task { await vm.runCloudSync(task) }
                     }) {
                         CloudSyncRow(task: task) {
+                            Haptics.impact()
                             Task { await vm.runCloudSync(task) }
                         }
                     }
@@ -174,6 +179,7 @@ struct DataProtectionView: View {
             } else {
                 List(vm.rsyncTasks) { task in
                     RsyncRow(task: task) {
+                        Haptics.impact()
                         Task { await vm.runRsync(task) }
                     }
                 }

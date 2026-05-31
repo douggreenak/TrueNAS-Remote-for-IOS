@@ -10,7 +10,7 @@ class ServicesViewModel {
     var errorMessage: String?
     var actionError : String?
 
-    private let network = TrueNASNetworkManager.shared
+    @ObservationIgnored private let network = TrueNASNetworkManager.shared
 
     func refresh() async {
         guard !isLoading else { return }

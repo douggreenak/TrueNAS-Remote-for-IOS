@@ -2,10 +2,75 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(SettingsViewModel.self) private var viewModel
+    @State private var showAddServer    = false
+    @State private var serverToEdit: SettingsViewModel.ServerProfile? = nil
 
     var body: some View {
         let vm = viewModel
         Form {
+            // ── Servers ───────────────────────────────────────────────
+            Section {
+                ForEach(vm.servers) { server in
+                    Button {
+                        vm.switchToServer(server)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "server.rack")
+                                .foregroundStyle(server.id == vm.activeServerID ? Color.accentColor : .secondary)
+                                .frame(width: 22)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(server.displayName)
+                                    .foregroundStyle(.primary)
+                                    .fontWeight(server.id == vm.activeServerID ? .semibold : .regular)
+                                if !server.hostURL.isEmpty {
+                                    Text(server.hostURL)
+                                        .font(.caption.monospaced())
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer()
+                            if server.id == vm.activeServerID {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(Color.accentColor)
+                                    .font(.body)
+                            }
+                        }
+                    }
+                    .swipeActions(edge: .trailing) {
+                        Button(role: .destructive) { vm.deleteServer(id: server.id) } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                        Button { serverToEdit = server } label: {
+                            Label("Edit", systemImage: "pencil")
+                        }
+                        .tint(.blue)
+                    }
+                    .contextMenu {
+                        Button { vm.switchToServer(server) } label: {
+                            Label("Connect", systemImage: "bolt.fill")
+                        }
+                        Button { serverToEdit = server } label: {
+                            Label("Edit", systemImage: "pencil")
+                        }
+                        Divider()
+                        Button(role: .destructive) { vm.deleteServer(id: server.id) } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                    }
+                }
+                Button {
+                    showAddServer = true
+                } label: {
+                    Label("Add Server", systemImage: "plus.circle.fill")
+                        .foregroundStyle(Color.accentColor)
+                }
+            } header: {
+                Text("Servers")
+            } footer: {
+                Text("Tap a server to switch to it. Changes to connection credentials apply to the currently active server.")
+            }
+
             // ── Connection ────────────────────────────────────────────
             Section {
                 @Bindable var bvm = vm
@@ -29,7 +94,15 @@ struct SettingsView: View {
                     }
                 }
             } header: {
-                Text("Connection")
+                HStack {
+                    Text("Connection")
+                    Spacer()
+                    if let name = vm.activeServer?.displayName {
+                        Text(name)
+                            .font(.caption)
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
             } footer: {
                 Text("Credentials are stored securely in the system Keychain. The app always connects via encrypted WebSocket (WSS).")
             }
@@ -80,7 +153,6 @@ struct SettingsView: View {
             Section {
                 @Bindable var bvm = vm
 
-                // Accent color swatch picker
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Accent Color")
                         .font(.subheadline)
@@ -123,13 +195,24 @@ struct SettingsView: View {
                 Text("Accent color applies app-wide immediately. Temperature unit is used wherever temperatures are shown.")
             }
 
+            // ── Customisation ─────────────────────────────────────────
+            Section {
+                @Bindable var bvm = vm
+                Toggle("Haptic Feedback", isOn: $bvm.hapticsEnabled)
+                Toggle("Compact Mode",    isOn: $bvm.compactMode)
+            } header: {
+                Text("Customisation")
+            } footer: {
+                Text("Haptic feedback provides tactile responses for actions like toggles. Compact mode reduces row padding throughout the app.")
+            }
+
             // ── Dashboard Cards ───────────────────────────────────────
             Section {
                 @Bindable var bvm = vm
-                Toggle("Alert Banner", isOn: $bvm.showAlertBanner)
-                Toggle("Pool Health", isOn: $bvm.showPoolHealthCard)
-                Toggle("Network Sparkline", isOn: $bvm.showNetworkCard)
-                Toggle("Temperature", isOn: $bvm.showTemperatureCard)
+                Toggle("Alert Banner",       isOn: $bvm.showAlertBanner)
+                Toggle("Pool Health",        isOn: $bvm.showPoolHealthCard)
+                Toggle("Network Sparkline",  isOn: $bvm.showNetworkCard)
+                Toggle("Temperature",        isOn: $bvm.showTemperatureCard)
             } header: {
                 Text("Dashboard Cards")
             } footer: {
@@ -147,6 +230,20 @@ struct SettingsView: View {
         .toolbarTitleDisplayMode(.inline)
         .listSectionSpacing(.compact)
         .onDisappear { viewModel.save() }
+        .sheet(isPresented: $showAddServer) {
+            ServerEditSheet(mode: .add) { profile in
+                viewModel.addServer(profile)
+                if viewModel.servers.count == 1 {
+                    viewModel.switchToServer(profile)
+                }
+            }
+        }
+        .sheet(item: $serverToEdit) { server in
+            ServerEditSheet(mode: .edit(server)) { updated in
+                viewModel.updateServer(updated)
+                serverToEdit = nil
+            }
+        }
     }
 
     @ViewBuilder
@@ -164,6 +261,77 @@ struct SettingsView: View {
             Label("Failed", systemImage: "xmark.circle.fill")
                 .font(.caption.bold())
                 .foregroundStyle(.red)
+        }
+    }
+}
+
+// MARK: - Server Edit Sheet
+struct ServerEditSheet: View {
+    enum Mode {
+        case add
+        case edit(SettingsViewModel.ServerProfile)
+    }
+
+    let mode: Mode
+    let onSave: (SettingsViewModel.ServerProfile) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var name    = ""
+    @State private var hostURL = ""
+    @State private var apiKey  = ""
+    @State private var id      = UUID()
+
+    var isAdd: Bool { if case .add = mode { return true }; return false }
+
+    init(mode: Mode, onSave: @escaping (SettingsViewModel.ServerProfile) -> Void) {
+        self.mode   = mode
+        self.onSave = onSave
+        if case .edit(let profile) = mode {
+            _name    = State(initialValue: profile.name)
+            _hostURL = State(initialValue: profile.hostURL)
+            _apiKey  = State(initialValue: profile.apiKey)
+            _id      = State(initialValue: profile.id)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Display Name (optional)", text: $name)
+                        .autocorrectionDisabled()
+                    TextField("Server URL",
+                              text: $hostURL,
+                              prompt: Text("https://192.168.1.100"))
+                        .keyboardType(.URL)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    SecureField("API Key", text: $apiKey)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                } header: {
+                    Text("Server Details")
+                } footer: {
+                    Text("The display name is optional. If left blank, the server URL will be used as the label.")
+                }
+            }
+            .navigationTitle(isAdd ? "Add Server" : "Edit Server")
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        let profile = SettingsViewModel.ServerProfile(
+                            id: id, name: name, hostURL: hostURL, apiKey: apiKey)
+                        onSave(profile)
+                        dismiss()
+                    }
+                    .disabled(hostURL.isEmpty)
+                }
+            }
         }
     }
 }

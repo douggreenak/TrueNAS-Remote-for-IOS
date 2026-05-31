@@ -141,10 +141,16 @@ actor TrueNASNetworkManager {
     private static let callTimeout: Double = 15
 
     /// Typed JSON-RPC call — decodes the `result` field directly to `T`.
-    func call<T: Decodable>(method: String, params: Data? = nil, as type: T.Type = T.self) async throws -> T {
+    /// Marked `nonisolated` so the JSONDecoder work runs on the cooperative thread
+    /// pool after the actor returns the raw `Data`, keeping the actor free.
+    nonisolated func call<T: Decodable>(method: String, params: Data? = nil, as type: T.Type = T.self) async throws -> T {
         let data = try await call(method: method, params: params)
+        // Inline decoder avoids the @MainActor-isolated JSONDecoder.truenas static.
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy  = .convertFromSnakeCase
+        decoder.dateDecodingStrategy = .secondsSince1970
         do {
-            return try JSONDecoder.truenas.decode(T.self, from: data)
+            return try decoder.decode(T.self, from: data)
         } catch {
             throw NetworkError.decodingError(error.localizedDescription)
         }
@@ -226,54 +232,91 @@ actor TrueNASNetworkManager {
 
     // MARK: - Receive loop
 
+    /// Parsed result from a single WebSocket message — Sendable so it can cross
+    /// the actor boundary after being produced by the off-actor parsing task.
+    private struct ParsedMessage: Sendable {
+        enum Outcome: Sendable {
+            case authSuccess
+            case authFailure
+            case rpcError(Int, String)
+            case result(Data)
+            case parseFailure          // malformed message — drop silently
+        }
+        let id: String
+        let outcome: Outcome
+    }
+
+    /// Heavy JSON work runs on the cooperative thread pool (off-actor) via Task.detached.
+    /// Calling with `nonisolated static` keeps it off @MainActor as well.
+    private nonisolated static func _parseMessage(
+        _ message: URLSessionWebSocketTask.Message
+    ) -> ParsedMessage {
+        var rawStr: String?
+        switch message {
+        case .string(let s): rawStr = s
+        case .data(let d):   rawStr = String(data: d, encoding: .utf8)
+        @unknown default:    break
+        }
+        guard let s = rawStr,
+              let d = s.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+        else { return ParsedMessage(id: "", outcome: .parseFailure) }
+
+        let msgId = json["id"] as? String ?? ""
+
+        // Auth response
+        if msgId == "__auth__" {
+            let ok = json["error"] == nil && (json["result"] as? Bool == true)
+            return ParsedMessage(id: msgId, outcome: ok ? .authSuccess : .authFailure)
+        }
+
+        // Error response
+        if let err = json["error"] as? [String: Any] {
+            let code = err["code"]    as? Int    ?? -32000
+            let msg  = err["message"] as? String ?? "RPC error"
+            return ParsedMessage(id: msgId, outcome: .rpcError(code, msg))
+        }
+
+        // Result response
+        if let result = json["result"] {
+            if result is NSNull {
+                return ParsedMessage(id: msgId, outcome: .result(Data("null".utf8)))
+            } else if JSONSerialization.isValidJSONObject(result),
+                      let rd = try? JSONSerialization.data(withJSONObject: result) {
+                return ParsedMessage(id: msgId, outcome: .result(rd))
+            } else {
+                // Primitive (Bool, Int) — encode as JSON literal
+                return ParsedMessage(id: msgId, outcome: .result(Data(String(describing: result).utf8)))
+            }
+        }
+
+        return ParsedMessage(id: msgId, outcome: .result(Data("null".utf8)))
+    }
+
     private func _receiveLoop(task: URLSessionWebSocketTask) async {
         while true {
             do {
                 let message = try await task.receive()
                 // If this socket was replaced while we were awaiting, exit silently.
                 guard task === ws else { return }
-                var rawStr: String?
-                switch message {
-                case .string(let s): rawStr = s
-                case .data(let d):   rawStr = String(data: d, encoding: .utf8)
-                @unknown default:    break
-                }
-                guard let s = rawStr,
-                      let d = s.data(using: .utf8),
-                      let json = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
-                else { continue }
 
-                let msgId = json["id"] as? String ?? ""
-                guard let cont = pending.removeValue(forKey: msgId) else { continue }
+                // Off-load the heavy JSONSerialization work to the cooperative thread pool
+                // so the actor is not held during large response parsing (e.g. reporting
+                // data that can be 100 KB+). Task.detached guarantees no actor inheritance.
+                // The actor is free during this await for other calls/dispatches.
+                let parsed = await Task.detached {
+                    TrueNASNetworkManager._parseMessage(message)
+                }.value
 
-                // Auth response
-                if msgId == "__auth__" {
-                    if json["error"] == nil,
-                       let ok = json["result"] as? Bool, ok {
-                        cont.resume(returning: Data("true".utf8))
-                    } else {
-                        cont.resume(throwing: NetworkError.authFailed)
-                    }
-                    continue
-                }
-
-                // Regular call response
-                if let err = json["error"] as? [String: Any] {
-                    let code = err["code"]    as? Int    ?? -32000
-                    let msg  = err["message"] as? String ?? "RPC error"
-                    cont.resume(throwing: NetworkError.rpcError(code, msg))
-                } else if let result = json["result"] {
-                    if result is NSNull {
-                        cont.resume(returning: Data("null".utf8))
-                    } else if JSONSerialization.isValidJSONObject(result),
-                              let rd = try? JSONSerialization.data(withJSONObject: result) {
-                        cont.resume(returning: rd)
-                    } else {
-                        // Primitive (Bool, Int) — encode as JSON literal string
-                        cont.resume(returning: Data(String(describing: result).utf8))
-                    }
-                } else {
-                    cont.resume(returning: Data("null".utf8))
+                // Dispatch is fast (dict lookup + resume) — fine to do on the actor.
+                if case .parseFailure = parsed.outcome { continue }   // malformed — skip
+                guard let cont = pending.removeValue(forKey: parsed.id) else { continue }
+                switch parsed.outcome {
+                case .authSuccess:            cont.resume(returning: Data("true".utf8))
+                case .authFailure:            cont.resume(throwing: NetworkError.authFailed)
+                case .rpcError(let c, let m): cont.resume(throwing: NetworkError.rpcError(c, m))
+                case .result(let data):       cont.resume(returning: data)
+                case .parseFailure:           break   // unreachable — handled above
                 }
 
             } catch {
