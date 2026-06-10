@@ -2,10 +2,15 @@ import SwiftUI
 import Charts
 
 struct DashboardView: View {
-    @Environment(DashboardViewModel.self) private var vm
-    @Environment(StorageViewModel.self)   private var storage
-    @Environment(SystemViewModel.self)    private var system
-    @Environment(SettingsViewModel.self)  private var settings
+    @Environment(DashboardViewModel.self)      private var vm
+    @Environment(StorageViewModel.self)        private var storage
+    @Environment(SystemViewModel.self)         private var system
+    @Environment(ServicesViewModel.self)       private var services
+    @Environment(SharesViewModel.self)         private var shares
+    @Environment(DataProtectionViewModel.self) private var dataProtection
+    @Environment(NetworkViewModel.self)        private var network
+    @Environment(ReportingViewModel.self)      private var reporting
+    @Environment(SettingsViewModel.self)       private var settings
 
     private let cols = [GridItem(.flexible()), GridItem(.flexible())]
     /// Manually managed so it can be cancelled when the tab goes off-screen.
@@ -33,22 +38,20 @@ struct DashboardView: View {
         .navigationTitle("Dashboard")
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
-            // Server switcher (only visible when multiple servers are configured)
+            // Server switcher — always visible so users know it exists
             ToolbarItem(placement: .topBarLeading) {
-                if settings.servers.count > 1 {
-                    Button { showServerSwitcher = true } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "server.rack").font(.caption2)
-                            Text(settings.activeServer?.displayName ?? "Server")
-                                .font(.caption.bold())
-                                .lineLimit(1)
-                                .frame(maxWidth: 120, alignment: .leading)
-                            Image(systemName: "chevron.up.chevron.down").font(.caption2)
-                        }
-                        .foregroundStyle(Color.accentColor)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(Color.accentColor.opacity(0.1), in: Capsule())
+                Button { showServerSwitcher = true } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "server.rack").font(.caption2)
+                        Text(settings.activeServer?.displayName ?? "Server")
+                            .font(.caption.bold())
+                            .lineLimit(1)
+                            .frame(maxWidth: 120, alignment: .leading)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption2)
                     }
+                    .foregroundStyle(Color.accentColor)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(Color.accentColor.opacity(0.1), in: Capsule())
                 }
             }
             ToolbarItem(placement: .primaryAction) {
@@ -60,8 +63,15 @@ struct DashboardView: View {
         .onAppear  { startPolling() }
         .onDisappear { pollingTask?.cancel(); pollingTask = nil }
         .onChange(of: settings.serverSwitchToken) { _, _ in
-            // Reset per-server caches then reload
+            // Invalidate all per-server staleness caches then reload
             vm.resetCaches()
+            storage.invalidateCache()
+            system.invalidateCache()
+            services.invalidateCache()
+            shares.invalidateCache()
+            dataProtection.invalidateCache()
+            network.invalidateCache()
+            reporting.invalidateCache()
             pollingTask?.cancel()
             pollingTask = nil
             startPolling()
@@ -76,6 +86,7 @@ struct DashboardView: View {
         pollingTask = Task {
             // Fast path: system.info first, then fire chart refresh in background
             await vm.refresh()
+            syncToWatch()   // push first snapshot to paired Watch
             // Load pool health data if the card is visible and pools haven't been fetched yet.
             // Using a lightweight "pools only" fetch to avoid triggering the full disk scan.
             if settings.showPoolHealthCard && storage.pools.isEmpty {
@@ -86,8 +97,28 @@ struct DashboardView: View {
                 try? await Task.sleep(for: .seconds(settings.refreshInterval))
                 guard !Task.isCancelled else { return }
                 await vm.refresh()
+                syncToWatch()   // push updated snapshot to Watch after each poll
             }
         }
+    }
+
+    /// Builds a WatchPayload from current ViewModel state and sends it to the
+    /// paired Apple Watch via WatchConnectivity.  No-op when Watch app is not
+    /// installed or the iPhone-Watch session is inactive.
+    private func syncToWatch() {
+        WatchSyncManager.shared.send(payload: WatchPayload(
+            hostname:   vm.systemInfo.hostname,
+            cpuPercent: vm.systemInfo.cpuUsage,
+            memPercent: vm.systemInfo.memoryUsedFraction * 100,
+            poolsOK:    storage.pools.isEmpty || storage.pools.allSatisfy { $0.status.isHealthy },
+            alertCount: system.activeAlerts.count,
+            tempC:      vm.temperatures.last?.value,
+            pools:      storage.pools.map { p in
+                WatchPool(name: p.name, statusOK: p.status.isHealthy,
+                          usedPercent: p.usedFraction * 100)
+            },
+            timestamp: Date()
+        ))
     }
 
     // MARK: - Update Banner
@@ -221,29 +252,14 @@ struct DashboardView: View {
                 Text("No data")
                     .font(.caption).foregroundStyle(.tertiary)
             } else {
+                // Canvas-based sparkline — avoids the full Swift Charts pipeline
+                // (LineMark construction, chart reconciliation, axis layout) on
+                // every render that touches vm.networkSeries.
+                NetworkDashSparkline(series: vm.networkSeries)
+                    .equatable()  // skips body when series hasn't changed
+                    .frame(height: 80)
+                // Legend
                 let colors: [Color] = [.blue, .orange, .green, .purple]
-                Chart {
-                    ForEach(Array(vm.networkSeries.enumerated()), id: \.offset) { idx, series in
-                        ForEach(series.points) { pt in
-                            LineMark(x: .value("t", pt.time), y: .value("MB/s", pt.value / 1e6))
-                                .foregroundStyle(colors[idx % colors.count])
-                                .interpolationMethod(.catmullRom)
-                        }
-                    }
-                }
-                .chartLegend(.hidden)
-                .chartYAxis {
-                    AxisMarks(position: .trailing) { v in
-                        AxisGridLine()
-                        AxisValueLabel {
-                            if let d = v.as(Double.self) {
-                                Text(String(format: "%.1f", d)).font(.caption2)
-                            }
-                        }
-                    }
-                }
-                .frame(height: 80)
-                // Compact legend below chart
                 HStack(spacing: 12) {
                     ForEach(Array(vm.networkSeries.enumerated()), id: \.offset) { idx, series in
                         Label(series.name, systemImage: "circle.fill")
@@ -328,7 +344,11 @@ struct DashboardView: View {
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
                     }
+                    // .equatable() — SwiftUI skips TemperatureChartView.body when
+                    // vm.temperatures hasn't changed (e.g. on every system.info poll).
+                    // Without this, Charts re-evaluates all marks on every ring update.
                     TemperatureChartView(data: vm.temperatures)
+                        .equatable()
                         .clipped()
                 }
             }
@@ -342,23 +362,53 @@ struct DashboardView: View {
     }
 }
 
-// MARK: - Mini sparkline
-private struct MiniSparkline: View {
-    let points: [Double]
-    let color: Color
+// MARK: - Canvas network sparkline (Dashboard network card)
+/// Multi-series Canvas sparkline — replaces the Swift Charts Chart { LineMark }
+/// that was in the network card.  Canvas draws directly via Core Graphics, so
+/// there is no Charts framework pipeline (mark construction, axis layout,
+/// reconciliation) on every render that touches vm.networkSeries.
+/// Conforms to Equatable so .equatable() can skip body when series is unchanged.
+private struct NetworkDashSparkline: View, Equatable {
+    let series: [ReportingSeries]
+    private let seriesColors: [Color] = [.blue, .orange, .green, .purple]
+
     var body: some View {
-        Chart {
-            ForEach(Array(points.enumerated()), id: \.offset) { i, v in
-                LineMark(x: .value("i", i), y: .value("v", v))
-                    .interpolationMethod(.catmullRom)
-                AreaMark(x: .value("i", i), y: .value("v", v))
-                    .interpolationMethod(.catmullRom)
-                    .foregroundStyle(LinearGradient(colors: [color.opacity(0.3), color.opacity(0)], startPoint: .top, endPoint: .bottom))
+        Canvas { ctx, size in
+            let allVals = series.flatMap { $0.points.map { $0.value / 1e6 } }
+            let maxV    = allVals.max().map { max($0, 0.001) } ?? 0.001
+            let h       = size.height
+
+            for (idx, s) in series.enumerated() {
+                guard s.points.count > 1 else { continue }
+                let color = seriesColors[idx % seriesColors.count]
+                let count = s.points.count
+                let w     = size.width / CGFloat(count - 1)
+
+                // Area fill for the first series only
+                if idx == 0 {
+                    var area = Path()
+                    area.move(to: CGPoint(x: 0, y: h))
+                    for (i, pt) in s.points.enumerated() {
+                        area.addLine(to: CGPoint(x: CGFloat(i) * w,
+                                                  y: h - h * CGFloat(pt.value / 1e6) / CGFloat(maxV)))
+                    }
+                    area.addLine(to: CGPoint(x: CGFloat(count - 1) * w, y: h))
+                    area.closeSubpath()
+                    ctx.fill(area, with: .color(color.opacity(0.12)))
+                }
+
+                // Line
+                var line = Path()
+                for (i, pt) in s.points.enumerated() {
+                    let x = CGFloat(i) * w
+                    let y = h - h * CGFloat(pt.value / 1e6) / CGFloat(maxV)
+                    if i == 0 { line.move(to: CGPoint(x: x, y: y)) }
+                    else       { line.addLine(to: CGPoint(x: x, y: y)) }
+                }
+                ctx.stroke(line, with: .color(color),
+                           style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
             }
         }
-        .foregroundStyle(color)
-        .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
     }
 }
 
@@ -711,19 +761,19 @@ struct MemoryDetailView: View {
                 }
                 memRow("Free",           bytes: free,     color: .green)
 
-                GeometryReader { geo in
-                    let w = geo.size.width
-                    ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 6).fill(Color.green.opacity(0.55))
-                        Rectangle().fill(Color.orange)
-                            .frame(width: max(0, w * frac(vm.systemInfo.memoryUsed)))
-                        Rectangle().fill(Color.blue)
-                            .frame(width: max(0, w * frac(appsUsed)))
-                    }
-                    .frame(height: 12)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                // scaleEffect instead of GeometryReader — GPU affine transform,
+                // no layout measurement pass.  Same as the CapacityBar fix.
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 6).fill(Color.green.opacity(0.55))
+                    Rectangle().fill(Color.orange)
+                        .scaleEffect(x: CGFloat(max(0, min(1, frac(vm.systemInfo.memoryUsed)))),
+                                     anchor: .leading)
+                    Rectangle().fill(Color.blue)
+                        .scaleEffect(x: CGFloat(max(0, min(1, frac(appsUsed)))),
+                                     anchor: .leading)
                 }
                 .frame(height: 12)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
                 .padding(.vertical, 4)
             }
 
@@ -871,56 +921,79 @@ private extension View {
 struct ServerSwitcherSheet: View {
     let settings: SettingsViewModel
     @Environment(\.dismiss) private var dismiss
+    @State private var showAddServer = false
 
     var body: some View {
         NavigationStack {
-            List(settings.servers) { server in
-                Button {
-                    Haptics.selection()
-                    settings.switchToServer(server)
-                    dismiss()
-                } label: {
-                    HStack(spacing: 14) {
-                        ZStack {
-                            Circle()
-                                .fill(server.id == settings.activeServerID
-                                      ? Color.accentColor.opacity(0.15)
-                                      : Color.secondary.opacity(0.1))
-                                .frame(width: 36, height: 36)
-                            Image(systemName: "server.rack")
-                                .foregroundStyle(server.id == settings.activeServerID ? Color.accentColor : .secondary)
-                                .font(.system(size: 14))
-                        }
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(server.displayName)
-                                .fontWeight(server.id == settings.activeServerID ? .semibold : .regular)
-                                .foregroundStyle(.primary)
-                            if !server.hostURL.isEmpty {
-                                Text(server.hostURL)
-                                    .font(.caption.monospaced())
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+            List {
+                Section {
+                    ForEach(settings.servers) { server in
+                        Button {
+                            Haptics.selection()
+                            settings.switchToServer(server)
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 14) {
+                                ZStack {
+                                    Circle()
+                                        .fill(server.id == settings.activeServerID
+                                              ? Color.accentColor.opacity(0.15)
+                                              : Color.secondary.opacity(0.1))
+                                        .frame(width: 36, height: 36)
+                                    Image(systemName: "server.rack")
+                                        .foregroundStyle(server.id == settings.activeServerID ? Color.accentColor : .secondary)
+                                        .font(.system(size: 14))
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(server.displayName)
+                                        .fontWeight(server.id == settings.activeServerID ? .semibold : .regular)
+                                        .foregroundStyle(.primary)
+                                    if !server.hostURL.isEmpty {
+                                        Text(server.hostURL)
+                                            .font(.caption.monospaced())
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                Spacer()
+                                if server.id == settings.activeServerID {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(Color.accentColor)
+                                }
                             }
-                        }
-                        Spacer()
-                        if server.id == settings.activeServerID {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(Color.accentColor)
+                            .padding(.vertical, 2)
                         }
                     }
-                    .padding(.vertical, 2)
+                }
+
+                Section {
+                    Button {
+                        showAddServer = true
+                    } label: {
+                        Label("Add Server", systemImage: "plus.circle.fill")
+                            .foregroundStyle(Color.accentColor)
+                    }
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("Switch Server")
+            .navigationTitle("Servers")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
+            .sheet(isPresented: $showAddServer) {
+                ServerEditSheet(mode: .add) { profile in
+                    settings.addServer(profile)
+                    if settings.servers.count == 1 {
+                        settings.switchToServer(profile)
+                    }
+                }
+                .environment(settings)
+            }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 }
 

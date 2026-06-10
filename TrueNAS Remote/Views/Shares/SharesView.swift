@@ -3,14 +3,14 @@ import SwiftUI
 struct SharesView: View {
     @Environment(SharesViewModel.self)   private var vm
     @Environment(SettingsViewModel.self) private var settings
-    @State private var segment = 0   // 0=SMB 1=NFS 2=iSCSI
+    @State private var segment       = 0   // 0=SMB 1=NFS 2=iSCSI
+    @State private var builtSegments : Set<Int> = [0]
 
     private let tabs: [(label: String, icon: String)] = [
         ("SMB",   "pc"),
         ("NFS",   "server.rack"),
         ("iSCSI", "externaldrive.connected.to.line.below.fill"),
     ]
-    @Namespace private var tabNS
 
     var body: some View {
         tabContent
@@ -36,10 +36,16 @@ struct SharesView: View {
     }
 
     @ViewBuilder private var tabContent: some View {
-        switch segment {
-        case 0: smbList
-        case 1: nfsList
-        default: iscsiList
+        ZStack {
+            if builtSegments.contains(0) {
+                smbList.opacity(segment == 0 ? 1 : 0).allowsHitTesting(segment == 0)
+            }
+            if builtSegments.contains(1) {
+                nfsList.opacity(segment == 1 ? 1 : 0).allowsHitTesting(segment == 1)
+            }
+            if builtSegments.contains(2) {
+                iscsiList.opacity(segment == 2 ? 1 : 0).allowsHitTesting(segment == 2)
+            }
         }
     }
 
@@ -48,7 +54,7 @@ struct SharesView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                     ForEach(tabs.indices, id: \.self) { i in
-                        Button { segment = i } label: {
+                        Button { builtSegments.insert(i); segment = i } label: {
                             VStack(spacing: 4) {
                                 HStack(spacing: 5) {
                                     Image(systemName: tabs[i].icon).font(.caption2)
@@ -58,13 +64,9 @@ struct SharesView: View {
                                 .foregroundStyle(segment == i ? .primary : .secondary)
                                 .padding(.horizontal, 14).padding(.vertical, 8)
 
-                                if segment == i {
-                                    RoundedRectangle(cornerRadius: 2).fill(Color.accentColor)
-                                        .frame(height: 3)
-                                        .matchedGeometryEffect(id: "shrTab", in: tabNS)
-                                } else {
-                                    RoundedRectangle(cornerRadius: 2).fill(Color.clear).frame(height: 3)
-                                }
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(segment == i ? Color.accentColor : Color.clear)
+                                    .frame(height: 3)
                             }
                         }
                         .buttonStyle(.plain)
@@ -95,13 +97,14 @@ struct SharesView: View {
                     description: Text("No Windows shares configured."))
             } else {
                 List(vm.smbShares) { share in
-                    SMBShareRow(share: share) {
+                    SMBShareRow(share: share,
+                                isToggling: vm.togglingShareIDs.contains(share.id)) {
                         Haptics.impact(.light)
                         Task { await vm.toggleSMB(share: share) }
                     }
                 }
                 .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh() }
+                .refreshable { await vm.refresh(force: true) }
             }
         }
     }
@@ -120,7 +123,7 @@ struct SharesView: View {
                     NFSShareRow(share: share)
                 }
                 .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh() }
+                .refreshable { await vm.refresh(force: true) }
             }
         }
     }
@@ -152,7 +155,7 @@ struct SharesView: View {
                     }
                 }
                 .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh() }
+                .refreshable { await vm.refresh(force: true) }
             }
         }
     }
@@ -161,6 +164,7 @@ struct SharesView: View {
 // MARK: - SMB Share Row
 private struct SMBShareRow: View {
     let share: SMBShare
+    let isToggling: Bool
     let onToggle: () -> Void
 
     var body: some View {
@@ -187,8 +191,12 @@ private struct SMBShareRow: View {
                 }
             }
             Spacer(minLength: 8)
-            Toggle("Enable \(share.name)", isOn: .init(get: { share.enabled }, set: { _ in onToggle() }))
-                .labelsHidden()
+            if isToggling {
+                ProgressView().controlSize(.small)
+            } else {
+                Toggle("Enable \(share.name)", isOn: .init(get: { share.enabled }, set: { _ in onToggle() }))
+                    .labelsHidden()
+            }
         }
         .padding(.vertical, 4)
     }

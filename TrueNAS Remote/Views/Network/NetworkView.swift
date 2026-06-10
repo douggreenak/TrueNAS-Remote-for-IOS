@@ -1,18 +1,17 @@
 import SwiftUI
-import Charts
-
+import Charts   // Used only by InterfaceDetailView — not in any scrolling list rows
 
 struct NetworkView: View {
     @Environment(NetworkViewModel.self)  private var vm
     @Environment(SettingsViewModel.self) private var settings
-    @State private var segment = 0   // 0=Interfaces 1=Config 2=Routes
+    @State private var segment       = 0   // 0=Interfaces 1=Config 2=Routes
+    @State private var builtSegments : Set<Int> = [0]
 
     private let tabs: [(label: String, icon: String)] = [
         ("Interfaces", "network"),
         ("Config",     "slider.horizontal.3"),
         ("Routes",     "arrow.triangle.swap"),
     ]
-    @Namespace private var tabNS
 
     var body: some View {
         tabContent
@@ -35,10 +34,16 @@ struct NetworkView: View {
     }
 
     @ViewBuilder private var tabContent: some View {
-        switch segment {
-        case 0: interfacesList
-        case 1: configView
-        default: routesList
+        ZStack {
+            if builtSegments.contains(0) {
+                interfacesList.opacity(segment == 0 ? 1 : 0).allowsHitTesting(segment == 0)
+            }
+            if builtSegments.contains(1) {
+                configView.opacity(segment == 1 ? 1 : 0).allowsHitTesting(segment == 1)
+            }
+            if builtSegments.contains(2) {
+                routesList.opacity(segment == 2 ? 1 : 0).allowsHitTesting(segment == 2)
+            }
         }
     }
 
@@ -47,7 +52,7 @@ struct NetworkView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                     ForEach(tabs.indices, id: \.self) { i in
-                        Button { segment = i } label: {
+                        Button { builtSegments.insert(i); segment = i } label: {
                             VStack(spacing: 4) {
                                 HStack(spacing: 5) {
                                     Image(systemName: tabs[i].icon).font(.caption2)
@@ -57,13 +62,9 @@ struct NetworkView: View {
                                 .foregroundStyle(segment == i ? .primary : .secondary)
                                 .padding(.horizontal, 14).padding(.vertical, 8)
 
-                                if segment == i {
-                                    RoundedRectangle(cornerRadius: 2).fill(Color.accentColor)
-                                        .frame(height: 3)
-                                        .matchedGeometryEffect(id: "netTab", in: tabNS)
-                                } else {
-                                    RoundedRectangle(cornerRadius: 2).fill(Color.clear).frame(height: 3)
-                                }
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(segment == i ? Color.accentColor : Color.clear)
+                                    .frame(height: 3)
                             }
                         }
                         .buttonStyle(.plain)
@@ -99,7 +100,7 @@ struct NetworkView: View {
                     }
                 }
                 .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh() }
+                .refreshable { await vm.refresh(force: true) }
             }
         }
     }
@@ -283,21 +284,41 @@ struct InterfaceRow: View {
 }
 
 // MARK: - Net Sparkline
+/// Canvas-based sparkline — avoids the Swift Charts layout/rendering pipeline
+/// inside a scrolling list. Direct Core Graphics drawing is orders of magnitude
+/// cheaper per row than Chart { LineMark + AreaMark }.
 private struct NetSparkline: View {
     let samples: [TrafficSample]
+
     var body: some View {
-        Chart {
-            ForEach(Array(samples.enumerated()), id: \.offset) { i, s in
-                AreaMark(x: .value("t", i), y: .value("in", s.inBytes / 1_000_000))
-                    .foregroundStyle(LinearGradient(colors: [.blue.opacity(0.4), .blue.opacity(0)], startPoint: .top, endPoint: .bottom))
-                    .interpolationMethod(.catmullRom)
-                LineMark(x: .value("t", i), y: .value("in", s.inBytes / 1_000_000))
-                    .foregroundStyle(.blue)
-                    .interpolationMethod(.catmullRom)
+        Canvas { ctx, size in
+            guard samples.count > 1 else { return }
+            let values = samples.map { $0.inBytes }
+            let maxV = values.max().map { max($0, 1) } ?? 1
+            let w = size.width / CGFloat(samples.count - 1)
+            let h = size.height
+
+            // Area fill (gradient via two passes would be expensive — use flat tint instead)
+            var areaPath = Path()
+            areaPath.move(to: CGPoint(x: 0, y: h))
+            for (i, v) in values.enumerated() {
+                let x = CGFloat(i) * w
+                let y = h - h * CGFloat(v) / CGFloat(maxV)
+                areaPath.addLine(to: CGPoint(x: x, y: y))
             }
+            areaPath.addLine(to: CGPoint(x: CGFloat(samples.count - 1) * w, y: h))
+            areaPath.closeSubpath()
+            ctx.fill(areaPath, with: .color(.blue.opacity(0.18)))
+
+            // Line
+            var linePath = Path()
+            for (i, v) in values.enumerated() {
+                let pt = CGPoint(x: CGFloat(i) * w,
+                                 y: h - h * CGFloat(v) / CGFloat(maxV))
+                if i == 0 { linePath.move(to: pt) } else { linePath.addLine(to: pt) }
+            }
+            ctx.stroke(linePath, with: .color(.blue), style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
         }
-        .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
     }
 }
 

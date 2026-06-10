@@ -3,16 +3,16 @@ import SwiftUI
 struct StorageRootView: View {
     @Environment(StorageViewModel.self)  private var vm
     @Environment(SettingsViewModel.self) private var settings
-    @State private var segment = 0   // 0=Pools 1=Disks 2=Datasets
-    @State private var diskSearch = ""
-    @State private var collapsedDatasets: Set<String> = []
+    @State private var segment           = 0   // 0=Pools 1=Disks 2=Datasets
+    @State private var diskSearch        = ""
+    @State private var collapsedDatasets : Set<String> = []
+    @State private var builtSegments     : Set<Int>    = [0]
 
     private let tabs: [(label: String, icon: String)] = [
         ("Pools",    "cylinder.split.1x2.fill"),
         ("Disks",    "internaldrive"),
         ("Datasets", "folder.fill"),
     ]
-    @Namespace private var tabNS
 
     var body: some View {
         tabContent
@@ -32,7 +32,7 @@ struct StorageRootView: View {
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    if vm.isLoading { ProgressView().controlSize(.small) }
+                    if vm.isBusy { ProgressView().controlSize(.small) }
                 }
             }
             .task { await vm.refresh() }
@@ -46,10 +46,22 @@ struct StorageRootView: View {
     }
 
     @ViewBuilder private var tabContent: some View {
-        switch segment {
-        case 0: poolsList
-        case 1: disksList
-        default: datasetsList
+        ZStack {
+            if builtSegments.contains(0) {
+                poolsList
+                    .opacity(segment == 0 ? 1 : 0)
+                    .allowsHitTesting(segment == 0)
+            }
+            if builtSegments.contains(1) {
+                disksList
+                    .opacity(segment == 1 ? 1 : 0)
+                    .allowsHitTesting(segment == 1)
+            }
+            if builtSegments.contains(2) {
+                datasetsList
+                    .opacity(segment == 2 ? 1 : 0)
+                    .allowsHitTesting(segment == 2)
+            }
         }
     }
 
@@ -59,7 +71,7 @@ struct StorageRootView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                     ForEach(tabs.indices, id: \.self) { i in
-                        Button { segment = i } label: {
+                        Button { builtSegments.insert(i); segment = i } label: {
                             VStack(spacing: 4) {
                                 HStack(spacing: 5) {
                                     Image(systemName: tabs[i].icon).font(.caption2)
@@ -69,13 +81,9 @@ struct StorageRootView: View {
                                 .foregroundStyle(segment == i ? .primary : .secondary)
                                 .padding(.horizontal, 14).padding(.vertical, 8)
 
-                                if segment == i {
-                                    RoundedRectangle(cornerRadius: 2).fill(Color.accentColor)
-                                        .frame(height: 3)
-                                        .matchedGeometryEffect(id: "storTab", in: tabNS)
-                                } else {
-                                    RoundedRectangle(cornerRadius: 2).fill(Color.clear).frame(height: 3)
-                                }
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(segment == i ? Color.accentColor : Color.clear)
+                                    .frame(height: 3)
                             }
                         }
                         .buttonStyle(.plain)
@@ -111,7 +119,7 @@ struct StorageRootView: View {
                     }
                 }
                 .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh() }
+                .refreshable { await vm.refresh(force: true) }
             }
         }
     }
@@ -146,7 +154,7 @@ struct StorageRootView: View {
                     }
                 }
                 .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh() }
+                .refreshable { await vm.refresh(force: true) }
             }
         }
     }
@@ -154,7 +162,7 @@ struct StorageRootView: View {
     // MARK: - Datasets (with collapse/expand)
     private var datasetsList: some View {
         Group {
-            if vm.isLoading && vm.datasets.isEmpty {
+            if (vm.isLoading || vm.isLoadingDatasets) && vm.datasets.isEmpty {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if vm.datasets.isEmpty {
                 ContentUnavailableView("No Datasets", systemImage: "cylinder",
@@ -415,6 +423,7 @@ struct DatasetTreeRow: View {
 // MARK: - Disk Detail View
 struct DiskDetailView: View {
     let disk: Disk
+    @Environment(StorageViewModel.self) private var vm
     @State private var showSmartAlert = false
     @State private var smartType: SmartTestType = .short
 
@@ -498,16 +507,26 @@ struct DiskDetailView: View {
                 }
             }
 
-            Section {
-                Button {
-                    smartType = .short; showSmartAlert = true
-                } label: {
-                    Label("Run Short S.M.A.R.T. Test", systemImage: "play.circle")
-                }
-                Button {
-                    smartType = .long; showSmartAlert = true
-                } label: {
-                    Label("Run Long S.M.A.R.T. Test", systemImage: "play.circle.fill")
+            Section("S.M.A.R.T. Tests") {
+                let isRunning = vm.runningSMARTTestIDs.contains(disk.id)
+                if isRunning {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text("Test in progress…")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 2)
+                } else {
+                    Button {
+                        smartType = .short; showSmartAlert = true
+                    } label: {
+                        Label("Run Short Test", systemImage: "play.circle")
+                    }
+                    Button {
+                        smartType = .long; showSmartAlert = true
+                    } label: {
+                        Label("Run Long Test", systemImage: "play.circle.fill")
+                    }
                 }
             }
         }
@@ -516,10 +535,12 @@ struct DiskDetailView: View {
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
         .alert("Run S.M.A.R.T. Test", isPresented: $showSmartAlert) {
-            Button("Run \(smartType.rawValue)") { }
+            Button("Run \(smartType.label) Test") {
+                Task { await vm.runSmartTest(disk: disk, type: smartType) }
+            }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Run a \(smartType.rawValue.lowercased()) S.M.A.R.T. self-test on \(disk.id)?")
+            Text("Run a \(smartType.label.lowercased()) S.M.A.R.T. self-test on \(disk.id)?")
         }
     }
 
@@ -591,9 +612,19 @@ struct DatasetDetailView: View {
                 } label: {
                     Label("Create Snapshot", systemImage: "camera")
                 }
+                .disabled(vm.isActing)
             }
 
-            if !mySnapshots.isEmpty {
+            if vm.isLoadingSnapshots && vm.snapshots.isEmpty {
+                Section("Snapshots") {
+                    HStack {
+                        Spacer()
+                        ProgressView().controlSize(.small)
+                        Spacer()
+                    }
+                    .padding(.vertical, 4)
+                }
+            } else if !mySnapshots.isEmpty {
                 Section("Snapshots (\(mySnapshots.count))") {
                     ForEach(mySnapshots) { snap in
                         SnapshotRow(snapshot: snap)
@@ -601,10 +632,12 @@ struct DatasetDetailView: View {
                                 Button(role: .destructive) {
                                     snapshotToDelete = snap; showDeleteConfirm = true
                                 } label: { Label("Delete", systemImage: "trash") }
+                                .disabled(vm.isActing)
                                 Button {
                                     snapshotToRollback = snap; showRollbackConfirm = true
                                 } label: { Label("Rollback", systemImage: "arrow.uturn.backward.circle") }
                                 .tint(.orange)
+                                .disabled(vm.isActing)
                             }
                     }
                 }
@@ -617,6 +650,7 @@ struct DatasetDetailView: View {
         .navigationTitle(dataset.name)
         .toolbarTitleDisplayMode(.inline)
         .listStyle(.insetGrouped)
+        .refreshable { await vm.refreshSnapshots(dataset: dataset.id) }
         .task { await vm.refreshSnapshots(dataset: dataset.id) }
         .alert("Create Snapshot", isPresented: $showSnapshot) {
             TextField("Snapshot name (e.g. auto-\(Date().formatted(.dateTime.month().day())))", text: $snapshotName)

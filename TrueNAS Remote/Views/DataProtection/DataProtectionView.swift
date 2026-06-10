@@ -3,8 +3,8 @@ import SwiftUI
 struct DataProtectionView: View {
     @Environment(DataProtectionViewModel.self) private var vm
     @Environment(SettingsViewModel.self)       private var settings
-    @State private var segment = 0  // 0=Snapshots 1=Replication 2=Cloud 3=Rsync 4=Scrub
-    @Namespace private var tabNS
+    @State private var segment       = 0  // 0=Snapshots 1=Replication 2=Cloud 3=Rsync 4=Scrub
+    @State private var builtSegments : Set<Int> = [0]
 
     private let tabs: [(label: String, icon: String)] = [
         ("Snapshots",   "camera.badge.clock"),
@@ -49,7 +49,7 @@ struct DataProtectionView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                     ForEach(tabs.indices, id: \.self) { i in
-                        Button { segment = i } label: {
+                        Button { builtSegments.insert(i); segment = i } label: {
                             VStack(spacing: 4) {
                                 HStack(spacing: 5) {
                                     Image(systemName: tabs[i].icon).font(.caption2)
@@ -59,15 +59,9 @@ struct DataProtectionView: View {
                                 .foregroundStyle(segment == i ? .primary : .secondary)
                                 .padding(.horizontal, 14).padding(.vertical, 8)
 
-                                if segment == i {
-                                    RoundedRectangle(cornerRadius: 2)
-                                        .fill(Color.accentColor)
-                                        .frame(height: 3)
-                                        .matchedGeometryEffect(id: "dpTab", in: tabNS)
-                                } else {
-                                    RoundedRectangle(cornerRadius: 2)
-                                        .fill(Color.clear).frame(height: 3)
-                                }
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(segment == i ? Color.accentColor : Color.clear)
+                                    .frame(height: 3)
                             }
                         }
                         .buttonStyle(.plain)
@@ -90,31 +84,44 @@ struct DataProtectionView: View {
     // MARK: - Content switcher
     @ViewBuilder
     private var tabContent: some View {
-        switch segment {
-        case 0: snapshotsList
-        case 1: replicationList
-        case 2: cloudSyncList
-        case 3: rsyncList
-        default: scrubList
+        ZStack {
+            if builtSegments.contains(0) {
+                snapshotsList.opacity(segment == 0 ? 1 : 0).allowsHitTesting(segment == 0)
+            }
+            if builtSegments.contains(1) {
+                replicationList.opacity(segment == 1 ? 1 : 0).allowsHitTesting(segment == 1)
+            }
+            if builtSegments.contains(2) {
+                cloudSyncList.opacity(segment == 2 ? 1 : 0).allowsHitTesting(segment == 2)
+            }
+            if builtSegments.contains(3) {
+                rsyncList.opacity(segment == 3 ? 1 : 0).allowsHitTesting(segment == 3)
+            }
+            if builtSegments.contains(4) {
+                scrubList.opacity(segment == 4 ? 1 : 0).allowsHitTesting(segment == 4)
+            }
         }
     }
 
     // MARK: - Snapshot Tasks
     private var snapshotsList: some View {
         Group {
-            if vm.snapshotTasks.isEmpty {
+            if vm.isLoading && vm.snapshotTasks.isEmpty {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if vm.snapshotTasks.isEmpty {
                 ContentUnavailableView("No Snapshot Tasks",
                     systemImage: "camera.badge.clock",
                     description: Text("No periodic snapshot tasks configured."))
             } else {
                 List(vm.snapshotTasks) { task in
-                    SnapshotTaskRow(task: task) {
+                    SnapshotTaskRow(task: task,
+                                   isRunning: vm.runningIDs.contains(task.id)) {
                         Haptics.impact()
                         Task { await vm.runSnapshotTask(task) }
                     }
                 }
                 .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh() }
+                .refreshable { await vm.refresh(force: true) }
             }
         }
     }
@@ -122,7 +129,9 @@ struct DataProtectionView: View {
     // MARK: - Replication (tappable for detail)
     private var replicationList: some View {
         Group {
-            if vm.replication.isEmpty {
+            if vm.isLoading && vm.replication.isEmpty {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if vm.replication.isEmpty {
                 ContentUnavailableView("No Replication Tasks",
                     systemImage: "arrow.triangle.2.circlepath",
                     description: Text("No replication tasks configured."))
@@ -132,14 +141,15 @@ struct DataProtectionView: View {
                         Haptics.impact()
                         Task { await vm.runReplication(task) }
                     }) {
-                        ReplicationRow(task: task) {
+                        ReplicationRow(task: task,
+                                       isRunning: vm.runningIDs.contains(task.id)) {
                             Haptics.impact()
                             Task { await vm.runReplication(task) }
                         }
                     }
                 }
                 .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh() }
+                .refreshable { await vm.refresh(force: true) }
             }
         }
     }
@@ -147,7 +157,9 @@ struct DataProtectionView: View {
     // MARK: - Cloud Sync (tappable for detail)
     private var cloudSyncList: some View {
         Group {
-            if vm.cloudSync.isEmpty {
+            if vm.isLoading && vm.cloudSync.isEmpty {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if vm.cloudSync.isEmpty {
                 ContentUnavailableView("No Cloud Sync Tasks",
                     systemImage: "cloud.fill",
                     description: Text("No cloud sync tasks configured."))
@@ -157,14 +169,15 @@ struct DataProtectionView: View {
                         Haptics.impact()
                         Task { await vm.runCloudSync(task) }
                     }) {
-                        CloudSyncRow(task: task) {
+                        CloudSyncRow(task: task,
+                                     isRunning: vm.runningIDs.contains(task.id)) {
                             Haptics.impact()
                             Task { await vm.runCloudSync(task) }
                         }
                     }
                 }
                 .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh() }
+                .refreshable { await vm.refresh(force: true) }
             }
         }
     }
@@ -172,19 +185,22 @@ struct DataProtectionView: View {
     // MARK: - Rsync
     private var rsyncList: some View {
         Group {
-            if vm.rsyncTasks.isEmpty {
+            if vm.isLoading && vm.rsyncTasks.isEmpty {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if vm.rsyncTasks.isEmpty {
                 ContentUnavailableView("No Rsync Tasks",
                     systemImage: "arrow.left.arrow.right",
                     description: Text("No rsync tasks configured."))
             } else {
                 List(vm.rsyncTasks) { task in
-                    RsyncRow(task: task) {
+                    RsyncRow(task: task,
+                             isRunning: vm.runningIDs.contains(task.id)) {
                         Haptics.impact()
                         Task { await vm.runRsync(task) }
                     }
                 }
                 .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh() }
+                .refreshable { await vm.refresh(force: true) }
             }
         }
     }
@@ -192,7 +208,9 @@ struct DataProtectionView: View {
     // MARK: - Scrub
     private var scrubList: some View {
         Group {
-            if vm.scrubTasks.isEmpty {
+            if vm.isLoading && vm.scrubTasks.isEmpty {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if vm.scrubTasks.isEmpty {
                 ContentUnavailableView("No Scrub Tasks",
                     systemImage: "sparkles",
                     description: Text("No scrub tasks configured."))
@@ -201,7 +219,7 @@ struct DataProtectionView: View {
                     ScrubRow(task: task)
                 }
                 .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh() }
+                .refreshable { await vm.refresh(force: true) }
             }
         }
     }
@@ -345,6 +363,7 @@ struct CloudSyncDetailView: View {
 // MARK: - Snapshot Task Row
 private struct SnapshotTaskRow: View {
     let task: SnapshotTask
+    let isRunning: Bool
     let onRun: () -> Void
 
     var body: some View {
@@ -384,10 +403,14 @@ private struct SnapshotTaskRow: View {
 
             Spacer()
 
-            Button { onRun() } label: {
-                Image(systemName: "play.circle.fill").font(.title3).foregroundStyle(.green)
+            if isRunning {
+                ProgressView().controlSize(.small)
+            } else {
+                Button { onRun() } label: {
+                    Image(systemName: "play.circle.fill").font(.title3).foregroundStyle(.green)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
         .padding(.vertical, 4)
     }
@@ -396,6 +419,7 @@ private struct SnapshotTaskRow: View {
 // MARK: - Replication Row (compact, for list)
 private struct ReplicationRow: View {
     let task: ReplicationTask
+    let isRunning: Bool
     let onRun: () -> Void
 
     var body: some View {
@@ -432,10 +456,14 @@ private struct ReplicationRow: View {
                 }
             }
 
-            Button { onRun() } label: {
-                Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.green)
+            if isRunning {
+                ProgressView().controlSize(.small)
+            } else {
+                Button { onRun() } label: {
+                    Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.green)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
         .padding(.vertical, 2)
     }
@@ -444,6 +472,7 @@ private struct ReplicationRow: View {
 // MARK: - Cloud Sync Row (compact, for list)
 private struct CloudSyncRow: View {
     let task: CloudSyncTask
+    let isRunning: Bool
     let onRun: () -> Void
 
     private func formatBytes(_ b: Int64) -> String {
@@ -480,10 +509,14 @@ private struct CloudSyncRow: View {
                 }
             }
 
-            Button { onRun() } label: {
-                Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.green)
+            if isRunning {
+                ProgressView().controlSize(.small)
+            } else {
+                Button { onRun() } label: {
+                    Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.green)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
         .padding(.vertical, 2)
     }
@@ -492,6 +525,7 @@ private struct CloudSyncRow: View {
 // MARK: - Rsync Row
 private struct RsyncRow: View {
     let task: RsyncTask
+    let isRunning: Bool
     let onRun: () -> Void
 
     var body: some View {
@@ -531,10 +565,14 @@ private struct RsyncRow: View {
                 }
             }
 
-            Button { onRun() } label: {
-                Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.green)
+            if isRunning {
+                ProgressView().controlSize(.small)
+            } else {
+                Button { onRun() } label: {
+                    Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.green)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
         .padding(.vertical, 3)
     }

@@ -50,8 +50,7 @@ class DashboardViewModel {
     /// chart-only refresh (e.g. pull-to-refresh from the detail views).
     func refreshCharts() async {
         guard !isLoadingCharts else { return }
-        isLoadingCharts = true
-        defer { isLoadingCharts = false }
+        isLoadingCharts = true   // render 1: loading spinner appears
 
         // Snapshot total memory so the Task body doesn't race with a concurrent refresh()
         let memTotal = systemInfo.memoryTotal
@@ -66,50 +65,52 @@ class DashboardViewModel {
         let tempData = (try? await tempFetch) ?? []
         let arcData  = (try? await arcFetch)  ?? []
 
-        // CPU: aggregate series named "cpu" (first in legend after "time")
-        if let cpuSeries = cpuData.first(where: { $0.name == "cpu" }) ?? cpuData.first {
-            cpuHistory = cpuSeries.points
-            systemInfo.cpuUsage = cpuSeries.points.last?.value ?? systemInfo.cpuUsage
+        // --- Pre-compute all new values into locals (no @Observable mutations yet) ---
+        let cpuSeries   = cpuData.first(where: { $0.name == "cpu" }) ?? cpuData.first
+        let availSeries = memData.first(where: { $0.name.lowercased() == "available" }) ?? memData.first
+        let arcSeries   = arcData.first(where: { $0.name.lowercased().contains("arc") }) ?? arcData.first
+        let tempSeries  = tempData.first(where: { $0.name == "cpu" }) ?? tempData.first
+
+        let total = Double(memTotal)
+        let newMemHist: [ReportingPoint]? = availSeries.map { s in
+            s.points.map { ReportingPoint(time: $0.time, value: max(0, total - $0.value)) }
+        }
+        let newMemUsed: Int64? = availSeries.map { s in
+            max(0, memTotal - Int64(max(0, s.points.last?.value ?? 0)))
+        }
+        let newArcCache: Int64? = arcSeries.map { s in
+            Int64(max(0, s.points.last?.value ?? 0))
         }
 
-        // Memory: API returns only 'available' bytes; used = total − available.
-        if let availSeries = memData.first(where: { $0.name.lowercased() == "available" })
-                           ?? memData.first {
-            let total = Double(memTotal)
-            memoryHistory = availSeries.points.map {
-                ReportingPoint(time: $0.time, value: max(0, total - $0.value))
-            }
-            let availBytes  = Int64(max(0, availSeries.points.last?.value ?? 0))
-            systemInfo.memoryUsed = max(0, memTotal - availBytes)
-        }
-
-        // ZFS ARC: store history and populate current cache size
-        if let arcSeries = arcData.first(where: { $0.name.lowercased().contains("arc") })
-                         ?? arcData.first {
-            arcHistory             = arcSeries.points
-            systemInfo.memoryZFSCache = Int64(max(0, arcSeries.points.last?.value ?? 0))
-        }
-
-        // Temperature: prefer aggregate 'cpu' series; fall back to first core
-        temperatures = (tempData.first(where: { $0.name == "cpu" }) ?? tempData.first)?.points ?? []
-
-        // Network sparkline: discover primary active interface on first call, then
-        // re-use the cached name so subsequent polls skip the extra round-trip.
+        // Network sparkline — may need an extra await for interface discovery
+        var newNetSeries: [ReportingSeries] = []
         do {
             if cachedPrimaryInterface == nil {
                 let ifaces = try await network.fetchInterfaces()
                 cachedPrimaryInterface = (ifaces.first(where: { $0.linkState }) ?? ifaces.first)?.name
             }
             if let name = cachedPrimaryInterface {
-                networkSeries = try await network.fetchReporting(
+                newNetSeries = try await network.fetchReporting(
                     graph: .interface, identifier: name, unit: "HOURLY"
                 )
-            } else {
-                networkSeries = []
             }
-        } catch {
-            networkSeries = []
-        }
+        } catch { }
+
+        // --- Commit ALL changes in ONE synchronous block → ONE SwiftUI render ---
+        // Previously, each individual assignment (cpuHistory, systemInfo.cpuUsage,
+        // memoryHistory, …) fired its own view-update notification because they were
+        // spread across multiple async continuations.  Grouping them here (no awaits
+        // between any of these lines) lets @Observable coalesce them into a single
+        // render pass, cutting chart-completion renders from ~4 down to 2.
+        if let pts = cpuSeries?.points,       !pts.isEmpty { cpuHistory              = pts }
+        if let v   = cpuSeries?.points.last?.value          { systemInfo.cpuUsage     = v   }
+        if let pts = newMemHist,               !pts.isEmpty { memoryHistory           = pts }
+        if let v   = newMemUsed                              { systemInfo.memoryUsed   = v   }
+        if let pts = arcSeries?.points,        !pts.isEmpty { arcHistory              = pts }
+        if let v   = newArcCache                             { systemInfo.memoryZFSCache = v }
+        if let pts = tempSeries?.points,       !pts.isEmpty { temperatures            = pts }
+        networkSeries   = newNetSeries
+        isLoadingCharts = false   // render 2: spinner clears + all chart data visible
     }
 
     // MARK: - Server switch

@@ -26,8 +26,21 @@ class ReportingViewModel {
     var selectedInterface = ""
 
     @ObservationIgnored private let network = TrueNASNetworkManager.shared
+    /// Timestamp of last successful core-graph refresh.
+    @ObservationIgnored private var lastLoaded    : Date?
+    /// Range that was active during the last successful refresh.
+    /// A range change forces a re-fetch even if the data is still fresh.
+    @ObservationIgnored private var lastLoadedRange: TimeRange?
 
-    func refresh() async {
+    /// Full refresh: CPU, memory, ARC, temperature, load, and network charts.
+    /// Skips the network fetch if data is fresh (< 60 s) AND the selected
+    /// range has not changed since the last fetch, unless `force` is `true`.
+    /// Range changes always trigger a re-fetch regardless of freshness.
+    func refresh(force: Bool = false) async {
+        if !force,
+           let last = lastLoaded,
+           Date().timeIntervalSince(last) < 60,
+           lastLoadedRange == selectedRange { return }
         isLoading = true; errorMessage = nil
         defer { isLoading = false }
 
@@ -44,6 +57,8 @@ class ReportingViewModel {
             arcSeries    = try await arc
             tempSeries   = try await temp
             loadSeries   = try await load
+            lastLoaded     = Date()
+            lastLoadedRange = selectedRange
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -64,5 +79,13 @@ class ReportingViewModel {
         } catch {
             networkSeries = []
         }
+    }
+
+    /// Clears all staleness timestamps and the cached interface name so the
+    /// next tab visit forces a fresh fetch from the new server.
+    func invalidateCache() {
+        lastLoaded      = nil
+        lastLoadedRange = nil
+        selectedInterface = ""
     }
 }

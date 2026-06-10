@@ -46,7 +46,11 @@ struct SystemInfo {
 }
 
 // MARK: - Reporting chart point
-struct ReportingPoint: Identifiable {
+// Equatable so TemperatureChartView / NetworkChartCard can skip body re-eval
+// via .equatable() when data hasn't changed (avoids re-running Charts pipeline
+// on every system.info poll).  UUID ids are stable per-array-instance so
+// auto-synthesised == gives correct semantics: same array → equal; new fetch → unequal.
+struct ReportingPoint: Identifiable, Equatable {
     let id  = UUID()
     let time: Date
     let value: Double
@@ -54,7 +58,7 @@ struct ReportingPoint: Identifiable {
 }
 
 // MARK: - Named series (multiple lines on one chart)
-struct ReportingSeries: Identifiable {
+struct ReportingSeries: Identifiable, Equatable {
     let id = UUID()
     let name: String
     var points: [ReportingPoint]

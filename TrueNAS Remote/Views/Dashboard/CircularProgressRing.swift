@@ -17,7 +17,10 @@ struct CircularProgressRing: View {
                 .stroke(color,
                         style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(.easeInOut(duration: 0.6), value: clampedValue)
+                // 0.2 s is smooth enough to show the value changing; shorter window
+                // means a background poll is far less likely to be animating when
+                // the user taps a NavigationLink (avoiding GPU contention).
+                .animation(.easeInOut(duration: 0.2), value: clampedValue)
             VStack(spacing: 2) {
                 Text("\(Int(clampedValue * 100))%")
                     .font(.title2.bold().monospacedDigit())

@@ -4,8 +4,11 @@ struct ServicesView: View {
     @Environment(ServicesViewModel.self)  private var vm
     @Environment(SettingsViewModel.self)  private var settings
     @Environment(\.isCompactMode)        private var isCompactMode
-    @State private var segment = 0   // 0=Apps 1=Services 2=VMs
-    @State private var searchText = ""
+    @State private var segment      = 0   // 0=Apps 1=Services 2=VMs
+    @State private var searchText   = ""
+    /// Once a panel index is inserted here it stays in the ZStack (hidden with
+    /// opacity=0) so switching back to it is instant — no rebuild cost.
+    @State private var builtSegments: Set<Int> = [0]
 
     // Apps tab is first (most commonly used feature in TrueNAS)
     private let tabs: [(label: String, icon: String)] = [
@@ -13,7 +16,6 @@ struct ServicesView: View {
         ("Services", "gearshape.fill"),
         ("VMs",      "desktopcomputer"),
     ]
-    @Namespace private var tabNS
 
     var body: some View {
         tabContent
@@ -44,10 +46,22 @@ struct ServicesView: View {
     }
 
     @ViewBuilder private var tabContent: some View {
-        switch segment {
-        case 0: appsList
-        case 1: servicesList
-        default: vmList
+        ZStack {
+            if builtSegments.contains(0) {
+                appsList
+                    .opacity(segment == 0 ? 1 : 0)
+                    .allowsHitTesting(segment == 0)
+            }
+            if builtSegments.contains(1) {
+                servicesList
+                    .opacity(segment == 1 ? 1 : 0)
+                    .allowsHitTesting(segment == 1)
+            }
+            if builtSegments.contains(2) {
+                vmList
+                    .opacity(segment == 2 ? 1 : 0)
+                    .allowsHitTesting(segment == 2)
+            }
         }
     }
 
@@ -57,7 +71,7 @@ struct ServicesView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                     ForEach(tabs.indices, id: \.self) { i in
-                        Button { segment = i } label: {
+                        Button { builtSegments.insert(i); segment = i } label: {
                             VStack(spacing: 4) {
                                 HStack(spacing: 5) {
                                     Image(systemName: tabs[i].icon).font(.caption2)
@@ -67,13 +81,9 @@ struct ServicesView: View {
                                 .foregroundStyle(segment == i ? .primary : .secondary)
                                 .padding(.horizontal, 14).padding(.vertical, 8)
 
-                                if segment == i {
-                                    RoundedRectangle(cornerRadius: 2).fill(Color.accentColor)
-                                        .frame(height: 3)
-                                        .matchedGeometryEffect(id: "svcTab", in: tabNS)
-                                } else {
-                                    RoundedRectangle(cornerRadius: 2).fill(Color.clear).frame(height: 3)
-                                }
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(segment == i ? Color.accentColor : Color.clear)
+                                    .frame(height: 3)
                             }
                         }
                         .buttonStyle(.plain)
@@ -110,7 +120,7 @@ struct ServicesView: View {
                     .compactListRow(isCompactMode)
                 }
                 .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh() }
+                .refreshable { await vm.refresh(force: true) }
             }
         }
     }
@@ -129,7 +139,8 @@ struct ServicesView: View {
             if !running.isEmpty {
                 Section("Running (\(running.count))") {
                     ForEach(running) { svc in
-                        ServiceRow(service: svc) { action in
+                        ServiceRow(service: svc,
+                                   isActing: vm.actingServiceIDs.contains(svc.id)) { action in
                             Haptics.impact(.medium)
                             Task { await vm.controlService(svc, action: action) }
                         }
@@ -140,7 +151,8 @@ struct ServicesView: View {
             if !stopped.isEmpty {
                 Section("Stopped (\(stopped.count))") {
                     ForEach(stopped) { svc in
-                        ServiceRow(service: svc) { action in
+                        ServiceRow(service: svc,
+                                   isActing: vm.actingServiceIDs.contains(svc.id)) { action in
                             Haptics.impact(.medium)
                             Task { await vm.controlService(svc, action: action) }
                         }
@@ -150,7 +162,7 @@ struct ServicesView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .refreshable { await vm.refresh() }
+        .refreshable { await vm.refresh(force: true) }
     }
 
     // MARK: - VMs List
@@ -164,14 +176,15 @@ struct ServicesView: View {
                     description: Text("No VMs configured."))
             } else {
                 List(vm.vms) { vm_ in
-                    VMRow(vm: vm_) { action in
+                    VMRow(vm: vm_,
+                          isActing: vm.actingVMIDs.contains(vm_.id)) { action in
                         Haptics.impact(.medium)
                         Task { await vm.controlVM(vm_, action: action) }
                     }
                     .compactListRow(isCompactMode)
                 }
                 .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh() }
+                .refreshable { await vm.refresh(force: true) }
             }
         }
     }
@@ -215,6 +228,10 @@ struct AppIconView: View {
                     fallback
                 }
             }
+            // Disable the default phase-transition fade animation.
+            // Without this, every image that loads mid-scroll triggers a render
+            // pass per animation frame, causing visible jank in the app list.
+            .transaction { $0.animation = nil }
         } else {
             fallback
         }
@@ -284,36 +301,46 @@ struct AppDetailView: View {
             }
 
             Section("Controls") {
-                if app.status != .running {
-                    Button {
-                        Haptics.impact()
-                        Task { await vm.controlApp(app, action: "start") }
-                    } label: {
-                        Label("Start App", systemImage: "play.fill")
-                            .foregroundStyle(.green)
+                let isActing = vm.actingAppIDs.contains(app.id)
+                if isActing {
+                    HStack {
+                        Spacer()
+                        ProgressView().controlSize(.regular)
+                        Spacer()
                     }
-                }
-                if app.status == .running {
-                    Button {
-                        pendingAction = "stop"; showConfirm = true
-                    } label: {
-                        Label("Stop App", systemImage: "stop.fill")
-                            .foregroundStyle(.red)
+                    .padding(.vertical, 4)
+                } else {
+                    if app.status != .running {
+                        Button {
+                            Haptics.impact()
+                            Task { await vm.controlApp(app, action: "start") }
+                        } label: {
+                            Label("Start App", systemImage: "play.fill")
+                                .foregroundStyle(.green)
+                        }
                     }
-                    Button {
-                        pendingAction = "restart"; showConfirm = true
-                    } label: {
-                        Label("Restart App", systemImage: "arrow.clockwise")
-                            .foregroundStyle(.orange)
+                    if app.status == .running {
+                        Button {
+                            pendingAction = "stop"; showConfirm = true
+                        } label: {
+                            Label("Stop App", systemImage: "stop.fill")
+                                .foregroundStyle(.red)
+                        }
+                        Button {
+                            pendingAction = "restart"; showConfirm = true
+                        } label: {
+                            Label("Restart App", systemImage: "arrow.clockwise")
+                                .foregroundStyle(.orange)
+                        }
                     }
-                }
-                if app.updateAvailable {
-                    Button {
-                        Haptics.impact()
-                        Task { await vm.controlApp(app, action: "upgrade") }
-                    } label: {
-                        Label("Upgrade Available", systemImage: "arrow.up.circle.fill")
-                            .foregroundStyle(.blue)
+                    if app.updateAvailable {
+                        Button {
+                            Haptics.impact()
+                            Task { await vm.controlApp(app, action: "upgrade") }
+                        } label: {
+                            Label("Upgrade Available", systemImage: "arrow.up.circle.fill")
+                                .foregroundStyle(.blue)
+                        }
                     }
                 }
             }
@@ -360,6 +387,7 @@ struct AppDetailView: View {
 // MARK: - Service Row
 private struct ServiceRow: View {
     let service: SystemService
+    let isActing: Bool
     let action: (String) -> Void
     @State private var pendingAction: String?
     @State private var showConfirm = false
@@ -369,7 +397,6 @@ private struct ServiceRow: View {
             Circle()
                 .fill(service.state.color)
                 .frame(width: 8, height: 8)
-                .shadow(color: service.state.color.opacity(0.6), radius: 4)
             VStack(alignment: .leading, spacing: 2) {
                 Text(service.displayName).font(.body.weight(.medium))
                 HStack(spacing: 6) {
@@ -423,20 +450,26 @@ private struct ServiceRow: View {
     }
 
     private var controlMenu: some View {
-        Menu {
-            if service.state != .running {
-                Button { action("start") } label: { Label("Start", systemImage: "play.fill") }
-            }
-            if service.state == .running {
-                Button { pendingAction = "stop"; showConfirm = true } label: {
-                    Label("Stop", systemImage: "stop.fill")
+        Group {
+            if isActing {
+                ProgressView().controlSize(.small)
+            } else {
+                Menu {
+                    if service.state != .running {
+                        Button { action("start") } label: { Label("Start", systemImage: "play.fill") }
+                    }
+                    if service.state == .running {
+                        Button { pendingAction = "stop"; showConfirm = true } label: {
+                            Label("Stop", systemImage: "stop.fill")
+                        }
+                        Button { pendingAction = "restart"; showConfirm = true } label: {
+                            Label("Restart", systemImage: "arrow.clockwise")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(.secondary)
                 }
-                Button { pendingAction = "restart"; showConfirm = true } label: {
-                    Label("Restart", systemImage: "arrow.clockwise")
-                }
             }
-        } label: {
-            Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(.secondary)
         }
     }
 }
@@ -444,6 +477,7 @@ private struct ServiceRow: View {
 // MARK: - VM Row
 private struct VMRow: View {
     let vm: VirtualMachine
+    let isActing: Bool
     let action: (String) -> Void
     @State private var pendingAction: String?
     @State private var showConfirm = false
@@ -498,20 +532,26 @@ private struct VMRow: View {
     }
 
     private var controlMenu: some View {
-        Menu {
-            if !vm.status.isRunning {
-                Button { action("start") } label: { Label("Start", systemImage: "play.fill") }
-            }
-            if vm.status.isRunning {
-                Button { pendingAction = "stop"; showConfirm = true } label: {
-                    Label("Stop", systemImage: "stop.fill")
+        Group {
+            if isActing {
+                ProgressView().controlSize(.small)
+            } else {
+                Menu {
+                    if !vm.status.isRunning {
+                        Button { action("start") } label: { Label("Start", systemImage: "play.fill") }
+                    }
+                    if vm.status.isRunning {
+                        Button { pendingAction = "stop"; showConfirm = true } label: {
+                            Label("Stop", systemImage: "stop.fill")
+                        }
+                        Button { pendingAction = "restart"; showConfirm = true } label: {
+                            Label("Restart", systemImage: "arrow.clockwise")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(.secondary)
                 }
-                Button { pendingAction = "restart"; showConfirm = true } label: {
-                    Label("Restart", systemImage: "arrow.clockwise")
-                }
             }
-        } label: {
-            Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(.secondary)
         }
     }
 }

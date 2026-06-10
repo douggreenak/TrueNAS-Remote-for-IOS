@@ -87,6 +87,19 @@ actor TrueNASNetworkManager {
         try await _ensureConnected()
     }
 
+    /// Applies credentials and connects in one atomic actor operation.
+    /// Using this instead of separate `configure()` + `testConnection()` calls
+    /// eliminates the race where `_apply` (fire-and-forget Task) might not have
+    /// completed before `_ensureConnected` runs with stale credentials.
+    func configureAndTest(host: String, apiKey: String) async throws {
+        var h = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        while h.hasSuffix("/") { h.removeLast() }
+        let cleanKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !h.isEmpty, !cleanKey.isEmpty else { throw NetworkError.notConfigured }
+        await _apply(host: h, apiKey: cleanKey)
+        try await _ensureConnected()
+    }
+
     /// Pre-warms the WebSocket connection in the background.
     /// Call on app launch (when credentials exist) so the first data fetch
     /// doesn't pay the full connection + TLS + auth cost.
@@ -106,17 +119,13 @@ actor TrueNASNetworkManager {
         try await _ensureConnected()
 
         let id = UUID().uuidString
-        var obj: [String: Any] = ["jsonrpc": "2.0", "id": id, "method": method]
-        if let p = params,
-           let arr = try? JSONSerialization.jsonObject(with: p) {
-            obj["params"] = arr
-        } else {
-            obj["params"] = [] as [Any]
-        }
-        guard let msgData = try? JSONSerialization.data(withJSONObject: obj),
-              let msgStr  = String(data: msgData, encoding: .utf8) else {
-            throw NetworkError.connectionFailed("Failed to encode RPC message")
-        }
+        // Build the JSON-RPC frame directly from the pre-serialised params Data.
+        // This avoids a double-serialisation roundtrip (Data→Any→Data) and keeps
+        // the actor free during each outgoing message assembly.
+        // `id` is a UUID (hex + dashes only) and `method` is a dotted identifier —
+        // neither requires JSON escaping, so direct string interpolation is safe.
+        let paramsStr = params.flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        let msgStr = "{\"jsonrpc\":\"2.0\",\"id\":\"\(id)\",\"method\":\"\(method)\",\"params\":\(paramsStr)}"
         guard let ws else { throw NetworkError.connectionFailed("Not connected") }
 
         return try await withCheckedThrowingContinuation { cont in

@@ -7,7 +7,12 @@ struct ReportingView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
+            // LazyVStack — only renders visible charts instead of all 7 at once.
+            // Plain VStack would hold 7 full Chart views in memory simultaneously
+            // (each with LineMark + AreaMark + RuleMark + PointMark) and re-render
+            // them all on every vm update. LazyVStack builds each card on first
+            // scroll-into-view and destroys it when scrolled far off screen.
+            LazyVStack(spacing: 12) {
                 ReportingChartCard(title: "CPU Usage", icon: "cpu", unit: "%",
                                    series: vm.cpuSeries, yDomain: 0...100,
                                    timeRange: vm.selectedRange)

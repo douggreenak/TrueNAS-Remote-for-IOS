@@ -4,7 +4,8 @@ struct SystemView: View {
     @Environment(SystemViewModel.self)     private var vm
     @Environment(DashboardViewModel.self)  private var dashboard
     @Environment(SettingsViewModel.self)   private var settings
-    @State private var segment = 0  // 0=Alerts 1=Boot 2=Users 3=Certs 4=Audit 5=Update
+    @State private var segment       = 0  // 0=Alerts 1=Boot 2=Users 3=Certs 4=Audit 5=Update
+    @State private var builtSegments : Set<Int> = [0]
 
     private let tabs: [(label: String, icon: String)] = [
         ("Alerts",    "bell.fill"),
@@ -14,7 +15,6 @@ struct SystemView: View {
         ("Audit",     "doc.text.magnifyingglass"),
         ("Update",    "arrow.up.circle.fill"),
     ]
-    @Namespace private var tabNS
 
     var body: some View {
         tabContent
@@ -37,13 +37,25 @@ struct SystemView: View {
     }
 
     @ViewBuilder private var tabContent: some View {
-        switch segment {
-        case 0: alertsView
-        case 1: bootEnvsView
-        case 2: usersView
-        case 3: certsView
-        case 4: auditView
-        default: updateView
+        ZStack {
+            if builtSegments.contains(0) {
+                alertsView.opacity(segment == 0 ? 1 : 0).allowsHitTesting(segment == 0)
+            }
+            if builtSegments.contains(1) {
+                bootEnvsView.opacity(segment == 1 ? 1 : 0).allowsHitTesting(segment == 1)
+            }
+            if builtSegments.contains(2) {
+                usersView.opacity(segment == 2 ? 1 : 0).allowsHitTesting(segment == 2)
+            }
+            if builtSegments.contains(3) {
+                certsView.opacity(segment == 3 ? 1 : 0).allowsHitTesting(segment == 3)
+            }
+            if builtSegments.contains(4) {
+                auditView.opacity(segment == 4 ? 1 : 0).allowsHitTesting(segment == 4)
+            }
+            if builtSegments.contains(5) {
+                updateView.opacity(segment == 5 ? 1 : 0).allowsHitTesting(segment == 5)
+            }
         }
     }
 
@@ -52,7 +64,7 @@ struct SystemView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                     ForEach(tabs.indices, id: \.self) { i in
-                        Button { segment = i } label: {
+                        Button { builtSegments.insert(i); segment = i } label: {
                             VStack(spacing: 4) {
                                 HStack(spacing: 5) {
                                     Image(systemName: tabs[i].icon).font(.caption2)
@@ -73,13 +85,9 @@ struct SystemView: View {
                                 .foregroundStyle(segment == i ? .primary : .secondary)
                                 .padding(.horizontal, 14).padding(.vertical, 8)
 
-                                if segment == i {
-                                    RoundedRectangle(cornerRadius: 2).fill(Color.accentColor)
-                                        .frame(height: 3)
-                                        .matchedGeometryEffect(id: "sysTab", in: tabNS)
-                                } else {
-                                    RoundedRectangle(cornerRadius: 2).fill(Color.clear).frame(height: 3)
-                                }
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(segment == i ? Color.accentColor : Color.clear)
+                                    .frame(height: 3)
                             }
                         }
                         .buttonStyle(.plain)
@@ -139,7 +147,7 @@ struct SystemView: View {
                     }
                 }
                 .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh() }
+                .refreshable { await vm.refresh(force: true) }
             }
         }
     }
@@ -153,58 +161,69 @@ struct SystemView: View {
                     description: Text("No boot environments found."))
             } else {
                 List(vm.bootEnvironments) { env in
-                    BootEnvRow(env: env) {
+                    BootEnvRow(env: env,
+                               isActivating: vm.activatingEnvID == env.id) {
                         Task { await vm.activateBootEnv(env) }
                     }
                 }
                 .listStyle(.insetGrouped)
+                .refreshable { await vm.refresh(force: true) }
             }
         }
     }
 
     // MARK: - Users & Groups
     private var usersView: some View {
-        List {
-            let regularUsers = vm.users.filter { !$0.builtIn }
-            let builtinUsers = vm.users.filter { $0.builtIn }
-            if !regularUsers.isEmpty {
-                Section("Users (\(regularUsers.count))") {
-                    ForEach(regularUsers) { user in
-                        UserRow(user: user)
+        Group {
+            if vm.isLoading && vm.users.isEmpty {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List {
+                    let regularUsers = vm.users.filter { !$0.builtIn }
+                    let builtinUsers = vm.users.filter { $0.builtIn }
+                    if !regularUsers.isEmpty {
+                        Section("Users (\(regularUsers.count))") {
+                            ForEach(regularUsers) { user in
+                                UserRow(user: user)
+                            }
+                        }
+                    }
+                    if !builtinUsers.isEmpty {
+                        Section("Built-in Users (\(builtinUsers.count))") {
+                            ForEach(builtinUsers) { user in
+                                UserRow(user: user)
+                            }
+                        }
+                    }
+                    let regularGroups = vm.groups.filter { !$0.builtIn }
+                    let builtinGroups = vm.groups.filter { $0.builtIn }
+                    if !regularGroups.isEmpty {
+                        Section("Groups (\(regularGroups.count))") {
+                            ForEach(regularGroups) { group in
+                                GroupRow(group: group)
+                            }
+                        }
+                    }
+                    if !builtinGroups.isEmpty {
+                        Section("Built-in Groups (\(builtinGroups.count))") {
+                            ForEach(builtinGroups) { group in
+                                GroupRow(group: group)
+                            }
+                        }
                     }
                 }
-            }
-            if !builtinUsers.isEmpty {
-                Section("Built-in Users (\(builtinUsers.count))") {
-                    ForEach(builtinUsers) { user in
-                        UserRow(user: user)
-                    }
-                }
-            }
-            let regularGroups = vm.groups.filter { !$0.builtIn }
-            let builtinGroups = vm.groups.filter { $0.builtIn }
-            if !regularGroups.isEmpty {
-                Section("Groups (\(regularGroups.count))") {
-                    ForEach(regularGroups) { group in
-                        GroupRow(group: group)
-                    }
-                }
-            }
-            if !builtinGroups.isEmpty {
-                Section("Built-in Groups (\(builtinGroups.count))") {
-                    ForEach(builtinGroups) { group in
-                        GroupRow(group: group)
-                    }
-                }
+                .listStyle(.insetGrouped)
+                .refreshable { await vm.refresh(force: true) }
             }
         }
-        .listStyle(.insetGrouped)
     }
 
     // MARK: - Certificates
     private var certsView: some View {
         Group {
-            if vm.certificates.isEmpty {
+            if vm.isLoading && vm.certificates.isEmpty {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if vm.certificates.isEmpty {
                 ContentUnavailableView("No Certificates",
                     systemImage: "lock.shield",
                     description: Text("No certificates installed."))
@@ -213,13 +232,14 @@ struct SystemView: View {
                     CertRow(cert: cert)
                 }
                 .listStyle(.insetGrouped)
+                .refreshable { await vm.refresh(force: true) }
             }
         }
     }
 
     // MARK: - Audit Log
     private var auditView: some View {
-        AuditLogView(entries: vm.auditLog)
+        AuditLogView(entries: vm.auditLog) { await vm.refresh(force: true) }
     }
 
     // MARK: - Update
@@ -303,6 +323,7 @@ private struct AlertRow: View {
 // MARK: - Boot Env Row
 private struct BootEnvRow: View {
     let env: BootEnvironment
+    let isActivating: Bool
     let onActivate: () -> Void
 
     var body: some View {
@@ -332,10 +353,14 @@ private struct BootEnvRow: View {
             }
             Spacer()
             if !env.active {
-                Button("Activate") { onActivate() }
-                    .font(.caption.bold())
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                if isActivating {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button("Activate") { onActivate() }
+                        .font(.caption.bold())
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
             }
         }
         .padding(.vertical, 4)
@@ -472,8 +497,14 @@ private struct AuditRow: View {
 // MARK: - Searchable Audit Log View
 private struct AuditLogView: View {
     let entries: [AuditEntry]
+    let onRefresh: (() async -> Void)?
     @State private var searchText = ""
     @State private var filterService = "All"
+
+    init(entries: [AuditEntry], _ onRefresh: (() async -> Void)? = nil) {
+        self.entries   = entries
+        self.onRefresh = onRefresh
+    }
 
     private var services: [String] {
         ["All"] + Array(Set(entries.map(\.service))).sorted()
@@ -529,6 +560,7 @@ private struct AuditLogView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .refreshable { await onRefresh?() }
         }
         .searchable(text: $searchText, prompt: "Search by user, event, address…")
     }

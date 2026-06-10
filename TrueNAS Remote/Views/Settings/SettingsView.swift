@@ -1,17 +1,50 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @Environment(SettingsViewModel.self) private var viewModel
+    @Environment(SettingsViewModel.self) private var vm
     @State private var showAddServer    = false
     @State private var serverToEdit: SettingsViewModel.ServerProfile? = nil
 
     var body: some View {
-        let vm = viewModel
         Form {
-            // ── Servers ───────────────────────────────────────────────
-            Section {
-                ForEach(vm.servers) { server in
+            serversSection
+            pollingSection
+            appearanceSection
+            customisationSection
+            dashboardCardsSection
+            aboutSection
+        }
+        .navigationTitle("Settings")
+        .toolbarTitleDisplayMode(.inline)
+        .listSectionSpacing(.compact)
+        // Only persist non-credential settings on dismiss; server credentials are
+        // managed exclusively through ServerEditSheet and the server-management methods.
+        .onDisappear { vm.save(configure: false) }
+        .sheet(isPresented: $showAddServer) {
+            ServerEditSheet(mode: .add) { profile in
+                vm.addServer(profile)
+                if vm.servers.count == 1 {
+                    vm.switchToServer(profile)
+                }
+            }
+        }
+        .sheet(item: $serverToEdit) { server in
+            ServerEditSheet(mode: .edit(server)) { updated in
+                vm.updateServer(updated)
+                serverToEdit = nil
+            }
+        }
+    }
+
+    // MARK: - Servers
+
+    private var serversSection: some View {
+        Section {
+            ForEach(vm.servers) { server in
+                // Two-zone row: left area switches the active server; ⓘ opens the edit sheet.
+                HStack(spacing: 0) {
                     Button {
+                        Haptics.selection()
                         vm.switchToServer(server)
                     } label: {
                         HStack(spacing: 12) {
@@ -33,239 +66,180 @@ struct SettingsView: View {
                             if server.id == vm.activeServerID {
                                 Image(systemName: "checkmark.circle.fill")
                                     .foregroundStyle(Color.accentColor)
-                                    .font(.body)
                             }
                         }
+                        .contentShape(Rectangle())
                     }
-                    .swipeActions(edge: .trailing) {
-                        Button(role: .destructive) { vm.deleteServer(id: server.id) } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                        Button { serverToEdit = server } label: {
-                            Label("Edit", systemImage: "pencil")
-                        }
-                        .tint(.blue)
+                    .buttonStyle(.plain)
+
+                    Divider()
+                        .frame(height: 28)
+                        .padding(.horizontal, 10)
+
+                    // ⓘ — opens the edit / credential sheet
+                    Button {
+                        serverToEdit = server
+                    } label: {
+                        Image(systemName: "info.circle")
+                            .font(.system(size: 20))
+                            .foregroundStyle(Color.accentColor)
+                            .frame(width: 34, height: 44)
                     }
-                    .contextMenu {
-                        Button { vm.switchToServer(server) } label: {
+                    .buttonStyle(.plain)
+                }
+                .swipeActions(edge: .trailing) {
+                    Button(role: .destructive) {
+                        vm.deleteServer(id: server.id)
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                    Button { serverToEdit = server } label: {
+                        Label("Edit", systemImage: "pencil")
+                    }
+                    .tint(.blue)
+                }
+                .contextMenu {
+                    if server.id != vm.activeServerID {
+                        Button {
+                            Haptics.selection()
+                            vm.switchToServer(server)
+                        } label: {
                             Label("Connect", systemImage: "bolt.fill")
                         }
-                        Button { serverToEdit = server } label: {
-                            Label("Edit", systemImage: "pencil")
-                        }
                         Divider()
-                        Button(role: .destructive) { vm.deleteServer(id: server.id) } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
+                    }
+                    Button { serverToEdit = server } label: {
+                        Label("Edit", systemImage: "pencil")
+                    }
+                    Divider()
+                    Button(role: .destructive) {
+                        vm.deleteServer(id: server.id)
+                    } label: {
+                        Label("Delete", systemImage: "trash")
                     }
                 }
-                Button {
-                    showAddServer = true
-                } label: {
-                    Label("Add Server", systemImage: "plus.circle.fill")
-                        .foregroundStyle(Color.accentColor)
-                }
-            } header: {
-                Text("Servers")
-            } footer: {
-                Text("Tap a server to switch to it. Changes to connection credentials apply to the currently active server.")
             }
-
-            // ── Connection ────────────────────────────────────────────
-            Section {
-                @Bindable var bvm = vm
-                TextField("Server URL",
-                           text: $bvm.hostURL,
-                           prompt: Text("https://192.168.1.100"))
-                    .keyboardType(.URL)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                SecureField("API Key", text: $bvm.apiKey)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-
-                Button {
-                    Task { await vm.testConnection() }
-                } label: {
-                    HStack {
-                        Text("Test Connection")
-                        Spacer()
-                        statusView(vm.connectionStatus)
-                    }
-                }
-            } header: {
-                HStack {
-                    Text("Connection")
-                    Spacer()
-                    if let name = vm.activeServer?.displayName {
-                        Text(name)
-                            .font(.caption)
-                            .foregroundStyle(Color.accentColor)
-                    }
-                }
-            } footer: {
-                Text("Credentials are stored securely in the system Keychain. The app always connects via encrypted WebSocket (WSS).")
+            Button {
+                showAddServer = true
+            } label: {
+                Label("Add Server", systemImage: "plus.circle.fill")
+                    .foregroundStyle(Color.accentColor)
             }
-
-            // ── API Key Setup ─────────────────────────────────────────
-            Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("To generate a TrueNAS API key:")
-                        .font(.subheadline).fontWeight(.medium)
-                    Group {
-                        Text("1. Open your TrueNAS web interface")
-                        Text("2. Go to Credentials → API Keys")
-                        Text("3. Tap Add and give the key a name")
-                        Text("4. Copy the generated key and paste it in the API Key field above")
-                    }
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 2)
-
-                if !vm.hostURL.isEmpty,
-                   let apiKeysURL = URL(string: vm.hostURL.hasSuffix("/")
-                       ? vm.hostURL + "ui/apikeys"
-                       : vm.hostURL + "/ui/apikeys") {
-                    Link(destination: apiKeysURL) {
-                        Label("Open API Keys Page in Browser", systemImage: "key.fill")
-                    }
-                }
-            } header: {
-                Text("API Key Setup")
-            }
-
-            // ── Polling ───────────────────────────────────────────────
-            Section {
-                @Bindable var bvm = vm
-                Picker("Auto-Refresh", selection: $bvm.refreshInterval) {
-                    ForEach(SettingsViewModel.refreshOptions, id: \.seconds) { opt in
-                        Text(opt.label).tag(opt.seconds)
-                    }
-                }
-            } header: {
-                Text("Polling")
-            } footer: {
-                Text("How often the app re-fetches data while a tab is visible. Choose \"Never\" to refresh manually only.")
-            }
-
-            // ── Appearance ────────────────────────────────────────────
-            Section {
-                @Bindable var bvm = vm
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Accent Color")
-                        .font(.subheadline)
-                    LazyVGrid(
-                        columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5),
-                        spacing: 10
-                    ) {
-                        ForEach(SettingsViewModel.AccentColorOption.allCases) { option in
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.15)) {
-                                    bvm.accentColorOption = option
-                                    vm.save()
-                                }
-                            } label: {
-                                ZStack {
-                                    Circle()
-                                        .fill(option.color)
-                                        .frame(width: 36, height: 36)
-                                    if bvm.accentColorOption == option {
-                                        Image(systemName: "checkmark")
-                                            .font(.caption.bold())
-                                            .foregroundStyle(.white)
-                                    }
-                                }
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-                .padding(.vertical, 4)
-
-                Picker("Temperature", selection: Bindable(vm).temperatureUnit) {
-                    ForEach(SettingsViewModel.TemperatureUnit.allCases) { unit in
-                        Text(unit.label).tag(unit)
-                    }
-                }
-            } header: {
-                Text("Appearance")
-            } footer: {
-                Text("Accent color applies app-wide immediately. Temperature unit is used wherever temperatures are shown.")
-            }
-
-            // ── Customisation ─────────────────────────────────────────
-            Section {
-                @Bindable var bvm = vm
-                Toggle("Haptic Feedback", isOn: $bvm.hapticsEnabled)
-                Toggle("Compact Mode",    isOn: $bvm.compactMode)
-            } header: {
-                Text("Customisation")
-            } footer: {
-                Text("Haptic feedback provides tactile responses for actions like toggles. Compact mode reduces row padding throughout the app.")
-            }
-
-            // ── Dashboard Cards ───────────────────────────────────────
-            Section {
-                @Bindable var bvm = vm
-                Toggle("Alert Banner",       isOn: $bvm.showAlertBanner)
-                Toggle("Pool Health",        isOn: $bvm.showPoolHealthCard)
-                Toggle("Network Sparkline",  isOn: $bvm.showNetworkCard)
-                Toggle("Temperature",        isOn: $bvm.showTemperatureCard)
-            } header: {
-                Text("Dashboard Cards")
-            } footer: {
-                Text("Hide sections you don't need to keep the Dashboard focused.")
-            }
-
-            // ── About ─────────────────────────────────────────────────
-            Section("About") {
-                LabeledContent("App Version", value: "1.0.0")
-                LabeledContent("Protocol",    value: "WebSocket API (JSON-RPC 2.0)")
-                LabeledContent("Compatible",  value: "TrueNAS SCALE 25.x")
-            }
-        }
-        .navigationTitle("Settings")
-        .toolbarTitleDisplayMode(.inline)
-        .listSectionSpacing(.compact)
-        .onDisappear { viewModel.save() }
-        .sheet(isPresented: $showAddServer) {
-            ServerEditSheet(mode: .add) { profile in
-                viewModel.addServer(profile)
-                if viewModel.servers.count == 1 {
-                    viewModel.switchToServer(profile)
-                }
-            }
-        }
-        .sheet(item: $serverToEdit) { server in
-            ServerEditSheet(mode: .edit(server)) { updated in
-                viewModel.updateServer(updated)
-                serverToEdit = nil
+        } header: {
+            Text("Servers")
+        } footer: {
+            if vm.servers.isEmpty {
+                Text("Tap Add Server to configure your TrueNAS connection.")
+            } else {
+                Text("Tap a server to connect. Tap ⓘ or swipe left to edit credentials or delete.")
             }
         }
     }
 
-    @ViewBuilder
-    private func statusView(_ status: SettingsViewModel.ConnectionStatus) -> some View {
-        switch status {
-        case .untested:
-            EmptyView()
-        case .testing:
-            ProgressView().controlSize(.small)
-        case .success:
-            Label("Connected", systemImage: "checkmark.circle.fill")
-                .font(.caption.bold())
-                .foregroundStyle(.green)
-        case .failure:
-            Label("Failed", systemImage: "xmark.circle.fill")
-                .font(.caption.bold())
-                .foregroundStyle(.red)
+    // MARK: - Polling
+
+    private var pollingSection: some View {
+        Section {
+            @Bindable var bvm = vm
+            Picker("Auto-Refresh", selection: $bvm.refreshInterval) {
+                ForEach(SettingsViewModel.refreshOptions, id: \.seconds) { opt in
+                    Text(opt.label).tag(opt.seconds)
+                }
+            }
+        } header: {
+            Text("Polling")
+        } footer: {
+            Text("How often the app re-fetches data while a tab is visible. Choose \"Never\" to refresh manually only.")
+        }
+    }
+
+    // MARK: - Appearance
+
+    private var appearanceSection: some View {
+        Section {
+            @Bindable var bvm = vm
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Accent Color").font(.subheadline)
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5),
+                    spacing: 10
+                ) {
+                    ForEach(SettingsViewModel.AccentColorOption.allCases) { option in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.15)) {
+                                bvm.accentColorOption = option
+                                vm.save(configure: false)   // persist colour; no need to reconnect
+                            }
+                        } label: {
+                            ZStack {
+                                Circle().fill(option.color).frame(width: 36, height: 36)
+                                if bvm.accentColorOption == option {
+                                    Image(systemName: "checkmark")
+                                        .font(.caption.bold()).foregroundStyle(.white)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+
+            Picker("Temperature", selection: Bindable(vm).temperatureUnit) {
+                ForEach(SettingsViewModel.TemperatureUnit.allCases) { unit in
+                    Text(unit.label).tag(unit)
+                }
+            }
+        } header: {
+            Text("Appearance")
+        } footer: {
+            Text("Accent color applies app-wide immediately. Temperature unit is used wherever temperatures are shown.")
+        }
+    }
+
+    // MARK: - Customisation
+
+    private var customisationSection: some View {
+        Section {
+            @Bindable var bvm = vm
+            Toggle("Haptic Feedback", isOn: $bvm.hapticsEnabled)
+            Toggle("Compact Mode",    isOn: $bvm.compactMode)
+        } header: {
+            Text("Customisation")
+        } footer: {
+            Text("Haptic feedback provides tactile responses for actions like toggles. Compact mode reduces row padding throughout the app.")
+        }
+    }
+
+    // MARK: - Dashboard Cards
+
+    private var dashboardCardsSection: some View {
+        Section {
+            @Bindable var bvm = vm
+            Toggle("Alert Banner",       isOn: $bvm.showAlertBanner)
+            Toggle("Pool Health",        isOn: $bvm.showPoolHealthCard)
+            Toggle("Network Sparkline",  isOn: $bvm.showNetworkCard)
+            Toggle("Temperature",        isOn: $bvm.showTemperatureCard)
+        } header: {
+            Text("Dashboard Cards")
+        } footer: {
+            Text("Hide sections you don't need to keep the Dashboard focused.")
+        }
+    }
+
+    // MARK: - About
+
+    private var aboutSection: some View {
+        Section("About") {
+            LabeledContent("App Version", value: "1.0.0")
+            LabeledContent("Protocol",    value: "WebSocket API (JSON-RPC 2.0)")
+            LabeledContent("Compatible",  value: "TrueNAS SCALE 25.x")
         }
     }
 }
 
-// MARK: - Server Edit Sheet
+// MARK: - Server Edit / Add Sheet
+
 struct ServerEditSheet: View {
     enum Mode {
         case add
@@ -275,12 +249,15 @@ struct ServerEditSheet: View {
     let mode: Mode
     let onSave: (SettingsViewModel.ServerProfile) -> Void
 
+    @Environment(SettingsViewModel.self) private var vm
     @Environment(\.dismiss) private var dismiss
 
-    @State private var name    = ""
-    @State private var hostURL = ""
-    @State private var apiKey  = ""
-    @State private var id      = UUID()
+    @State private var name       = ""
+    @State private var hostURL    = ""
+    @State private var apiKey     = ""
+    @State private var id         = UUID()
+    @State private var testStatus: SettingsViewModel.ConnectionStatus = .untested
+    @State private var isTesting  = false
 
     var isAdd: Bool { if case .add = mode { return true }; return false }
 
@@ -298,6 +275,7 @@ struct ServerEditSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                // ── Server Details ──────────────────────────────────────
                 Section {
                     TextField("Display Name (optional)", text: $name)
                         .autocorrectionDisabled()
@@ -307,13 +285,90 @@ struct ServerEditSheet: View {
                         .keyboardType(.URL)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
+                        .onChange(of: hostURL) { _, _ in testStatus = .untested }
                     SecureField("API Key", text: $apiKey)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
+                        .onChange(of: apiKey) { _, _ in testStatus = .untested }
                 } header: {
                     Text("Server Details")
                 } footer: {
-                    Text("The display name is optional. If left blank, the server URL will be used as the label.")
+                    Text("Display name is optional — the URL is used as the label if left blank.")
+                }
+
+                // ── Test Connection ─────────────────────────────────────
+                Section {
+                    Button {
+                        guard !isTesting else { return }
+                        isTesting = true
+                        testStatus = .testing
+                        Task {
+                            testStatus = await vm.testServerConnection(host: hostURL, apiKey: apiKey)
+                            isTesting = false
+                        }
+                    } label: {
+                        HStack {
+                            Text("Test Connection")
+                            Spacer()
+                            testStatusView
+                        }
+                    }
+                    .disabled(hostURL.trimmingCharacters(in: .whitespaces).isEmpty
+                              || apiKey.isEmpty
+                              || isTesting)
+                } header: {
+                    Text("Connection")
+                } footer: {
+                    if case .failure(let msg) = testStatus {
+                        Text(msg).foregroundStyle(.red)
+                    }
+                }
+
+                // ── Set as Active ───────────────────────────────────────
+                if case .edit = mode, id != vm.activeServerID {
+                    Section {
+                        Button {
+                            let profile = SettingsViewModel.ServerProfile(
+                                id: id, name: name, hostURL: hostURL, apiKey: apiKey)
+                            vm.updateServer(profile)
+                            vm.switchToServer(profile)
+                            dismiss()
+                        } label: {
+                            Label("Connect to This Server", systemImage: "bolt.fill")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .tint(Color.accentColor)
+                        .disabled(hostURL.trimmingCharacters(in: .whitespaces).isEmpty)
+                    } footer: {
+                        Text("Saves changes and switches the app to use this server.")
+                    }
+                }
+
+                // ── API Key Setup ───────────────────────────────────────
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("To generate a TrueNAS API key:")
+                            .font(.subheadline).fontWeight(.medium)
+                        Group {
+                            Text("1. Open your TrueNAS web interface")
+                            Text("2. Go to Credentials → API Keys")
+                            Text("3. Tap Add and give the key a name")
+                            Text("4. Copy the generated key and paste it in the API Key field above")
+                        }
+                        .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 2)
+
+                    if !hostURL.isEmpty,
+                       let url = URL(string: hostURL.hasSuffix("/")
+                           ? hostURL + "ui/apikeys"
+                           : hostURL + "/ui/apikeys") {
+                        Link(destination: url) {
+                            Label("Open API Keys Page in Browser", systemImage: "key.fill")
+                        }
+                    }
+                } header: {
+                    Text("API Key Setup")
                 }
             }
             .navigationTitle(isAdd ? "Add Server" : "Edit Server")
@@ -329,14 +384,31 @@ struct ServerEditSheet: View {
                         onSave(profile)
                         dismiss()
                     }
-                    .disabled(hostURL.isEmpty)
+                    .disabled(hostURL.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
+        }
+    }
+
+    @ViewBuilder private var testStatusView: some View {
+        switch testStatus {
+        case .untested:
+            EmptyView()
+        case .testing:
+            ProgressView().controlSize(.small)
+        case .success:
+            Label("Connected", systemImage: "checkmark.circle.fill")
+                .font(.caption.bold()).foregroundStyle(.green)
+        case .failure:
+            Label("Failed", systemImage: "xmark.circle.fill")
+                .font(.caption.bold()).foregroundStyle(.red)
         }
     }
 }
 
 #Preview {
-    SettingsView()
-        .environment(SettingsViewModel())
+    NavigationStack {
+        SettingsView()
+            .environment(SettingsViewModel())
+    }
 }

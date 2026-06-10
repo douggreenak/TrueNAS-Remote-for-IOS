@@ -9,10 +9,19 @@ class SharesViewModel {
     var iscsiExtents : [ISCSIExtent]  = []
     var isLoading    = false
     var errorMessage : String?
+    /// IDs of SMB shares whose enable/disable toggle is in-flight.
+    var togglingShareIDs: Set<Int> = []
 
     @ObservationIgnored private let network = TrueNASNetworkManager.shared
+    /// Timestamp of last successful refresh — skips re-fetch if < 60 s old.
+    @ObservationIgnored private var lastLoaded: Date?
 
-    func refresh() async {
+    /// Full refresh: SMB shares, NFS exports, iSCSI targets and extents.
+    /// Skips the network fetch if data is fresh (< 60 s) unless `force` is `true`.
+    func refresh(force: Bool = false) async {
+        if !force,
+           let last = lastLoaded,
+           Date().timeIntervalSince(last) < 60 { return }
         guard !isLoading else { return }
         isLoading = true; errorMessage = nil
         defer { isLoading = false }
@@ -25,10 +34,16 @@ class SharesViewModel {
             nfsShares    = try await n
             iscsiTargets = try await t
             iscsiExtents = try await e
+            lastLoaded = Date()
         } catch { errorMessage = error.localizedDescription }
     }
 
+    /// Clears the staleness timestamp so the next tab visit re-fetches from the server.
+    func invalidateCache() { lastLoaded = nil }
+
     func toggleSMB(share: SMBShare) async {
+        togglingShareIDs.insert(share.id)
+        defer { togglingShareIDs.remove(share.id) }
         do {
             try await network.toggleSMBShare(id: share.id, enabled: !share.enabled)
             if let i = smbShares.firstIndex(where: { $0.id == share.id }) {

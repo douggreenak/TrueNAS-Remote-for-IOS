@@ -10,9 +10,23 @@ class ServicesViewModel {
     var errorMessage: String?
     var actionError : String?
 
-    @ObservationIgnored private let network = TrueNASNetworkManager.shared
+    /// IDs of entities that have an in-flight control action (start/stop/restart).
+    /// Views use these to show per-row spinners and disable action buttons.
+    var actingServiceIDs : Set<Int>    = []
+    var actingVMIDs      : Set<Int>    = []
+    var actingAppIDs     : Set<String> = []
 
-    func refresh() async {
+    @ObservationIgnored private let network = TrueNASNetworkManager.shared
+    /// Timestamp of last successful refresh — skips re-fetch if < 20 s old.
+    @ObservationIgnored private var lastLoaded: Date?
+
+    /// Full refresh: services, VMs, apps.
+    /// Skips the network fetch if data is fresh (< 20 s) unless `force` is `true`.
+    /// Short TTL since service/app states can change at any time.
+    func refresh(force: Bool = false) async {
+        if !force,
+           let last = lastLoaded,
+           Date().timeIntervalSince(last) < 20 { return }
         guard !isLoading else { return }
         isLoading = true; errorMessage = nil
         defer { isLoading = false }
@@ -23,12 +37,18 @@ class ServicesViewModel {
             services = try await s
             vms      = try await v
             apps     = try await a
+            lastLoaded = Date()
         } catch { errorMessage = error.localizedDescription }
     }
+
+    /// Clears the staleness timestamp so the next tab visit re-fetches from the server.
+    func invalidateCache() { lastLoaded = nil }
 
     // MARK: - Service Control
     func controlService(_ service: SystemService, action: String) async {
         actionError = nil
+        actingServiceIDs.insert(service.id)
+        defer { actingServiceIDs.remove(service.id) }
         do {
             try await network.controlService(name: service.name, action: action)
             let newState: ServiceState = action == "stop" ? .stopped : .running
@@ -42,6 +62,8 @@ class ServicesViewModel {
 
     func controlVM(_ vm: VirtualMachine, action: String) async {
         actionError = nil
+        actingVMIDs.insert(vm.id)
+        defer { actingVMIDs.remove(vm.id) }
         do {
             try await network.controlVM(id: vm.id, action: action)
             let newState: VMState = action == "stop" ? .stopped : .running
@@ -55,6 +77,8 @@ class ServicesViewModel {
 
     func controlApp(_ app: InstalledApp, action: String) async {
         actionError = nil
+        actingAppIDs.insert(app.id)
+        defer { actingAppIDs.remove(app.id) }
         do {
             try await network.controlApp(id: app.id, action: action)
             let newStatus: AppStatus = action == "stop" ? .stopped : .running

@@ -161,9 +161,12 @@ class SettingsViewModel {
             activeServerID = servers.first?.id
         }
 
-        // Apply active credentials
-        hostURL = activeServer?.hostURL ?? legacyHost
-        apiKey  = activeServer?.apiKey  ?? legacyAPIKey
+        // Apply active credentials — use empty-string-aware fallback so a profile
+        // that was saved with blank values still recovers from the legacy Keychain.
+        let profileURL = activeServer?.hostURL ?? ""
+        let profileKey = activeServer?.apiKey  ?? ""
+        hostURL = profileURL.isEmpty ? legacyHost    : profileURL
+        apiKey  = profileKey.isEmpty  ? legacyAPIKey : profileKey
 
         network.configure(host: hostURL, apiKey: apiKey)
         if !hostURL.isEmpty && !apiKey.isEmpty {
@@ -171,12 +174,20 @@ class SettingsViewModel {
         }
     }
 
-    // MARK: - Save (current connection tab credentials + settings)
-    func save() {
+    // MARK: - Save (settings persistence)
+    /// Persists all settings to UserDefaults and (when `configure` is true) applies
+    /// active server credentials to the network manager.
+    /// Pass `configure: false` when saving non-credential settings (appearance, polling,
+    /// dashboard toggles) to avoid dropping and re-establishing the active connection.
+    func save(configure: Bool = true) {
         _syncActiveServerToList()
 
-        KeychainManager.save(hostURL, for: KeychainManager.hostURLKey)
-        KeychainManager.save(apiKey,  for: KeychainManager.apiKeyKey)
+        // Only overwrite Keychain when we actually have credentials.
+        // Guarding against empty strings prevents a deleteServer() → save() sequence
+        // from wiping valid legacy Keychain entries with blanks, which would break
+        // the migration path on the next cold launch.
+        if !hostURL.isEmpty { KeychainManager.save(hostURL, for: KeychainManager.hostURLKey) }
+        if !apiKey.isEmpty  { KeychainManager.save(apiKey,  for: KeychainManager.apiKeyKey)  }
 
         defaults.set(refreshInterval,            forKey: "refreshInterval")
         defaults.set(accentColorOption.rawValue,  forKey: "accentColorOption")
@@ -189,7 +200,10 @@ class SettingsViewModel {
         defaults.set(compactMode,                 forKey: "compactMode")
 
         _saveServerProfiles()
-        network.configure(host: hostURL, apiKey: apiKey)
+
+        if configure && !hostURL.isEmpty && !apiKey.isEmpty {
+            network.configure(host: hostURL, apiKey: apiKey)
+        }
     }
 
     // MARK: - Server Management
@@ -216,7 +230,12 @@ class SettingsViewModel {
             activeServerID = servers.first?.id
             hostURL = activeServer?.hostURL ?? ""
             apiKey  = activeServer?.apiKey  ?? ""
-            network.configure(host: hostURL, apiKey: apiKey)
+            // Only reconfigure if a replacement server exists; otherwise leave the
+            // network manager at its current configuration so that save() called
+            // later (e.g. accent-colour tap) doesn't write "" to Keychain.
+            if !hostURL.isEmpty && !apiKey.isEmpty {
+                network.configure(host: hostURL, apiKey: apiKey)
+            }
         }
         _saveServerProfiles()
     }
@@ -235,14 +254,45 @@ class SettingsViewModel {
     }
 
     // MARK: - Connection test
+
+    /// Tests the active server's connection using `configureAndTest` so credentials
+    /// are applied atomically on the actor before the connection attempt.
+    /// Used by SetupWizardView.
     func testConnection() async {
-        save()
         connectionStatus = .testing
         do {
-            try await network.testConnection()
+            try await network.configureAndTest(host: hostURL, apiKey: apiKey)
             connectionStatus = .success
+            save(configure: false)   // persist without dropping the just-proven connection
         } catch {
             connectionStatus = .failure(error.localizedDescription)
+        }
+    }
+
+    /// Tests a connection to any server's credentials without permanently switching.
+    /// If the tested credentials differ from the active server the active connection
+    /// is restored afterward (best-effort via the fire-and-forget configure path).
+    /// Returns the resulting `ConnectionStatus` so callers can display it locally.
+    func testServerConnection(host: String, apiKey testKey: String) async -> ConnectionStatus {
+        let h = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        let k = testKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !h.isEmpty, !k.isEmpty else {
+            return .failure("Enter a Server URL and API Key first.")
+        }
+        let activeHost = self.hostURL
+        let activeKey  = self.apiKey
+        let testingActive = (h == activeHost && k == activeKey)
+        do {
+            try await network.configureAndTest(host: h, apiKey: k)
+            if !testingActive && !activeHost.isEmpty && !activeKey.isEmpty {
+                network.configure(host: activeHost, apiKey: activeKey)
+            }
+            return .success
+        } catch {
+            if !testingActive && !activeHost.isEmpty && !activeKey.isEmpty {
+                network.configure(host: activeHost, apiKey: activeKey)
+            }
+            return .failure(error.localizedDescription)
         }
     }
 

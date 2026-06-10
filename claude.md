@@ -457,6 +457,7 @@ TrueNAS Remote/
 - [x] Build clean after Session 4 WebSocket migration — BUILD SUCCEEDED (2026-05-26)
 - [x] Build clean after Session 7 polish & 20-item mega-list — BUILD SUCCEEDED (2026-05-28)
 - [x] Build clean after Session 8 performance / lag fixes — BUILD SUCCEEDED (2026-05-30)
+- [x] Build clean after Session 9 connection bugs + Settings redesign — BUILD SUCCEEDED (2026-05-31)
 
 ---
 

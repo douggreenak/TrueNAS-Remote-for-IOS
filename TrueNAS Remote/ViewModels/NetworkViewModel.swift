@@ -16,8 +16,19 @@ class NetworkViewModel {
     @ObservationIgnored private var lastFetchTime: Date?
 
     @ObservationIgnored private let network = TrueNASNetworkManager.shared
+    /// Timestamp of last successful refresh — doubles as both the traffic-delta
+    /// timer and the staleness guard (TTL = 30 s).
+    /// Already declared above as `lastFetchTime`; reused here to avoid a
+    /// separate Date property. `invalidateCache()` clears it for server switch.
 
-    func refresh() async {
+    /// Full refresh: interfaces, network config, static routes.
+    /// Skips the network fetch if data is fresh (< 30 s) unless `force` is `true`.
+    /// Also resets the traffic-delta baseline so rates are recomputed correctly
+    /// after any actual fetch.
+    func refresh(force: Bool = false) async {
+        if !force,
+           let last = lastFetchTime,
+           Date().timeIntervalSince(last) < 30 { return }
         guard !isLoading else { return }
         isLoading = true; errorMessage = nil
         defer { isLoading = false }
@@ -83,6 +94,15 @@ class NetworkViewModel {
             lastFetchTime = now
 
         } catch { errorMessage = error.localizedDescription }
+    }
+
+    /// Clears the staleness timestamp and the delta baseline so the next tab
+    /// visit forces a fresh fetch from the new server, and traffic rates start
+    /// from zero rather than comparing the new server's byte counters to the
+    /// previous server's.
+    func invalidateCache() {
+        lastFetchTime          = nil
+        previousInterfaceBytes = [:]
     }
 
 }

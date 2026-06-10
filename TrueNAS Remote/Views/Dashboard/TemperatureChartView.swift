@@ -1,7 +1,10 @@
 import SwiftUI
 import Charts
 
-struct TemperatureChartView: View {
+// Equatable so DashboardView can use .equatable() and skip body re-eval when
+// vm.temperatures hasn't changed (i.e. on every system.info poll that doesn't
+// refresh chart data).
+struct TemperatureChartView: View, Equatable {
     let data: [ReportingPoint]
 
     private var yRange: ClosedRange<Double> {
@@ -27,8 +30,9 @@ struct TemperatureChartView: View {
             )
             .foregroundStyle(.orange)
             .lineStyle(StrokeStyle(lineWidth: 2))
-            .symbol(.circle)
-            .symbolSize(20)
+            // .symbol(.circle).symbolSize(20) removed — was rendering ~60 individual
+            // circle draw-calls per frame (one per data point). The line + area alone
+            // are two continuous GPU paths, dramatically cheaper.
         }
         .chartYScale(domain: yRange)
         .chartXAxis {

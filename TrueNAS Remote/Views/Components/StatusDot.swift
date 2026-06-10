@@ -94,15 +94,19 @@ struct CapacityBar: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.secondary.opacity(0.2)).frame(height: height)
-                Capsule()
-                    .fill(color)
-                    .frame(width: geo.size.width * CGFloat(max(0, min(1, fraction))), height: height)
-                    .animation(.easeInOut(duration: 0.5), value: fraction)
-            }
+        // scaleEffect is a GPU affine transform — no GeometryReader needed,
+        // no extra layout pass, no measurement of the parent on every scroll frame.
+        // The fill Rectangle is scaled from the leading edge by `fraction`,
+        // then the whole stack is clipped to a Capsule shape.
+        ZStack(alignment: .leading) {
+            Rectangle()
+                .fill(Color.secondary.opacity(0.2))
+            Rectangle()
+                .fill(color)
+                .scaleEffect(x: CGFloat(max(0, min(1, fraction))), anchor: .leading)
+                .animation(.easeInOut(duration: 0.5), value: fraction)
         }
         .frame(height: height)
+        .clipShape(Capsule())
     }
 }

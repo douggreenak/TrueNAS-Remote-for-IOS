@@ -8,14 +8,36 @@ class StorageViewModel {
     var datasets     : [Dataset]     = []
     var snapshots    : [Snapshot]    = []
     var selectedPool : StoragePool?
-    var isLoading    = false
-    var errorMessage : String?
+    var isLoading          = false
+    var isLoadingDatasets  = false   // true while refreshDatasets() is fetching
+    var isLoadingSnapshots = false   // true while refreshSnapshots() is fetching
+    var isActing           = false   // true during createSnapshot/deleteSnapshot/rollback
+    var errorMessage       : String?
+
+    /// Pool IDs whose scrub is currently in-flight — PoolDetailView shows spinner.
+    var scrubbingPoolIDs    : Set<Int>    = []
+    /// Disk names whose S.M.A.R.T. test is in-flight — DiskDetailView shows spinner.
+    var runningSMARTTestIDs : Set<String> = []
+
+    /// Convenience for toolbar spinners: any background work in progress.
+    var isBusy: Bool {
+        isLoading || isLoadingDatasets || isLoadingSnapshots || isActing
+        || !scrubbingPoolIDs.isEmpty || !runningSMARTTestIDs.isEmpty
+    }
 
     @ObservationIgnored private let network = TrueNASNetworkManager.shared
+    /// Timestamp of last successful full refresh (pools + disks).
+    @ObservationIgnored private var lastLoaded: Date?
     /// Timestamp of last successful dataset fetch — used to skip redundant tab-switch fetches.
     @ObservationIgnored private var datasetsLastLoaded: Date?
 
-    func refresh() async {
+    /// Full refresh: pools, disks, temperatures, pool map.
+    /// Skips the network call if data is already fresh (< 30 s old) unless `force` is `true`.
+    /// Pull-to-refresh actions should always pass `force: true`.
+    func refresh(force: Bool = false) async {
+        if !force,
+           let last = lastLoaded,
+           Date().timeIntervalSince(last) < 30 { return }
         guard !isLoading else { return }
         isLoading = true; errorMessage = nil
         defer { isLoading = false }
@@ -59,6 +81,7 @@ class StorageViewModel {
                             readErrors: disk.readErrors, writeErrors: disk.writeErrors,
                             checksumErrors: disk.checksumErrors, smartResults: disk.smartResults)
             }
+            lastLoaded = Date()
         } catch { errorMessage = error.localizedDescription }
     }
 
@@ -83,6 +106,13 @@ class StorageViewModel {
         )
     }
 
+    /// Clears all staleness timestamps so the next tab visit re-fetches from the server.
+    /// Called when the active server is switched.
+    func invalidateCache() {
+        lastLoaded         = nil
+        datasetsLastLoaded = nil
+    }
+
     /// Lightweight refresh — fetches only pools (skips disks/temperatures).
     /// Used by the Dashboard pool-health section so it can show pool status
     /// without triggering the full disk + temperature fetch.
@@ -100,6 +130,8 @@ class StorageViewModel {
            !datasets.isEmpty,
            let last = datasetsLastLoaded,
            Date().timeIntervalSince(last) < 30 { return }
+        isLoadingDatasets = true
+        defer { isLoadingDatasets = false }
         do {
             datasets = try await network.fetchDatasets(pool: pool)
             datasetsLastLoaded = Date()
@@ -108,16 +140,29 @@ class StorageViewModel {
     }
 
     func refreshSnapshots(dataset: String) async {
+        isLoadingSnapshots = true
+        defer { isLoadingSnapshots = false }
         do { snapshots = try await network.fetchSnapshots(dataset: dataset) }
         catch { errorMessage = error.localizedDescription }
     }
 
     func scrub(pool: StoragePool) async {
+        scrubbingPoolIDs.insert(pool.id)
+        defer { scrubbingPoolIDs.remove(pool.id) }
         do { try await network.scrubPool(id: pool.id) }
         catch { errorMessage = error.localizedDescription }
     }
 
+    func runSmartTest(disk: Disk, type: SmartTestType) async {
+        runningSMARTTestIDs.insert(disk.id)
+        defer { runningSMARTTestIDs.remove(disk.id) }
+        do { try await network.runSmartTest(diskName: disk.id, testType: type) }
+        catch { errorMessage = error.localizedDescription }
+    }
+
     func createSnapshot(dataset: String, name: String) async {
+        isActing = true
+        defer { isActing = false }
         do {
             try await network.createSnapshot(dataset: dataset, name: name)
             await refreshSnapshots(dataset: dataset)
@@ -125,6 +170,8 @@ class StorageViewModel {
     }
 
     func deleteSnapshot(_ snap: Snapshot) async {
+        isActing = true
+        defer { isActing = false }
         do {
             try await network.deleteSnapshot(id: snap.id)
             snapshots.removeAll { $0.id == snap.id }
@@ -132,6 +179,8 @@ class StorageViewModel {
     }
 
     func rollbackSnapshot(_ snap: Snapshot) async {
+        isActing = true
+        defer { isActing = false }
         do { try await network.rollbackSnapshot(id: snap.id) }
         catch { errorMessage = error.localizedDescription }
     }

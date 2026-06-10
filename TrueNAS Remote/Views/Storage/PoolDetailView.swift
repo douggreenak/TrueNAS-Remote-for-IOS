@@ -107,8 +107,18 @@ struct PoolDetailView: View {
                             .font(.subheadline.weight(.medium))
                     }
                 }
-                Button { showScrubAlert = true } label: {
-                    Label("Start Scrub", systemImage: "wand.and.sparkles")
+                let isScrubbing = vm.scrubbingPoolIDs.contains(pool.id)
+                if isScrubbing {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text("Scrub running…")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 2)
+                } else {
+                    Button { showScrubAlert = true } label: {
+                        Label("Start Scrub", systemImage: "wand.and.sparkles")
+                    }
                 }
             }
 
