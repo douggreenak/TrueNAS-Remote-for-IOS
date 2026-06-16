@@ -11,6 +11,7 @@ class DashboardViewModel {
     var networkSeries   : [ReportingSeries] = []
     var isLoading       = false
     var isLoadingCharts = false   // true while background reporting fetch is running
+    var hasLoadedChartsOnce = false   // false until refreshCharts() completes once — gates ring/gauge placeholders
     var errorMessage    : String?
 
     @ObservationIgnored private let network = TrueNASNetworkManager.shared
@@ -30,7 +31,14 @@ class DashboardViewModel {
         defer { isLoading = false }
 
         do {
-            systemInfo = try await network.fetchSystemInfo()
+            var newInfo = try await network.fetchSystemInfo()
+            // Preserve live metrics so gauges don't flash to 0 during the
+            // window between the fast path completing and refreshCharts() filling them in.
+            newInfo.cpuUsage       = systemInfo.cpuUsage
+            newInfo.memoryUsed     = systemInfo.memoryUsed
+            newInfo.memoryZFSCache = systemInfo.memoryZFSCache
+            newInfo.memoryServices = systemInfo.memoryServices
+            systemInfo = newInfo
         } catch {
             errorMessage = error.localizedDescription
             return
@@ -109,8 +117,9 @@ class DashboardViewModel {
         if let pts = arcSeries?.points,        !pts.isEmpty { arcHistory              = pts }
         if let v   = newArcCache                             { systemInfo.memoryZFSCache = v }
         if let pts = tempSeries?.points,       !pts.isEmpty { temperatures            = pts }
-        networkSeries   = newNetSeries
+        if !newNetSeries.isEmpty   { networkSeries   = newNetSeries }
         isLoadingCharts = false   // render 2: spinner clears + all chart data visible
+        hasLoadedChartsOnce = true
     }
 
     // MARK: - Server switch
@@ -118,6 +127,7 @@ class DashboardViewModel {
     /// Called when the active server changes so cached per-server state is cleared.
     func resetCaches() {
         cachedPrimaryInterface = nil
+        hasLoadedChartsOnce = false
     }
 
     // MARK: - Range-aware chart history (for detail views, #11)

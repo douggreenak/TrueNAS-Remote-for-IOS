@@ -1,4 +1,5 @@
 import Foundation
+#if canImport(WatchConnectivity)
 import WatchConnectivity
 
 // MARK: - iOS-side WatchConnectivity bridge
@@ -25,9 +26,11 @@ final class WatchSyncManager: NSObject {
 
     func send(payload: WatchPayload) {
         guard WCSession.isSupported(),
-              WCSession.default.activationState == .activated,
-              WCSession.default.isWatchAppInstalled
+              WCSession.default.activationState == .activated
         else { return }
+        #if os(iOS)
+        guard WCSession.default.isWatchAppInstalled else { return }
+        #endif
         guard let data = try? JSONEncoder().encode(payload) else { return }
         // updateApplicationContext replaces the previous context atomically —
         // better than transferUserInfo which queues every call and can pile up
@@ -40,15 +43,29 @@ extension WatchSyncManager: @preconcurrency WCSessionDelegate {
     func session(_ session: WCSession,
                  activationDidCompleteWith state: WCSessionActivationState,
                  error: (any Error)?) {}
-    // iOS requires these two methods (not needed on watchOS side):
+    // sessionDidBecomeInactive and sessionDidDeactivate are iOS-only delegate
+    // methods required on the phone side of the WatchConnectivity bridge.
+    #if os(iOS)
     func sessionDidBecomeInactive(_ session: WCSession) {}
     func sessionDidDeactivate(_ session: WCSession) {
-        // Re-activate after the user switches to a different Apple Watch
         session.activate()
     }
+    #endif
 }
 
-// MARK: - Shared data model (iOS side)
+#else
+
+// macOS stub — WatchConnectivity is not available on macOS; all calls are no-ops.
+@MainActor
+final class WatchSyncManager {
+    static let shared = WatchSyncManager()
+    private init() {}
+    func send(payload: WatchPayload) {}
+}
+
+#endif
+
+// MARK: - Shared data model (iOS + macOS side)
 // Identical Codable layout to WatchPayload / WatchPool in the Watch target.
 // Both sides are compiled separately — keep both definitions in sync.
 

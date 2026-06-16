@@ -18,11 +18,12 @@ struct SetupWizardView: View {
                 default: testStep
                 }
             }
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
             .navigationTitle("Welcome")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    // Allow dismiss only if already configured (re-opened wizard)
                     if !vm.hostURL.isEmpty {
                         Button("Skip") { dismiss() }
                             .foregroundStyle(.secondary)
@@ -58,9 +59,11 @@ struct SetupWizardView: View {
                     TextField("Server URL",
                               text: $localURL,
                               prompt: Text("https://192.168.1.99"))
-                        .keyboardType(.URL)
                         .autocorrectionDisabled()
+                        #if os(iOS)
+                        .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
+                        #endif
                 } header: {
                     Text("Server Address")
                 } footer: {
@@ -112,7 +115,9 @@ struct SetupWizardView: View {
                 Section {
                     SecureField("Paste API Key here", text: $localKey)
                         .autocorrectionDisabled()
+                        #if os(iOS)
                         .textInputAutocapitalization(.never)
+                        #endif
                 } header: {
                     Text("API Key")
                 } footer: {
@@ -203,7 +208,6 @@ struct SetupWizardView: View {
                     LabeledContent("Server", value: vm.hostURL)
                     LabeledContent("API Key", value: "●●●●●●●●")
                 }
-                .listSectionSpacing(.compact)
             }
             .scrollDisabled(true)
             .frame(height: 130)

@@ -6,6 +6,12 @@ struct PoolDetailView: View {
     @State private var showScrubAlert = false
     @State private var selectedSegment = 0
 
+    // Always read from the live ViewModel so disk enrichment (model/serial/temp)
+    // is reflected even when this view was navigated to before a full refresh.
+    private var livePool: StoragePool {
+        vm.pools.first(where: { $0.id == pool.id }) ?? pool
+    }
+
     var body: some View {
         List {
             // ── Health banner ─────────────────────────────────────────
@@ -19,10 +25,10 @@ struct PoolDetailView: View {
                             .font(.title2.bold())
                             .foregroundStyle(pool.status.color)
                         HStack(spacing: 12) {
-                            Label("\(pool.disks.count) disk\(pool.disks.count == 1 ? "" : "s")",
+                            Label("\(livePool.disks.count) disk\(livePool.disks.count == 1 ? "" : "s")",
                                   systemImage: "internaldrive")
                                 .font(.caption).foregroundStyle(.secondary)
-                            Label("\(pool.vdevs.count) VDEV\(pool.vdevs.count == 1 ? "" : "s")",
+                            Label("\(livePool.vdevs.count) VDEV\(livePool.vdevs.count == 1 ? "" : "s")",
                                   systemImage: "cylinder.split.1x2")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
@@ -123,18 +129,18 @@ struct PoolDetailView: View {
             }
 
             // ── VDEVs ────────────────────────────────────────────────
-            if !pool.vdevs.isEmpty {
+            if !livePool.vdevs.isEmpty {
                 Section("VDEVs") {
-                    ForEach(pool.vdevs) { vdev in
+                    ForEach(livePool.vdevs) { vdev in
                         VDEVRow(vdev: vdev)
                     }
                 }
             }
 
             // ── Disks ────────────────────────────────────────────────
-            if !pool.disks.isEmpty {
-                Section("Disks (\(pool.disks.count))") {
-                    ForEach(pool.disks) { disk in
+            if !livePool.disks.isEmpty {
+                Section("Disks (\(livePool.disks.count))") {
+                    ForEach(livePool.disks) { disk in
                         DiskRow(disk: disk)
                     }
                 }
@@ -142,13 +148,14 @@ struct PoolDetailView: View {
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
-        .navigationTitle(pool.name)
+        .navigationTitle(livePool.name)
         .toolbarTitleDisplayMode(.inline)
+        .task { await vm.refresh() }
         .alert("Start Scrub?", isPresented: $showScrubAlert) {
-            Button("Scrub", role: .destructive) { Task { await vm.scrub(pool: pool) } }
+            Button("Scrub", role: .destructive) { Task { await vm.scrub(pool: livePool) } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("A scrub will check all data on \"\(pool.name)\" for errors. This may take hours.")
+            Text("A scrub will check all data on \"\(livePool.name)\" for errors. This may take hours.")
         }
     }
 }
@@ -214,10 +221,10 @@ private struct DiskRow: View {
     let tb: Int64 = 1_099_511_627_776
     let disks = [
         Disk(id: "sda", serial: "WD-WXB1A34TPZ8F", model: "WDC WD80EAZZ", size: tb,
-             temperature: 38, powerOnHours: 12000, poolName: "tank", smartStatus: .passed,
+             temperature: 38, poolName: "tank", smartStatus: .passed,
              readErrors: 0, writeErrors: 0, checksumErrors: 0, smartResults: []),
         Disk(id: "sdb", serial: "WD-WXB1A34TRK9G", model: "WDC WD80EAZZ", size: tb,
-             temperature: nil, powerOnHours: 11500, poolName: "tank", smartStatus: .unknown,
+             temperature: nil, poolName: "tank", smartStatus: .unknown,
              readErrors: 1, writeErrors: 0, checksumErrors: 2, smartResults: [])
     ]
     NavigationStack {

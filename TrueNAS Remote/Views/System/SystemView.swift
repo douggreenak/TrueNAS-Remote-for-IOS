@@ -4,6 +4,7 @@ struct SystemView: View {
     @Environment(SystemViewModel.self)     private var vm
     @Environment(DashboardViewModel.self)  private var dashboard
     @Environment(SettingsViewModel.self)   private var settings
+    @Environment(\.isCompactMode)          private var isCompactMode
     @State private var segment       = 0  // 0=Alerts 1=Boot 2=Users 3=Certs 4=Audit 5=Update
     @State private var builtSegments : Set<Int> = [0]
 
@@ -19,6 +20,14 @@ struct SystemView: View {
     var body: some View {
         tabContent
             .animation(.none, value: segment)   // instant switch, no flicker
+            .onKeyPress(.leftArrow) {
+                guard segment > 0 else { return .ignored }
+                segment -= 1; return .handled
+            }
+            .onKeyPress(.rightArrow) {
+                guard segment < tabs.count - 1 else { return .ignored }
+                segment += 1; return .handled
+            }
             .pageLoading(vm.isLoading && vm.alerts.isEmpty && vm.users.isEmpty)
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
@@ -83,12 +92,13 @@ struct SystemView: View {
                                     }
                                 }
                                 .foregroundStyle(segment == i ? .primary : .secondary)
-                                .padding(.horizontal, 14).padding(.vertical, 8)
+                                .padding(.horizontal, 14).padding(.vertical, 11)
 
                                 RoundedRectangle(cornerRadius: 2)
                                     .fill(segment == i ? Color.accentColor : Color.clear)
                                     .frame(height: 3)
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .id(i)
@@ -125,6 +135,7 @@ struct SystemView: View {
                                 AlertRow(alert: alert) {
                                     Task { await vm.dismissAlert(alert) }
                                 }
+                                .compactListRow(isCompactMode)
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button {
                                         Task { await vm.dismissAlert(alert) }
@@ -141,6 +152,7 @@ struct SystemView: View {
                         Section("Dismissed") {
                             ForEach(dismissed) { alert in
                                 AlertRow(alert: alert, onDismiss: nil)
+                                    .compactListRow(isCompactMode)
                                     .opacity(0.5)
                             }
                         }
@@ -165,6 +177,7 @@ struct SystemView: View {
                                isActivating: vm.activatingEnvID == env.id) {
                         Task { await vm.activateBootEnv(env) }
                     }
+                    .compactListRow(isCompactMode)
                 }
                 .listStyle(.insetGrouped)
                 .refreshable { await vm.refresh(force: true) }
@@ -185,6 +198,7 @@ struct SystemView: View {
                         Section("Users (\(regularUsers.count))") {
                             ForEach(regularUsers) { user in
                                 UserRow(user: user)
+                                    .compactListRow(isCompactMode)
                             }
                         }
                     }
@@ -192,6 +206,7 @@ struct SystemView: View {
                         Section("Built-in Users (\(builtinUsers.count))") {
                             ForEach(builtinUsers) { user in
                                 UserRow(user: user)
+                                    .compactListRow(isCompactMode)
                             }
                         }
                     }
@@ -201,6 +216,7 @@ struct SystemView: View {
                         Section("Groups (\(regularGroups.count))") {
                             ForEach(regularGroups) { group in
                                 GroupRow(group: group)
+                                    .compactListRow(isCompactMode)
                             }
                         }
                     }
@@ -208,6 +224,7 @@ struct SystemView: View {
                         Section("Built-in Groups (\(builtinGroups.count))") {
                             ForEach(builtinGroups) { group in
                                 GroupRow(group: group)
+                                    .compactListRow(isCompactMode)
                             }
                         }
                     }
@@ -230,6 +247,7 @@ struct SystemView: View {
             } else {
                 List(vm.certificates) { cert in
                     CertRow(cert: cert)
+                        .compactListRow(isCompactMode)
                 }
                 .listStyle(.insetGrouped)
                 .refreshable { await vm.refresh(force: true) }
@@ -302,6 +320,7 @@ struct SystemView: View {
 private struct AlertRow: View {
     let alert: TrueNASAlert
     let onDismiss: (() -> Void)?
+    @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         HStack(spacing: 10) {
@@ -316,7 +335,7 @@ private struct AlertRow: View {
                 }
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, isCompactMode ? 0 : 2)
     }
 }
 
@@ -325,6 +344,7 @@ private struct BootEnvRow: View {
     let env: BootEnvironment
     let isActivating: Bool
     let onActivate: () -> Void
+    @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         HStack(spacing: 10) {
@@ -363,13 +383,14 @@ private struct BootEnvRow: View {
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, isCompactMode ? 0 : 4)
     }
 }
 
 // MARK: - User Row
 private struct UserRow: View {
     let user: TrueNASUser
+    @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         HStack(spacing: 12) {
@@ -398,13 +419,14 @@ private struct UserRow: View {
             Spacer()
             Text("UID \(user.id)").font(.caption2.monospaced()).foregroundStyle(.secondary)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, isCompactMode ? 0 : 2)
     }
 }
 
 // MARK: - Group Row
 private struct GroupRow: View {
     let group: TrueNASGroup
+    @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         HStack(spacing: 12) {
@@ -424,13 +446,14 @@ private struct GroupRow: View {
             Spacer()
             Text("GID \(group.id)").font(.caption2.monospaced()).foregroundStyle(.secondary)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, isCompactMode ? 0 : 2)
     }
 }
 
 // MARK: - Certificate Row
 private struct CertRow: View {
     let cert: Certificate
+    @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         HStack(spacing: 12) {
@@ -457,13 +480,14 @@ private struct CertRow: View {
                     .font(.caption2).foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, isCompactMode ? 0 : 2)
     }
 }
 
 // MARK: - Audit Row
 private struct AuditRow: View {
     let entry: AuditEntry
+    @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         HStack(spacing: 10) {
@@ -490,7 +514,7 @@ private struct AuditRow: View {
             Spacer()
             Text(entry.relativeTime).font(.caption2).foregroundStyle(.secondary)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, isCompactMode ? 0 : 2)
     }
 }
 
@@ -500,6 +524,7 @@ private struct AuditLogView: View {
     let onRefresh: (() async -> Void)?
     @State private var searchText = ""
     @State private var filterService = "All"
+    @Environment(\.isCompactMode) private var isCompactMode
 
     init(entries: [AuditEntry], _ onRefresh: (() async -> Void)? = nil) {
         self.entries   = entries
@@ -555,6 +580,7 @@ private struct AuditLogView: View {
                     } else {
                         ForEach(filtered) { entry in
                             AuditRow(entry: entry)
+                                .compactListRow(isCompactMode)
                         }
                     }
                 }

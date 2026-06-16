@@ -52,6 +52,7 @@ struct InstalledApp: Identifiable {
     let catalog: String      // e.g. "TRUENAS" or "CUSTOM"
     var iconURL: String?     // from metadata.icon
     var metadata: AppMetadata?
+    var portals: [String: String]   // portal name → full URL
 }
 
 struct AppMetadata {

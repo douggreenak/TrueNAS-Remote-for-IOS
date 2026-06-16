@@ -28,6 +28,8 @@ extension TrueNASNetworkManager {
         struct Raw: Decodable {
             let id: Int; let name: String; let description: String?
             let vcpus: Int?; let memory: Int?   // memory is already in MB from the API
+            let bootloader: String?
+            let autostart: Bool?
             let status: StatusRaw
             struct StatusRaw: Decodable { let state: String; let pid: Int? }
         }
@@ -37,6 +39,8 @@ extension TrueNASNetworkManager {
                            cpuCount: $0.vcpus ?? 1,
                            memoryMB: $0.memory ?? 512,   // already MB — do NOT divide
                            description: $0.description ?? "",
+                           bootloader: $0.bootloader ?? "UEFI",
+                           autostart: $0.autostart ?? false,
                            uptime: nil, pid: $0.status.pid)
         }
     }
@@ -53,6 +57,7 @@ extension TrueNASNetworkManager {
             let id: String; let name: String; let state: String?
             let humanVersion: String?; let upgradeAvailable: Bool?
             let metadata: MetaRaw?
+            let portals: [String: String]?   // portal name → URL, e.g. {"Web UI": "http://…"}
             struct MetaRaw: Decodable {
                 let description: String?
                 let train: String?
@@ -69,7 +74,8 @@ extension TrueNASNetworkManager {
                          description: r.metadata?.description ?? "",
                          catalog: r.metadata?.train ?? "TRUENAS",
                          iconURL: r.metadata?.icon,
-                         metadata: nil)
+                         metadata: nil,
+                         portals: r.portals ?? [:])
         }
     }
 

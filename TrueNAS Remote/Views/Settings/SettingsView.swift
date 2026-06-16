@@ -282,13 +282,17 @@ struct ServerEditSheet: View {
                     TextField("Server URL",
                               text: $hostURL,
                               prompt: Text("https://192.168.1.100"))
-                        .keyboardType(.URL)
                         .autocorrectionDisabled()
+                        #if os(iOS)
+                        .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
+                        #endif
                         .onChange(of: hostURL) { _, _ in testStatus = .untested }
                     SecureField("API Key", text: $apiKey)
                         .autocorrectionDisabled()
+                        #if os(iOS)
                         .textInputAutocapitalization(.never)
+                        #endif
                         .onChange(of: apiKey) { _, _ in testStatus = .untested }
                 } header: {
                     Text("Server Details")

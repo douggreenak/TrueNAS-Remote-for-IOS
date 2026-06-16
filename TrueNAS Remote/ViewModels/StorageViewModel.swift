@@ -76,7 +76,7 @@ class StorageViewModel {
                 let temp     = temperatures[disk.id].map { Int($0) }
                 return Disk(id: disk.id, serial: disk.serial, model: disk.model,
                             size: disk.size, temperature: temp,
-                            powerOnHours: disk.powerOnHours, poolName: poolName,
+                            poolName: poolName,
                             smartStatus: disk.smartStatus,
                             readErrors: disk.readErrors, writeErrors: disk.writeErrors,
                             checksumErrors: disk.checksumErrors, smartResults: disk.smartResults)
@@ -96,7 +96,6 @@ class StorageViewModel {
             model:          real.model,
             size:           real.size > 0 ? real.size : stub.size,
             temperature:    temp,
-            powerOnHours:   real.powerOnHours,
             poolName:       stub.poolName ?? real.poolName,
             smartStatus:    real.smartStatus,
             readErrors:     stub.readErrors,    // keep ZFS topology error counts

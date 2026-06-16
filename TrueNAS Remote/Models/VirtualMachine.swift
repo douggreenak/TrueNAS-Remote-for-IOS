@@ -39,6 +39,8 @@ struct VirtualMachine: Identifiable {
     let cpuCount: Int
     let memoryMB: Int          // megabytes
     let description: String
+    let bootloader: String     // UEFI, BIOS, GRUB, etc.
+    let autostart: Bool
     var uptime: TimeInterval?  // seconds, nil when stopped
     var pid: Int?              // process ID when running
 

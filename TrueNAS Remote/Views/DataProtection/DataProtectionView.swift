@@ -3,6 +3,7 @@ import SwiftUI
 struct DataProtectionView: View {
     @Environment(DataProtectionViewModel.self) private var vm
     @Environment(SettingsViewModel.self)       private var settings
+    @Environment(\.isCompactMode)              private var isCompactMode
     @State private var segment       = 0  // 0=Snapshots 1=Replication 2=Cloud 3=Rsync 4=Scrub
     @State private var builtSegments : Set<Int> = [0]
 
@@ -17,6 +18,14 @@ struct DataProtectionView: View {
     var body: some View {
         tabContent
             .animation(.none, value: segment)   // instant switch, no flicker
+            .onKeyPress(.leftArrow) {
+                guard segment > 0 else { return .ignored }
+                segment -= 1; return .handled
+            }
+            .onKeyPress(.rightArrow) {
+                guard segment < tabs.count - 1 else { return .ignored }
+                segment += 1; return .handled
+            }
             .pageLoading(vm.isLoading && allEmpty)
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
@@ -57,12 +66,13 @@ struct DataProtectionView: View {
                                         .font(.subheadline.weight(segment == i ? .semibold : .regular))
                                 }
                                 .foregroundStyle(segment == i ? .primary : .secondary)
-                                .padding(.horizontal, 14).padding(.vertical, 8)
+                                .padding(.horizontal, 14).padding(.vertical, 11)
 
                                 RoundedRectangle(cornerRadius: 2)
                                     .fill(segment == i ? Color.accentColor : Color.clear)
                                     .frame(height: 3)
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .id(i)
@@ -119,6 +129,7 @@ struct DataProtectionView: View {
                         Haptics.impact()
                         Task { await vm.runSnapshotTask(task) }
                     }
+                    .compactListRow(isCompactMode)
                 }
                 .listStyle(.insetGrouped)
                 .refreshable { await vm.refresh(force: true) }
@@ -147,6 +158,7 @@ struct DataProtectionView: View {
                             Task { await vm.runReplication(task) }
                         }
                     }
+                    .compactListRow(isCompactMode)
                 }
                 .listStyle(.insetGrouped)
                 .refreshable { await vm.refresh(force: true) }
@@ -175,6 +187,7 @@ struct DataProtectionView: View {
                             Task { await vm.runCloudSync(task) }
                         }
                     }
+                    .compactListRow(isCompactMode)
                 }
                 .listStyle(.insetGrouped)
                 .refreshable { await vm.refresh(force: true) }
@@ -198,6 +211,7 @@ struct DataProtectionView: View {
                         Haptics.impact()
                         Task { await vm.runRsync(task) }
                     }
+                    .compactListRow(isCompactMode)
                 }
                 .listStyle(.insetGrouped)
                 .refreshable { await vm.refresh(force: true) }
@@ -217,6 +231,7 @@ struct DataProtectionView: View {
             } else {
                 List(vm.scrubTasks) { task in
                     ScrubRow(task: task)
+                        .compactListRow(isCompactMode)
                 }
                 .listStyle(.insetGrouped)
                 .refreshable { await vm.refresh(force: true) }
@@ -360,26 +375,57 @@ struct CloudSyncDetailView: View {
     }
 }
 
+// MARK: - Task State Badge (prominent enabled/running/failed indicator)
+private struct TaskStateBadge: View {
+    let enabled: Bool
+    let isRunning: Bool
+    let lastStatus: TaskRunStatus
+
+    var body: some View {
+        if isRunning {
+            Label("Running", systemImage: "arrow.clockwise.circle.fill")
+                .font(.caption.bold())
+                .foregroundStyle(.blue)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(.blue.opacity(0.12), in: Capsule())
+        } else if !enabled {
+            Label("Disabled", systemImage: "pause.circle.fill")
+                .font(.caption.bold())
+                .foregroundStyle(.orange)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(.orange.opacity(0.12), in: Capsule())
+        } else if lastStatus == .failed {
+            Label("Failed", systemImage: "xmark.circle.fill")
+                .font(.caption.bold())
+                .foregroundStyle(.red)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(.red.opacity(0.12), in: Capsule())
+        } else if lastStatus == .running {
+            Label("Running", systemImage: "arrow.clockwise.circle.fill")
+                .font(.caption.bold())
+                .foregroundStyle(.blue)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(.blue.opacity(0.12), in: Capsule())
+        }
+        // Success/unknown: show nothing (clean look)
+    }
+}
+
 // MARK: - Snapshot Task Row
 private struct SnapshotTaskRow: View {
     let task: SnapshotTask
     let isRunning: Bool
     let onRun: () -> Void
+    @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         HStack(spacing: 12) {
-            Circle()
-                .fill(task.enabled ? Color.green : Color.secondary)
-                .frame(width: 8, height: 8)
-
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
                     Text(task.dataset)
                         .font(.body.weight(.medium)).lineLimit(1)
-                    if !task.enabled {
-                        Label("Disabled", systemImage: "pause.circle")
-                            .labelStyle(.iconOnly).font(.caption).foregroundStyle(.secondary)
-                    }
+                    Spacer()
+                    TaskStateBadge(enabled: task.enabled, isRunning: isRunning, lastStatus: task.lastRunStatus)
                 }
 
                 HStack(spacing: 8) {
@@ -396,23 +442,19 @@ private struct SnapshotTaskRow: View {
                 if let lastRun = task.lastRun {
                     Text("Last: \(lastRun, style: .relative) ago")
                         .font(.caption2).foregroundStyle(.secondary)
-                } else if task.lastRunStatus != .unknown {
-                    RunStatusBadge(status: task.lastRunStatus)
                 }
             }
 
-            Spacer()
-
             if isRunning {
                 ProgressView().controlSize(.small)
-            } else {
+            } else if task.enabled {
                 Button { onRun() } label: {
                     Image(systemName: "play.circle.fill").font(.title3).foregroundStyle(.green)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, isCompactMode ? 0 : 4)
     }
 }
 
@@ -421,25 +463,21 @@ private struct ReplicationRow: View {
     let task: ReplicationTask
     let isRunning: Bool
     let onRun: () -> Void
+    @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         HStack(spacing: 12) {
-            Circle()
-                .fill(task.enabled ? Color.blue : Color.secondary)
-                .frame(width: 8, height: 8)
-
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack {
+                    Image(systemName: task.direction == "PUSH" ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
+                        .font(.callout)
+                        .foregroundStyle(task.direction == "PUSH" ? .blue : .green)
                     Text(task.name).font(.body.weight(.medium))
                     Spacer()
-                    RunStatusBadge(status: task.lastRunStatus)
+                    TaskStateBadge(enabled: task.enabled, isRunning: isRunning, lastStatus: task.lastRunStatus)
                 }
 
                 HStack(spacing: 4) {
-                    Image(systemName: task.direction == "PUSH"
-                          ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
-                        .font(.caption)
-                        .foregroundStyle(task.direction == "PUSH" ? .blue : .green)
                     Text(task.sourcePath)
                         .font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
                     Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.tertiary)
@@ -452,20 +490,23 @@ private struct ReplicationRow: View {
                         .font(.caption2).foregroundStyle(.blue)
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(.blue.opacity(0.1), in: Capsule())
-                    if !task.enabled { Text("Disabled").font(.caption2).foregroundStyle(.secondary) }
+                    if let lastRun = task.lastRun {
+                        Text("Last: \(lastRun, style: .relative) ago")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
                 }
             }
 
             if isRunning {
                 ProgressView().controlSize(.small)
-            } else {
+            } else if task.enabled {
                 Button { onRun() } label: {
                     Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.green)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, isCompactMode ? 0 : 2)
     }
 }
 
@@ -474,6 +515,7 @@ private struct CloudSyncRow: View {
     let task: CloudSyncTask
     let isRunning: Bool
     let onRun: () -> Void
+    @Environment(\.isCompactMode) private var isCompactMode
 
     private func formatBytes(_ b: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: b, countStyle: .binary)
@@ -486,21 +528,17 @@ private struct CloudSyncRow: View {
                 .foregroundStyle(task.direction == "PUSH" ? .blue : .green)
                 .frame(width: 28)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text(task.description).font(.body.weight(.medium)).lineLimit(1)
                     Spacer()
-                    RunStatusBadge(status: task.lastRunStatus)
+                    TaskStateBadge(enabled: task.enabled, isRunning: isRunning, lastStatus: task.lastRunStatus)
                 }
 
                 HStack(spacing: 6) {
                     Text(task.directionLabel).font(.caption2).foregroundStyle(.secondary)
                     Text("·").foregroundStyle(.quaternary)
                     Text(task.provider).font(.caption2).foregroundStyle(.secondary)
-                    if !task.enabled {
-                        Text("·").foregroundStyle(.quaternary)
-                        Text("Disabled").font(.caption2).foregroundStyle(.secondary)
-                    }
                 }
 
                 if let lastRun = task.lastRun {
@@ -511,14 +549,14 @@ private struct CloudSyncRow: View {
 
             if isRunning {
                 ProgressView().controlSize(.small)
-            } else {
+            } else if task.enabled {
                 Button { onRun() } label: {
                     Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.green)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, isCompactMode ? 0 : 2)
     }
 }
 
@@ -527,6 +565,7 @@ private struct RsyncRow: View {
     let task: RsyncTask
     let isRunning: Bool
     let onRun: () -> Void
+    @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         HStack(spacing: 12) {
@@ -536,11 +575,11 @@ private struct RsyncRow: View {
                 .foregroundStyle(task.direction == "PUSH" ? .purple : .teal)
                 .frame(width: 28)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text(task.path).font(.body.weight(.medium)).lineLimit(1)
                     Spacer()
-                    RunStatusBadge(status: task.lastRunStatus)
+                    TaskStateBadge(enabled: task.enabled, isRunning: isRunning, lastStatus: task.lastRunStatus)
                 }
 
                 HStack(spacing: 4) {
@@ -556,31 +595,30 @@ private struct RsyncRow: View {
                     if task.remotePort != 22 {
                         Text("Port \(task.remotePort)").font(.caption2).foregroundStyle(.secondary)
                     }
-                    if !task.enabled { Text("Disabled").font(.caption2).foregroundStyle(.secondary) }
-                }
-
-                if let lastRun = task.lastRun {
-                    Text("Last: \(lastRun, style: .relative) ago")
-                        .font(.caption2).foregroundStyle(.secondary)
+                    if let lastRun = task.lastRun {
+                        Text("Last: \(lastRun, style: .relative) ago")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
                 }
             }
 
             if isRunning {
                 ProgressView().controlSize(.small)
-            } else {
+            } else if task.enabled {
                 Button { onRun() } label: {
                     Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.green)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, isCompactMode ? 0 : 3)
     }
 }
 
 // MARK: - Scrub Row
 private struct ScrubRow: View {
     let task: ScrubTask
+    @Environment(\.isCompactMode) private var isCompactMode
 
     private func formatDuration(_ secs: TimeInterval) -> String {
         let s = Int(secs); if s < 60 { return "\(s)s" }
@@ -628,7 +666,7 @@ private struct ScrubRow: View {
                 Label("Disabled", systemImage: "pause.circle").font(.caption2).foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, isCompactMode ? 0 : 2)
     }
 }
 

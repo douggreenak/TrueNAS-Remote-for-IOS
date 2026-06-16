@@ -53,6 +53,7 @@ class NetworkViewModel {
                 let prev = previousInterfaceBytes[iface.id]
                 var inRate  : Double = 0
                 var outRate : Double = 0
+                var sampledThisRound = false
 
                 if let p = prev, dt > 0.5 {
                     // Guard against counter wrap-around (reboot / overflow)
@@ -61,6 +62,7 @@ class NetworkViewModel {
                     // If delta > 1 GB in one interval something wrapped; skip that sample
                     if inDelta  < 1_000_000_000 { inRate  = Double(inDelta)  / dt }
                     if outDelta < 1_000_000_000 { outRate = Double(outDelta) / dt }
+                    sampledThisRound = true
                 }
 
                 // Rolling 60-sample history (one per refresh)
@@ -83,6 +85,7 @@ class NetworkViewModel {
                     outBytes:       iface.outBytes,
                     inBytesPerSec:  inRate,
                     outBytesPerSec: outRate,
+                    hasRateSample:  sampledThisRound,
                     trafficHistory: history
                 )
             }

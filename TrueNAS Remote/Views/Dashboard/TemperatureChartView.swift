@@ -1,11 +1,12 @@
 import SwiftUI
 import Charts
 
-// Equatable so DashboardView can use .equatable() and skip body re-eval when
-// vm.temperatures hasn't changed (i.e. on every system.info poll that doesn't
-// refresh chart data).
 struct TemperatureChartView: View, Equatable {
     let data: [ReportingPoint]
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.data == rhs.data }
+
+    @State private var selectedDate: Date? = nil
 
     private var yRange: ClosedRange<Double> {
         let vals = data.map(\.value)
@@ -15,24 +16,36 @@ struct TemperatureChartView: View, Equatable {
     }
 
     var body: some View {
-        Chart(data) { point in
-            AreaMark(
-                x: .value("Time", point.time),
-                y: .value("°C",   point.value)
-            )
-            .foregroundStyle(
-                LinearGradient(colors: [.orange.opacity(0.4), .orange.opacity(0.05)],
-                               startPoint: .top, endPoint: .bottom)
-            )
-            LineMark(
-                x: .value("Time", point.time),
-                y: .value("°C",   point.value)
-            )
-            .foregroundStyle(.orange)
-            .lineStyle(StrokeStyle(lineWidth: 2))
-            // .symbol(.circle).symbolSize(20) removed — was rendering ~60 individual
-            // circle draw-calls per frame (one per data point). The line + area alone
-            // are two continuous GPU paths, dramatically cheaper.
+        Chart {
+            // Tooltip cursor
+            if let date = selectedDate,
+               let nearest = data.min(by: { abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date)) }) {
+                RuleMark(x: .value("Selected", nearest.time))
+                    .foregroundStyle(.secondary.opacity(0.4))
+                    .lineStyle(StrokeStyle(lineWidth: 1))
+                    .annotation(position: .top, alignment: .leading, spacing: 4,
+                                overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                        ChartPointTooltip(time: nearest.time,
+                                          entries: [(nil, String(format: "%.0f°C", nearest.value), .orange)])
+                    }
+            }
+            // Data
+            ForEach(data) { point in
+                AreaMark(
+                    x: .value("Time", point.time),
+                    y: .value("°C",   point.value)
+                )
+                .foregroundStyle(
+                    LinearGradient(colors: [.orange.opacity(0.4), .orange.opacity(0.05)],
+                                   startPoint: .top, endPoint: .bottom)
+                )
+                LineMark(
+                    x: .value("Time", point.time),
+                    y: .value("°C",   point.value)
+                )
+                .foregroundStyle(.orange)
+                .lineStyle(StrokeStyle(lineWidth: 2))
+            }
         }
         .chartYScale(domain: yRange)
         .chartXAxis {
@@ -47,6 +60,7 @@ struct TemperatureChartView: View, Equatable {
                 AxisValueLabel { Text("\(v.as(Double.self).map { Int($0) } ?? 0)°C") }
             }
         }
+        .chartXSelection(value: $selectedDate)
         .frame(height: 160)
     }
 }

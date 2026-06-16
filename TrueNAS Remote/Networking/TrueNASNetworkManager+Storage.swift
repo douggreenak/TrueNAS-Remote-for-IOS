@@ -61,7 +61,7 @@ extension TrueNASNetworkManager {
                 (nodes ?? []).compactMap { n in
                     guard let d = n.disk ?? n.name else { return nil }
                     return Disk(id: d, serial: "—", model: "—", size: 0,
-                                temperature: nil, powerOnHours: nil, poolName: r.name,
+                                temperature: nil, poolName: r.name,
                                 smartStatus: .unknown,
                                 readErrors:     n.stats?.readErrors     ?? 0,
                                 writeErrors:    n.stats?.writeErrors    ?? 0,
@@ -79,7 +79,7 @@ extension TrueNASNetworkManager {
                     } else if let diskName = v.disk ?? v.name {
                         // Single-disk VDEV — the VDEV node itself carries disk + stats
                         disks = [Disk(id: diskName, serial: "—", model: "—", size: 0,
-                                      temperature: nil, powerOnHours: nil, poolName: r.name,
+                                      temperature: nil, poolName: r.name,
                                       smartStatus: .unknown,
                                       readErrors:     v.stats?.readErrors     ?? 0,
                                       writeErrors:    v.stats?.writeErrors    ?? 0,
@@ -137,7 +137,7 @@ extension TrueNASNetworkManager {
         }
         return try await call(method: "disk.query", as: [Raw].self).map { r in
             Disk(id: r.name, serial: r.serial ?? "—", model: r.model ?? "—",
-                 size: r.size ?? 0, temperature: nil, powerOnHours: nil,
+                 size: r.size ?? 0, temperature: nil,
                  poolName: nil, smartStatus: .unknown,
                  readErrors: 0, writeErrors: 0, checksumErrors: 0, smartResults: [])
         }

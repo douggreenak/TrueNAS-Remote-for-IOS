@@ -90,6 +90,7 @@ struct ReportingChartCard: View {
     var timeRange: ReportingViewModel.TimeRange = .hour
 
     private let colors: [Color] = [.blue, .orange, .green, .purple, .red, .teal]
+    @State private var selectedDate: Date? = nil
 
     // Latest value from the first (or only) series
     private var currentValue: Double? {
@@ -109,8 +110,9 @@ struct ReportingChartCard: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                 Spacer(minLength: 8)
-                if let cur = currentValue {
-                    Text(formatValue(cur))
+                let displayVal = selectedDate.flatMap { nearestPoints(to: $0).first?.value } ?? currentValue
+                if let val = displayVal {
+                    Text(formatValue(val))
                         .font(.subheadline.bold().monospacedDigit())
                         .foregroundStyle(colors[0])
                 }
@@ -123,6 +125,27 @@ struct ReportingChartCard: View {
             } else {
                 // ── Chart ────────────────────────────────────────────
                 Chart {
+                    // Hover/touch cursor with tooltip
+                    if let date = selectedDate {
+                        let pts = nearestPoints(to: date)
+                        if let first = pts.first {
+                            RuleMark(x: .value("Selected", date))
+                                .foregroundStyle(.secondary.opacity(0.4))
+                                .lineStyle(StrokeStyle(lineWidth: 1))
+                                .annotation(
+                                    position: .top, alignment: .leading, spacing: 4,
+                                    overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
+                                ) {
+                                    ChartPointTooltip(
+                                        time: first.time,
+                                        entries: pts.map { p in
+                                            (series.count > 1 ? p.name : nil, formatValue(p.value), p.color)
+                                        }
+                                    )
+                                }
+                        }
+                    }
+
                     // Average rule line (single-series only)
                     if series.count == 1, let avg = avgValue {
                         RuleMark(y: .value("Avg", avg))
@@ -212,6 +235,7 @@ struct ReportingChartCard: View {
                 .chartPlotStyle { plot in
                     plot.background(Color.secondary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6))
                 }
+                .chartXSelection(value: $selectedDate)
                 .frame(height: 140)
                 .padding(.bottom, series.count > 1 ? 6 : 0)
 
@@ -237,6 +261,15 @@ struct ReportingChartCard: View {
         }
         .padding()
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func nearestPoints(to date: Date) -> [(name: String, time: Date, value: Double, color: Color)] {
+        series.enumerated().compactMap { idx, s in
+            guard let nearest = s.points.min(by: {
+                abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date))
+            }) else { return nil }
+            return (s.name, nearest.time, nearest.value, colors[idx % colors.count])
+        }
     }
 
     // Format value with unit for display

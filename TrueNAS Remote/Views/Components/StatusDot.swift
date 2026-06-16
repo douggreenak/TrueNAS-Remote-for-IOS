@@ -10,7 +10,7 @@ struct PageLoadingModifier: ViewModifier {
         content.overlay {
             if isLoading {
                 ZStack {
-                    Color(.systemBackground).ignoresSafeArea()
+                    Rectangle().fill(.background).ignoresSafeArea()
                     ProgressView()
                         .progressViewStyle(.circular)
                         .controlSize(.large)
@@ -48,8 +48,8 @@ struct HealthBadge: View {
         Label(status.label, systemImage: status.icon)
             .font(.caption.bold())
             .foregroundStyle(status.color)
-            .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(status.color.opacity(0.12), in: Capsule())
+            .padding(.horizontal, 9).padding(.vertical, 5)
+            .background(status.color.opacity(0.14), in: Capsule())
     }
 }
 
@@ -74,7 +74,7 @@ struct MetricCard<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label(title, systemImage: icon)
-                .font(.subheadline.weight(.semibold))
+                .font(.callout.weight(.semibold))
             content
         }
         .padding()
@@ -85,7 +85,7 @@ struct MetricCard<Content: View>: View {
 
 struct CapacityBar: View {
     let fraction: Double
-    var height: CGFloat = 8
+    var height: CGFloat = 10
 
     private var color: Color {
         if fraction >= 0.90 { return .red }

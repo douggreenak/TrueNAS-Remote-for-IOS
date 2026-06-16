@@ -16,11 +16,10 @@ extension EnvironmentValues {
 // MARK: - Convenience modifier
 
 extension View {
-    /// Applies reduced list row insets when compact mode is active.
     func compactListRow(_ compact: Bool) -> some View {
         self.listRowInsets(compact
-            ? EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16)
-            : EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)
+            ? EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
+            : EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16)
         )
     }
 }

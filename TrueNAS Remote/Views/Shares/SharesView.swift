@@ -3,6 +3,7 @@ import SwiftUI
 struct SharesView: View {
     @Environment(SharesViewModel.self)   private var vm
     @Environment(SettingsViewModel.self) private var settings
+    @Environment(\.isCompactMode)        private var isCompactMode
     @State private var segment       = 0   // 0=SMB 1=NFS 2=iSCSI
     @State private var builtSegments : Set<Int> = [0]
 
@@ -15,6 +16,14 @@ struct SharesView: View {
     var body: some View {
         tabContent
             .animation(.none, value: segment)   // instant switch, no flicker
+            .onKeyPress(.leftArrow) {
+                guard segment > 0 else { return .ignored }
+                segment -= 1; return .handled
+            }
+            .onKeyPress(.rightArrow) {
+                guard segment < tabs.count - 1 else { return .ignored }
+                segment += 1; return .handled
+            }
             .pageLoading(vm.isLoading && vm.smbShares.isEmpty && vm.nfsShares.isEmpty)
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
@@ -62,12 +71,13 @@ struct SharesView: View {
                                         .font(.subheadline.weight(segment == i ? .semibold : .regular))
                                 }
                                 .foregroundStyle(segment == i ? .primary : .secondary)
-                                .padding(.horizontal, 14).padding(.vertical, 8)
+                                .padding(.horizontal, 14).padding(.vertical, 11)
 
                                 RoundedRectangle(cornerRadius: 2)
                                     .fill(segment == i ? Color.accentColor : Color.clear)
                                     .frame(height: 3)
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .id(i)
@@ -102,6 +112,7 @@ struct SharesView: View {
                         Haptics.impact(.light)
                         Task { await vm.toggleSMB(share: share) }
                     }
+                    .compactListRow(isCompactMode)
                 }
                 .listStyle(.insetGrouped)
                 .refreshable { await vm.refresh(force: true) }
@@ -121,6 +132,7 @@ struct SharesView: View {
             } else {
                 List(vm.nfsShares) { share in
                     NFSShareRow(share: share)
+                        .compactListRow(isCompactMode)
                 }
                 .listStyle(.insetGrouped)
                 .refreshable { await vm.refresh(force: true) }
@@ -143,6 +155,7 @@ struct SharesView: View {
                         Section("Targets") {
                             ForEach(vm.iscsiTargets) { target in
                                 ISCSITargetRow(target: target)
+                                    .compactListRow(isCompactMode)
                             }
                         }
                     }
@@ -150,6 +163,7 @@ struct SharesView: View {
                         Section("Extents") {
                             ForEach(vm.iscsiExtents) { extent in
                                 ISCSIExtentRow(extent: extent)
+                                    .compactListRow(isCompactMode)
                             }
                         }
                     }
@@ -166,6 +180,7 @@ private struct SMBShareRow: View {
     let share: SMBShare
     let isToggling: Bool
     let onToggle: () -> Void
+    @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         HStack(spacing: 12) {
@@ -198,13 +213,14 @@ private struct SMBShareRow: View {
                     .labelsHidden()
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, isCompactMode ? 0 : 4)
     }
 }
 
 // MARK: - NFS Share Row
 private struct NFSShareRow: View {
     let share: NFSShare
+    @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         HStack(spacing: 12) {
@@ -231,13 +247,14 @@ private struct NFSShareRow: View {
             }
             Spacer()
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, isCompactMode ? 0 : 2)
     }
 }
 
 // MARK: - iSCSI Rows
 private struct ISCSITargetRow: View {
     let target: ISCSITarget
+    @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -252,12 +269,13 @@ private struct ISCSITargetRow: View {
                 Text(target.alias).font(.caption).foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, isCompactMode ? 0 : 2)
     }
 }
 
 private struct ISCSIExtentRow: View {
     let extent: ISCSIExtent
+    @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         HStack(spacing: 12) {
@@ -270,7 +288,7 @@ private struct ISCSIExtentRow: View {
             Spacer()
             Text(formatBytes(extent.size)).font(.caption).foregroundStyle(.secondary)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, isCompactMode ? 0 : 2)
     }
 
     private func formatBytes(_ b: Int64) -> String {

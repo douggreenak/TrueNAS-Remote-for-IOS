@@ -1,8 +1,6 @@
+#if os(iOS)
 import UIKit
 
-/// Lightweight wrapper around UIKit feedback generators.
-/// Reads the `hapticsEnabled` UserDefaults key so any call-site can fire
-/// haptics without threading the SettingsViewModel through unrelated views.
 enum Haptics {
     static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .medium) {
         guard UserDefaults.standard.object(forKey: "hapticsEnabled") as? Bool ?? true else { return }
@@ -29,3 +27,13 @@ enum Haptics {
         UISelectionFeedbackGenerator().selectionChanged()
     }
 }
+#else
+enum Haptics {
+    enum FeedbackStyle { case light, medium, heavy, soft, rigid }
+    static func impact(_ style: FeedbackStyle = .medium) {}
+    static func success() {}
+    static func warning() {}
+    static func error() {}
+    static func selection() {}
+}
+#endif

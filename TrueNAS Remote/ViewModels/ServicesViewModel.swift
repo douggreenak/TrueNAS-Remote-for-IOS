@@ -70,7 +70,9 @@ class ServicesViewModel {
             if let i = vms.firstIndex(where: { $0.id == vm.id }) {
                 vms[i] = VirtualMachine(id: vm.id, name: vm.name, status: newState,
                                         cpuCount: vm.cpuCount, memoryMB: vm.memoryMB,
-                                        description: vm.description, uptime: nil, pid: nil)
+                                        description: vm.description,
+                                        bootloader: vm.bootloader, autostart: vm.autostart,
+                                        uptime: nil, pid: nil)
             }
         } catch { actionError = error.localizedDescription }
     }
@@ -86,7 +88,8 @@ class ServicesViewModel {
                 apps[i] = InstalledApp(id: app.id, name: app.name, version: app.version,
                                        status: newStatus, updateAvailable: app.updateAvailable,
                                        latestVersion: app.latestVersion, description: app.description,
-                                       catalog: app.catalog, metadata: nil)
+                                       catalog: app.catalog, iconURL: app.iconURL,
+                                       metadata: nil, portals: app.portals)
             }
         } catch { actionError = error.localizedDescription }
     }

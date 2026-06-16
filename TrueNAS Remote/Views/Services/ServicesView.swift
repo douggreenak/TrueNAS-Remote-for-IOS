@@ -13,13 +13,21 @@ struct ServicesView: View {
     // Apps tab is first (most commonly used feature in TrueNAS)
     private let tabs: [(label: String, icon: String)] = [
         ("Apps",     "square.grid.2x2.fill"),
-        ("Services", "gearshape.fill"),
+        ("Daemons",  "gearshape.fill"),
         ("VMs",      "desktopcomputer"),
     ]
 
     var body: some View {
         tabContent
             .animation(.none, value: segment)   // instant content switch – no flicker
+            .onKeyPress(.leftArrow) {
+                guard segment > 0 else { return .ignored }
+                segment -= 1; return .handled
+            }
+            .onKeyPress(.rightArrow) {
+                guard segment < tabs.count - 1 else { return .ignored }
+                segment += 1; return .handled
+            }
             .pageLoading(vm.isLoading && vm.services.isEmpty && vm.vms.isEmpty && vm.apps.isEmpty)
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
@@ -79,12 +87,13 @@ struct ServicesView: View {
                                         .font(.subheadline.weight(segment == i ? .semibold : .regular))
                                 }
                                 .foregroundStyle(segment == i ? .primary : .secondary)
-                                .padding(.horizontal, 14).padding(.vertical, 8)
+                                .padding(.horizontal, 14).padding(.vertical, 11)
 
                                 RoundedRectangle(cornerRadius: 2)
                                     .fill(segment == i ? Color.accentColor : Color.clear)
                                     .frame(height: 3)
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .id(i)
@@ -176,10 +185,12 @@ struct ServicesView: View {
                     description: Text("No VMs configured."))
             } else {
                 List(vm.vms) { vm_ in
-                    VMRow(vm: vm_,
-                          isActing: vm.actingVMIDs.contains(vm_.id)) { action in
-                        Haptics.impact(.medium)
-                        Task { await vm.controlVM(vm_, action: action) }
+                    NavigationLink(destination: VMDetailView(virtualMachine: vm_, servicesVM: vm)) {
+                        VMRow(vm: vm_,
+                              isActing: vm.actingVMIDs.contains(vm_.id)) { action in
+                            Haptics.impact(.medium)
+                            Task { await vm.controlVM(vm_, action: action) }
+                        }
                     }
                     .compactListRow(isCompactMode)
                 }
@@ -198,8 +209,11 @@ private struct ServicesSearchBar: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary).font(.subheadline)
-            TextField("Search services…", text: $text)
-                .autocorrectionDisabled().textInputAutocapitalization(.never)
+            TextField("Search daemons…", text: $text)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
             if !text.isEmpty {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
@@ -207,7 +221,7 @@ private struct ServicesSearchBar: View {
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(Color(.systemFill), in: RoundedRectangle(cornerRadius: 10))
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
         .padding(.horizontal, 12).padding(.vertical, 6)
         .background(.bar)
     }
@@ -220,18 +234,9 @@ struct AppIconView: View {
 
     var body: some View {
         if let urlString = app.iconURL, let url = URL(string: urlString) {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-                default:
-                    fallback
-                }
-            }
-            // Disable the default phase-transition fade animation.
-            // Without this, every image that loads mid-scroll triggers a render
-            // pass per animation frame, causing visible jank in the app list.
-            .transaction { $0.animation = nil }
+            CachedAsyncImage(url: url, placeholder: { fallback })
+                .scaledToFit()
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
         } else {
             fallback
         }
@@ -248,6 +253,7 @@ struct AppIconView: View {
 // MARK: - App List Row (compact)
 struct AppListRow: View {
     let app: InstalledApp
+    @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         HStack(spacing: 14) {
@@ -269,7 +275,7 @@ struct AppListRow: View {
             }
             Spacer()
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, isCompactMode ? 0 : 2)
     }
 }
 
@@ -345,10 +351,35 @@ struct AppDetailView: View {
                 }
             }
 
+            if !app.portals.isEmpty {
+                Section("Web Portals") {
+                    ForEach(Array(app.portals).sorted(by: { $0.key < $1.key }), id: \.key) { name, urlString in
+                        if let url = URL(string: urlString) {
+                            Link(destination: url) {
+                                HStack {
+                                    Label(name, systemImage: "safari.fill")
+                                        .foregroundStyle(.blue)
+                                    Spacer()
+                                    Image(systemName: "arrow.up.right")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             Section("Information") {
                 LabeledContent("App ID", value: app.id)
                 LabeledContent("Version", value: app.version)
                 LabeledContent("Status", value: app.status.label)
+                if !app.description.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Description").font(.caption).foregroundStyle(.secondary)
+                        Text(app.description).font(.subheadline)
+                    }
+                    .padding(.vertical, 2)
+                }
                 if app.updateAvailable {
                     HStack {
                         Text("Update")
@@ -391,6 +422,7 @@ private struct ServiceRow: View {
     let action: (String) -> Void
     @State private var pendingAction: String?
     @State private var showConfirm = false
+    @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         HStack(spacing: 14) {
@@ -412,7 +444,7 @@ private struct ServiceRow: View {
             Spacer()
             controlMenu
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, isCompactMode ? 0 : 2)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if service.state != .running {
                 Button { action("start") } label: { Label("Start", systemImage: "play.fill") }
@@ -481,6 +513,7 @@ private struct VMRow: View {
     let action: (String) -> Void
     @State private var pendingAction: String?
     @State private var showConfirm = false
+    @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         HStack(spacing: 14) {
@@ -509,7 +542,7 @@ private struct VMRow: View {
             Spacer()
             controlMenu
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, isCompactMode ? 0 : 2)
         .swipeActions(edge: .leading) {
             Button { action("start") } label: { Label("Start", systemImage: "play.fill") }.tint(.green)
         }
@@ -552,6 +585,118 @@ private struct VMRow: View {
                     Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+}
+
+// MARK: - VM Detail View
+struct VMDetailView: View {
+    let virtualMachine: VirtualMachine
+    let servicesVM: ServicesViewModel
+    @State private var pendingAction: String?
+    @State private var showConfirm = false
+
+    var body: some View {
+        List {
+            // Header
+            Section {
+                HStack(spacing: 16) {
+                    ZStack {
+                        Circle()
+                            .fill(virtualMachine.status.color.opacity(0.15))
+                            .frame(width: 60, height: 60)
+                        Image(systemName: virtualMachine.status.icon)
+                            .foregroundStyle(virtualMachine.status.color)
+                            .font(.system(size: 28))
+                    }
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(virtualMachine.name).font(.title2.bold())
+                        HStack(spacing: 6) {
+                            Circle().fill(virtualMachine.status.color).frame(width: 8, height: 8)
+                            Text(virtualMachine.status.label)
+                                .font(.subheadline).foregroundStyle(virtualMachine.status.color)
+                        }
+                        if virtualMachine.status.isRunning {
+                            Text("Up \(virtualMachine.formattedUptime)")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                }
+                .padding(.vertical, 4)
+            }
+
+            // Controls
+            Section("Controls") {
+                let isActing = servicesVM.actingVMIDs.contains(virtualMachine.id)
+                if isActing {
+                    HStack { Spacer(); ProgressView().controlSize(.regular); Spacer() }
+                        .padding(.vertical, 4)
+                } else {
+                    if !virtualMachine.status.isRunning {
+                        Button {
+                            Haptics.impact()
+                            Task { await servicesVM.controlVM(virtualMachine, action: "start") }
+                        } label: {
+                            Label("Start VM", systemImage: "play.fill").foregroundStyle(.green)
+                        }
+                    }
+                    if virtualMachine.status.isRunning {
+                        Button { pendingAction = "stop"; showConfirm = true } label: {
+                            Label("Stop VM", systemImage: "stop.fill").foregroundStyle(.red)
+                        }
+                        Button { pendingAction = "restart"; showConfirm = true } label: {
+                            Label("Restart VM", systemImage: "arrow.clockwise").foregroundStyle(.orange)
+                        }
+                    }
+                }
+            }
+
+            // Resources
+            Section("Resources") {
+                LabeledContent("vCPUs", value: "\(virtualMachine.cpuCount)")
+                LabeledContent("Memory", value: virtualMachine.formattedMemory)
+                if let pid = virtualMachine.pid {
+                    LabeledContent("PID", value: "\(pid)")
+                }
+            }
+
+            // Configuration
+            Section("Configuration") {
+                LabeledContent("Bootloader", value: virtualMachine.bootloader)
+                LabeledContent("Auto-start", value: virtualMachine.autostart ? "Yes" : "No")
+            }
+
+            // Description
+            if !virtualMachine.description.isEmpty {
+                Section("Description") {
+                    Text(virtualMachine.description)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .navigationTitle(virtualMachine.name)
+        .toolbarTitleDisplayMode(.inline)
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
+        .confirmationDialog(
+            pendingAction == "stop" ? "Stop \(virtualMachine.name)?" : "Restart \(virtualMachine.name)?",
+            isPresented: $showConfirm,
+            titleVisibility: .visible
+        ) {
+            if let a = pendingAction {
+                Button(a == "stop" ? "Stop VM" : "Restart VM",
+                       role: a == "stop" ? .destructive : .none) {
+                    Haptics.warning()
+                    Task { await servicesVM.controlVM(virtualMachine, action: a) }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(pendingAction == "stop"
+                 ? "Stopping \(virtualMachine.name) will terminate all running processes."
+                 : "Restarting \(virtualMachine.name) will briefly interrupt all running processes.")
         }
     }
 }

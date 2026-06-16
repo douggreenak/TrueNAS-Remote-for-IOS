@@ -4,6 +4,7 @@ import Charts   // Used only by InterfaceDetailView — not in any scrolling lis
 struct NetworkView: View {
     @Environment(NetworkViewModel.self)  private var vm
     @Environment(SettingsViewModel.self) private var settings
+    @Environment(\.isCompactMode)        private var isCompactMode
     @State private var segment       = 0   // 0=Interfaces 1=Config 2=Routes
     @State private var builtSegments : Set<Int> = [0]
 
@@ -16,6 +17,14 @@ struct NetworkView: View {
     var body: some View {
         tabContent
             .animation(.none, value: segment)   // instant switch, no flicker
+            .onKeyPress(.leftArrow) {
+                guard segment > 0 else { return .ignored }
+                segment -= 1; return .handled
+            }
+            .onKeyPress(.rightArrow) {
+                guard segment < tabs.count - 1 else { return .ignored }
+                segment += 1; return .handled
+            }
             .pageLoading(vm.isLoading && vm.interfaces.isEmpty)
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
@@ -30,7 +39,13 @@ struct NetworkView: View {
                     if vm.isLoading { ProgressView().controlSize(.small) }
                 }
             }
-            .task { await vm.refresh() }
+            .task {
+                await vm.refresh()
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(5))
+                    await vm.refresh(force: true)
+                }
+            }
     }
 
     @ViewBuilder private var tabContent: some View {
@@ -60,12 +75,13 @@ struct NetworkView: View {
                                         .font(.subheadline.weight(segment == i ? .semibold : .regular))
                                 }
                                 .foregroundStyle(segment == i ? .primary : .secondary)
-                                .padding(.horizontal, 14).padding(.vertical, 8)
+                                .padding(.horizontal, 14).padding(.vertical, 11)
 
                                 RoundedRectangle(cornerRadius: 2)
                                     .fill(segment == i ? Color.accentColor : Color.clear)
                                     .frame(height: 3)
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .id(i)
@@ -98,6 +114,7 @@ struct NetworkView: View {
                     NavigationLink(destination: InterfaceDetailView(interface: iface)) {
                         InterfaceRow(interface: iface)
                     }
+                    .compactListRow(isCompactMode)
                 }
                 .listStyle(.insetGrouped)
                 .refreshable { await vm.refresh(force: true) }
@@ -214,6 +231,7 @@ struct NetworkView: View {
 // MARK: - Interface Row
 struct InterfaceRow: View {
     let interface: NetworkInterface
+    @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         HStack(spacing: 12) {
@@ -254,10 +272,15 @@ struct InterfaceRow: View {
                 }
                 if interface.linkState {
                     HStack(spacing: 10) {
-                        Label(formatBps(interface.inBytesPerSec), systemImage: "arrow.down")
-                            .font(.caption2).foregroundStyle(.blue)
-                        Label(formatBps(interface.outBytesPerSec), systemImage: "arrow.up")
-                            .font(.caption2).foregroundStyle(.orange)
+                        if interface.hasRateSample {
+                            Label(formatBps(interface.inBytesPerSec), systemImage: "arrow.down")
+                                .font(.caption2).foregroundStyle(.blue)
+                            Label(formatBps(interface.outBytesPerSec), systemImage: "arrow.up")
+                                .font(.caption2).foregroundStyle(.orange)
+                        } else {
+                            ProgressView().controlSize(.mini)
+                            Text("Calculating…").font(.caption2).foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
@@ -270,7 +293,7 @@ struct InterfaceRow: View {
                     .frame(width: 60, height: 28)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, isCompactMode ? 0 : 4)
     }
 
     private var typeIcon: String { interface.type.icon }
@@ -325,6 +348,7 @@ private struct NetSparkline: View {
 // MARK: - Interface Detail
 struct InterfaceDetailView: View {
     let interface: NetworkInterface
+    @State private var netChartSelection: Date? = nil
 
     var body: some View {
         List {
@@ -361,13 +385,33 @@ struct InterfaceDetailView: View {
             Section("Traffic") {
                 LabeledContent("Total Received", value: formatBytes(interface.inBytes))
                 LabeledContent("Total Sent",     value: formatBytes(interface.outBytes))
-                LabeledContent("Current In",     value: formatBps(interface.inBytesPerSec))
-                LabeledContent("Current Out",    value: formatBps(interface.outBytesPerSec))
+                if interface.hasRateSample {
+                    LabeledContent("Current In",  value: formatBps(interface.inBytesPerSec))
+                    LabeledContent("Current Out", value: formatBps(interface.outBytesPerSec))
+                } else {
+                    LabeledContent("Current In")  { ProgressView().controlSize(.small) }
+                    LabeledContent("Current Out") { ProgressView().controlSize(.small) }
+                }
             }
 
             if interface.trafficHistory.count > 1 {
                 Section("Traffic History") {
                     Chart {
+                        if let date = netChartSelection,
+                           let nearest = interface.trafficHistory.min(by: {
+                               abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date))
+                           }) {
+                            RuleMark(x: .value("Selected", nearest.time))
+                                .foregroundStyle(.secondary.opacity(0.4))
+                                .lineStyle(StrokeStyle(lineWidth: 1))
+                                .annotation(position: .top, alignment: .leading, spacing: 4,
+                                            overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                                    ChartPointTooltip(time: nearest.time, entries: [
+                                        ("In",  String(format: "%.1f MB/s", Double(nearest.inBytes) / 1e6),  .blue),
+                                        ("Out", String(format: "%.1f MB/s", Double(nearest.outBytes) / 1e6), .orange),
+                                    ])
+                                }
+                        }
                         ForEach(interface.trafficHistory) { sample in
                             LineMark(x: .value("Time", sample.time),
                                      y: .value("In MB/s", sample.inBytes / 1_000_000))
@@ -380,6 +424,7 @@ struct InterfaceDetailView: View {
                         }
                     }
                     .chartXAxis(.hidden)
+                    .chartXSelection(value: $netChartSelection)
                     .frame(height: 120)
                     HStack(spacing: 16) {
                         Label("In", systemImage: "circle.fill").foregroundStyle(.blue).font(.caption)

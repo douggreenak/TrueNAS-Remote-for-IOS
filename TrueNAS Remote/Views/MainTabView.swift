@@ -14,65 +14,69 @@ struct MainTabView: View {
             }
             .customizationID("tab.dashboard")
 
-            Tab("Storage", systemImage: "externaldrive.fill") {
-                NavigationStack { StorageRootView() }
-                    .toolbarTitleDisplayMode(.inline)
-            }
-            .customizationID("tab.storage")
+            TabSection("Data") {
+                Tab("Storage", systemImage: "externaldrive.fill") {
+                    NavigationStack { StorageRootView() }
+                        .toolbarTitleDisplayMode(.inline)
+                }
+                .customizationID("tab.storage")
 
-            Tab("Network", systemImage: "network") {
-                NavigationStack { NetworkView() }
-                    .toolbarTitleDisplayMode(.inline)
-            }
-            .customizationID("tab.network")
+                Tab("Network", systemImage: "network") {
+                    NavigationStack { NetworkView() }
+                        .toolbarTitleDisplayMode(.inline)
+                }
+                .customizationID("tab.network")
 
-            Tab("Shares", systemImage: "folder.fill.badge.person.crop") {
-                NavigationStack { SharesView() }
-                    .toolbarTitleDisplayMode(.inline)
-            }
-            .customizationID("tab.shares")
+                Tab("Shares", systemImage: "folder.fill.badge.person.crop") {
+                    NavigationStack { SharesView() }
+                        .toolbarTitleDisplayMode(.inline)
+                }
+                .customizationID("tab.shares")
 
-            Tab("Data Protection", systemImage: "shield.checkered") {
-                NavigationStack { DataProtectionView() }
-                    .toolbarTitleDisplayMode(.inline)
+                Tab("Data Protection", systemImage: "shield.checkered") {
+                    NavigationStack { DataProtectionView() }
+                        .toolbarTitleDisplayMode(.inline)
+                }
+                .customizationID("tab.dataprotection")
             }
-            .customizationID("tab.dataprotection")
 
-            Tab("Services", systemImage: "server.rack") {
-                NavigationStack { ServicesView() }
-                    .toolbarTitleDisplayMode(.inline)
-            }
-            .customizationID("tab.services")
+            TabSection("Management") {
+                Tab("Services", systemImage: "server.rack") {
+                    NavigationStack { ServicesView() }
+                        .toolbarTitleDisplayMode(.inline)
+                }
+                .customizationID("tab.services")
 
-            Tab("Reporting", systemImage: "chart.xyaxis.line") {
-                NavigationStack { ReportingView() }
-                    .toolbarTitleDisplayMode(.inline)
+                Tab("Reporting", systemImage: "chart.xyaxis.line") {
+                    NavigationStack { ReportingView() }
+                        .toolbarTitleDisplayMode(.inline)
+                }
+                .customizationID("tab.reporting")
             }
-            .customizationID("tab.reporting")
 
-            Tab("System", systemImage: "gearshape.2.fill") {
-                NavigationStack { SystemView() }
-                    .toolbarTitleDisplayMode(.inline)
-            }
-            .badge(system.criticalCount > 0 ? system.criticalCount : 0)
-            .customizationID("tab.system")
+            TabSection("Administration") {
+                Tab("System", systemImage: "gearshape.2.fill") {
+                    NavigationStack { SystemView() }
+                        .toolbarTitleDisplayMode(.inline)
+                }
+                .badge(system.criticalCount > 0 ? system.criticalCount : 0)
+                .customizationID("tab.system")
 
-            Tab("Settings", systemImage: "wrench.and.screwdriver.fill") {
-                NavigationStack { SettingsView() }
-                    .toolbarTitleDisplayMode(.inline)
+                Tab("Settings", systemImage: "wrench.and.screwdriver.fill") {
+                    NavigationStack { SettingsView() }
+                        .toolbarTitleDisplayMode(.inline)
+                }
+                .customizationID("tab.settings")
             }
-            .customizationID("tab.settings")
         }
-        // Enables long-press to rearrange/hide tabs; iOS will show a "More" overflow
-        // automatically when too many tabs are active.
+        .tabViewStyle(.sidebarAdaptable)
         .tabViewCustomization($customization)
         .sheet(isPresented: $showSetup) {
             SetupWizardView()
                 .environment(settings)
                 .interactiveDismissDisabled()
         }
-        .onAppear {
-            // Show setup wizard when no server URL has been configured yet
+        .task {
             if settings.hostURL.trimmingCharacters(in: .whitespaces).isEmpty {
                 showSetup = true
             }

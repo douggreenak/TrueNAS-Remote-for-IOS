@@ -27,5 +27,7 @@ struct TrueNAS_RemoteApp: App {
                 .tint(settings.accentColor)
                 .environment(\.isCompactMode, settings.compactMode)
         }
+        .defaultSize(width: 1100, height: 750)
+        .windowResizability(.contentMinSize)
     }
 }

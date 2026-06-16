@@ -64,6 +64,7 @@ struct NetworkInterface: Identifiable {
     var outBytes: Int64      // total bytes sent
     var inBytesPerSec: Double
     var outBytesPerSec: Double
+    var hasRateSample: Bool = false   // false until a second fetch lets us compute a real delta
     var trafficHistory: [TrafficSample]
 
     var primaryIP: String { ipv4Addresses.first ?? ipv6Addresses.first ?? "—" }

@@ -57,7 +57,6 @@ struct Disk: Identifiable {
     let model: String
     let size: Int64             // bytes
     let temperature: Int?       // celsius
-    let powerOnHours: Int?
     let poolName: String?       // which pool it belongs to (nil = unused)
     let smartStatus: SmartStatus
     let readErrors: Int

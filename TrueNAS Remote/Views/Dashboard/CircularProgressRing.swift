@@ -22,9 +22,11 @@ struct CircularProgressRing: View {
                 // the user taps a NavigationLink (avoiding GPU contention).
                 .animation(.easeInOut(duration: 0.2), value: clampedValue)
             VStack(spacing: 2) {
-                Text("\(Int(clampedValue * 100))%")
+                Text(String(format: "%.0f%%", clampedValue * 100))
                     .font(.title2.bold().monospacedDigit())
                     .foregroundStyle(color)
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(1)
                 Text(label)
                     .font(.caption2)
                     .foregroundStyle(.secondary)

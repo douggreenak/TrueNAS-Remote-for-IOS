@@ -12,7 +12,7 @@ struct DashboardView: View {
     @Environment(ReportingViewModel.self)      private var reporting
     @Environment(SettingsViewModel.self)       private var settings
 
-    private let cols = [GridItem(.flexible()), GridItem(.flexible())]
+    private let cols = [GridItem(.flexible(minimum: 140)), GridItem(.flexible(minimum: 140))]
     /// Manually managed so it can be cancelled when the tab goes off-screen.
     @State private var pollingTask: Task<Void, Never>?
     @State private var showServerSwitcher = false
@@ -56,7 +56,9 @@ struct DashboardView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 if vm.isLoading || vm.isLoadingCharts {
-                    ProgressView().controlSize(.small)
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel("Refreshing data")
                 }
             }
         }
@@ -86,7 +88,7 @@ struct DashboardView: View {
         pollingTask = Task {
             // Fast path: system.info first, then fire chart refresh in background
             await vm.refresh()
-            syncToWatch()   // push first snapshot to paired Watch
+            await waitForChartsThenSyncToWatch()   // avoid pushing a 0%-CPU/RAM first snapshot
             // Load pool health data if the card is visible and pools haven't been fetched yet.
             // Using a lightweight "pools only" fetch to avoid triggering the full disk scan.
             if settings.showPoolHealthCard && storage.pools.isEmpty {
@@ -100,6 +102,20 @@ struct DashboardView: View {
                 syncToWatch()   // push updated snapshot to Watch after each poll
             }
         }
+    }
+
+    /// Waits briefly for the first chart load so the Watch's CPU/RAM rings don't
+    /// receive a misleading 0% snapshot during the fast-path/slow-path gap (same
+    /// issue the ringCard loading state on this page guards against). Bounded so a
+    /// slow or erroring reporting fetch can't block the Watch sync indefinitely —
+    /// the Watch simply keeps showing "Open TrueNAS Remote on iPhone" until then.
+    private func waitForChartsThenSyncToWatch() async {
+        var waited = 0.0
+        while !vm.hasLoadedChartsOnce && waited < 10 {
+            try? await Task.sleep(for: .seconds(0.3))
+            waited += 0.3
+        }
+        syncToWatch()
     }
 
     /// Builds a WatchPayload from current ViewModel state and sends it to the
@@ -131,7 +147,6 @@ struct DashboardView: View {
                     Text(v).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.secondary).font(.caption)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             .background(.blue.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
@@ -153,7 +168,7 @@ struct DashboardView: View {
                         Text(alert.relativeTime).font(.caption2).foregroundStyle(.secondary)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(alert.level.color.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                    .background(alert.level.color.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
                 }
                 if extra > 0 {
                     Text("+ \(extra) more alert\(extra == 1 ? "" : "s")")
@@ -169,7 +184,7 @@ struct DashboardView: View {
     // MARK: - System Card
     private var systemCard: some View {
         NavigationLink(destination: SystemSummaryDetailView(vm: vm)) {
-            HStack(alignment: .top, spacing: 0) {
+            HStack(alignment: .center, spacing: 0) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(vm.systemInfo.hostname)
                         .font(.title2.bold())
@@ -204,44 +219,60 @@ struct DashboardView: View {
     }
 
     private func loadIndicator(_ label: String, value: Double) -> some View {
-        VStack(spacing: 1) {
+        VStack(spacing: 2) {
             Text(String(format: "%.2f", value))
                 .font(.caption.monospacedDigit().bold())
                 .foregroundStyle(value > 4 ? .red : value > 2 ? .orange : .primary)
-            Text(label).font(.caption2).foregroundStyle(.tertiary)
+            Text(label)
+                .font(.system(size: 9, weight: .regular, design: .default))
+                .foregroundStyle(.tertiary)
         }
     }
 
     // MARK: - CPU + RAM Grid
     private var metricsGrid: some View {
-        LazyVGrid(columns: cols, spacing: 12) {
+        LazyVGrid(columns: cols, spacing: 16) {
             NavigationLink(destination: CPUDetailView(vm: vm)) {
                 ringCard(value: vm.systemInfo.cpuUsage / 100, label: "CPU",
                          color: cpuColor(vm.systemInfo.cpuUsage),
-                         sub: String(format: "%.1f%%", vm.systemInfo.cpuUsage))
+                         sub: String(format: "Load %.2f", vm.systemInfo.loadAvg1),
+                         isLoading: !vm.hasLoadedChartsOnce)
             }
             .buttonStyle(.plain)
 
             NavigationLink(destination: MemoryDetailView(vm: vm)) {
                 ringCard(value: vm.systemInfo.memoryUsedFraction, label: "RAM",
-                         color: .purple,
-                         sub: vm.systemInfo.formattedMemory)
+                         color: .accentColor,
+                         sub: vm.systemInfo.formattedMemory,
+                         isLoading: !vm.hasLoadedChartsOnce)
             }
             .buttonStyle(.plain)
         }
     }
 
     // Sparklines are in CPUDetailView / MemoryDetailView, not on the dashboard cards.
-    private func ringCard(value: Double, label: String, color: Color, sub: String) -> some View {
-        VStack(spacing: 8) {
-            CircularProgressRing(value: value, label: label, color: color)
-                .frame(height: 110)
-            Text(sub)
-                .font(.caption2).foregroundStyle(.secondary)
+    // `isLoading` covers the gap between the fast system.info path (clears the page
+    // spinner) and the slow reporting-chart path that actually fills cpuUsage /
+    // memoryUsedFraction — without it the ring briefly renders at a misleading 0%.
+    private func ringCard(value: Double, label: String, color: Color, sub: String, isLoading: Bool) -> some View {
+        VStack(spacing: 10) {
+            if isLoading {
+                ProgressView()
+                    .controlSize(.large)
+                    .frame(width: 120, height: 120)
+                    .frame(maxWidth: .infinity)
+            } else {
+                CircularProgressRing(value: value, label: label, color: color)
+                    .frame(width: 120, height: 120)
+                    .frame(maxWidth: .infinity)
+            }
+            Text(isLoading ? "Loading…" : sub)
+                .font(.caption).foregroundStyle(.secondary)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity, alignment: .center)
         }
-        .padding()
+        .padding(.vertical, 16)
+        .padding(.horizontal, 12)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
     }
 
@@ -260,11 +291,16 @@ struct DashboardView: View {
                     .frame(height: 80)
                 // Legend
                 let colors: [Color] = [.blue, .orange, .green, .purple]
-                HStack(spacing: 12) {
+                HStack(spacing: 14) {
                     ForEach(Array(vm.networkSeries.enumerated()), id: \.offset) { idx, series in
-                        Label(series.name, systemImage: "circle.fill")
-                            .foregroundStyle(colors[idx % colors.count])
-                            .font(.caption2)
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(colors[idx % colors.count])
+                                .frame(width: 8, height: 8)
+                            Text(series.name.capitalized)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
@@ -273,10 +309,10 @@ struct DashboardView: View {
 
     // MARK: - Pool Health
     private var poolHealthSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label("Storage Pools", systemImage: "externaldrive.fill")
-                    .font(.headline)
+                    .font(.callout.weight(.semibold))
                 Spacer()
                 if !storage.pools.isEmpty {
                     Text("\(storage.pools.count) pool\(storage.pools.count == 1 ? "" : "s")")
@@ -284,33 +320,42 @@ struct DashboardView: View {
                 }
             }
             if storage.isLoading && storage.pools.isEmpty {
-                HStack {
+                HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text("Loading pools…").font(.caption).foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 8)
             } else if storage.pools.isEmpty {
                 Text("No pools found")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .padding(.vertical, 4)
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 12)
             } else {
-                ForEach(storage.pools) { pool in
-                    NavigationLink(destination: PoolDetailView(pool: pool)) {
-                        poolMiniCard(pool)
+                VStack(spacing: 8) {
+                    ForEach(storage.pools) { pool in
+                        NavigationLink(destination: PoolDetailView(pool: pool)) {
+                            poolMiniCard(pool)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
     }
 
     private func poolMiniCard(_ pool: StoragePool) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: pool.status.icon).foregroundStyle(pool.status.color)
-                .frame(width: 22)
-            VStack(alignment: .leading, spacing: 4) {
+            Image(systemName: pool.status.icon)
+                .foregroundStyle(pool.status.color)
+                .font(.body)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text(pool.name).font(.subheadline.weight(.medium))
+                    Text(pool.name).font(.subheadline.weight(.semibold))
                     Spacer()
                     HealthBadge(status: pool.status)
                 }
@@ -318,14 +363,14 @@ struct DashboardView: View {
                 HStack {
                     Text(pool.formattedUsed).font(.caption2).foregroundStyle(.secondary)
                     Spacer()
-                    Text(String(format: "%.0f%% of \(pool.formattedTotal)", pool.usedFraction * 100))
+                    Text(String(format: "%.0f%% of %@", pool.usedFraction * 100, pool.formattedTotal))
                         .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                 }
             }
-            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.quaternary)
         }
-        .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .padding(14)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
     }
 
     // MARK: - Temperature
@@ -552,6 +597,8 @@ struct CPUDetailView: View {
     @State private var displayHistory: [ReportingPoint] = []
     @State private var displayTempHistory: [ReportingPoint] = []
     @State private var isLoadingHistory = false
+    @State private var cpuChartSelection: Date? = nil
+    @State private var tempChartSelection: Date? = nil
 
     private var color: Color {
         vm.systemInfo.cpuUsage > 85 ? .red : vm.systemInfo.cpuUsage > 60 ? .orange : .blue
@@ -562,25 +609,37 @@ struct CPUDetailView: View {
             // Current usage header
             Section {
                 HStack(spacing: 16) {
-                    ZStack {
-                        Circle()
-                            .stroke(Color.secondary.opacity(0.2), lineWidth: 8)
-                        Circle()
-                            .trim(from: 0, to: vm.systemInfo.cpuUsage / 100)
-                            .stroke(color, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                    }
-                    .frame(width: 56, height: 56)
+                    if !vm.hasLoadedChartsOnce {
+                        ProgressView()
+                            .frame(width: 56, height: 56)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Loading…")
+                                .font(.title.bold())
+                                .foregroundStyle(.secondary)
+                            Text("Current CPU Usage")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    } else {
+                        ZStack {
+                            Circle()
+                                .stroke(Color.secondary.opacity(0.2), lineWidth: 8)
+                            Circle()
+                                .trim(from: 0, to: vm.systemInfo.cpuUsage / 100)
+                                .stroke(color, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                        }
+                        .frame(width: 56, height: 56)
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(String(format: "%.1f%%", vm.systemInfo.cpuUsage))
-                            .font(.title.bold().monospacedDigit())
-                            .foregroundStyle(color)
-                        Text("Current CPU Usage")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(String(format: "%.1f%%", vm.systemInfo.cpuUsage))
+                                .font(.title.bold().monospacedDigit())
+                                .foregroundStyle(color)
+                            Text("Current CPU Usage")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 10)
             }
 
             // Load averages
@@ -590,16 +649,8 @@ struct CPUDetailView: View {
                 cpuLoadRow("15 Minutes", value: vm.systemInfo.loadAvg15)
             }
 
-            // CPU history chart with time range picker
-            Section {
-                Picker("Time Range", selection: $timeRange) {
-                    ForEach(ReportingViewModel.TimeRange.allCases, id: \.self) {
-                        Text($0.label).tag($0)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(.vertical, 4)
-
+            // CPU history chart
+            Section("CPU History") {
                 if isLoadingHistory {
                     HStack {
                         Spacer()
@@ -613,6 +664,17 @@ struct CPUDetailView: View {
                         .frame(maxWidth: .infinity, alignment: .center).padding(.vertical, 8)
                 } else {
                     Chart {
+                        if let date = cpuChartSelection,
+                           let nearest = displayHistory.min(by: { abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date)) }) {
+                            RuleMark(x: .value("Selected", nearest.time))
+                                .foregroundStyle(.secondary.opacity(0.4))
+                                .lineStyle(StrokeStyle(lineWidth: 1))
+                                .annotation(position: .top, alignment: .leading, spacing: 4,
+                                            overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                                    ChartPointTooltip(time: nearest.time,
+                                                      entries: [(nil, String(format: "%.1f%%", nearest.value), color)])
+                                }
+                        }
                         ForEach(Array(displayHistory.enumerated()), id: \.offset) { _, pt in
                             LineMark(x: .value("Time", pt.time), y: .value("CPU %", pt.value))
                                 .foregroundStyle(color)
@@ -622,10 +684,10 @@ struct CPUDetailView: View {
                                 .interpolationMethod(.catmullRom)
                         }
                     }
-                    .chartYScale(domain: 0...100)
+                    .chartYScale(domain: -2...102)
                     .rangeXAxis(for: timeRange)
                     .chartYAxis {
-                        AxisMarks { v in
+                        AxisMarks(values: [0, 25, 50, 75, 100]) { v in
                             AxisGridLine()
                             AxisValueLabel {
                                 if let d = v.as(Double.self) {
@@ -634,11 +696,10 @@ struct CPUDetailView: View {
                             }
                         }
                     }
+                    .chartXSelection(value: $cpuChartSelection)
                     .frame(height: 160)
                     .padding(.vertical, 4)
                 }
-            } header: {
-                Text("CPU History")
             }
 
             // Temperature with time range
@@ -654,6 +715,17 @@ struct CPUDetailView: View {
                         }
                     }
                     Chart {
+                        if let date = tempChartSelection,
+                           let nearest = displayTempHistory.min(by: { abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date)) }) {
+                            RuleMark(x: .value("Selected", nearest.time))
+                                .foregroundStyle(.secondary.opacity(0.4))
+                                .lineStyle(StrokeStyle(lineWidth: 1))
+                                .annotation(position: .top, alignment: .leading, spacing: 4,
+                                            overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                                    ChartPointTooltip(time: nearest.time,
+                                                      entries: [(nil, String(format: "%.0f°C", nearest.value), .orange)])
+                                }
+                        }
                         ForEach(Array(displayTempHistory.enumerated()), id: \.offset) { _, pt in
                             LineMark(x: .value("Time", pt.time), y: .value("°C", pt.value))
                                 .foregroundStyle(.orange)
@@ -674,6 +746,7 @@ struct CPUDetailView: View {
                             }
                         }
                     }
+                    .chartXSelection(value: $tempChartSelection)
                     .frame(height: 100)
                     .clipped()
                     .padding(.vertical, 4)
@@ -683,7 +756,18 @@ struct CPUDetailView: View {
         .navigationTitle("CPU Details")
         .toolbarTitleDisplayMode(.inline)
         .listStyle(.insetGrouped)
-        .listSectionSpacing(.compact)
+        .listSectionSpacing(.default)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Picker("Time Range", selection: $timeRange) {
+                    ForEach(ReportingViewModel.TimeRange.allCases, id: \.self) {
+                        Text($0.label).tag($0)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+            }
+        }
         .task(id: timeRange) { await loadHistory() }
     }
 
@@ -720,6 +804,8 @@ struct MemoryDetailView: View {
     @State private var displayMemHistory: [ReportingPoint] = []
     @State private var displayARCHistory: [ReportingPoint] = []
     @State private var isLoadingHistory = false
+    @State private var memChartSelection: Date? = nil
+    @State private var arcChartSelection: Date? = nil
 
     private var appsUsed: Int64 { max(0, vm.systemInfo.memoryUsed - vm.systemInfo.memoryZFSCache) }
     private var arcUsed:  Int64 { vm.systemInfo.memoryZFSCache }
@@ -733,48 +819,70 @@ struct MemoryDetailView: View {
     private func fmt(_ bytes: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: bytes, countStyle: .binary)
     }
-    private var ramColor: Color { .purple }   // stays purple — high ZFS ARC usage is normal
+    private var ramColor: Color { .accentColor }
 
     var body: some View {
         List {
             // Header
             Section {
                 HStack(spacing: 16) {
-                    Image(systemName: "memorychip")
-                        .font(.largeTitle).foregroundStyle(ramColor)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(vm.systemInfo.formattedMemory)
-                            .font(.title2.bold().monospacedDigit())
-                            .foregroundStyle(ramColor)
-                        Text(String(format: "%.0f%% used", vm.systemInfo.memoryUsedFraction * 100))
-                            .font(.subheadline).foregroundStyle(.secondary)
+                    if !vm.hasLoadedChartsOnce {
+                        ProgressView()
+                            .frame(width: 38, height: 38)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Loading…")
+                                .font(.title2.bold())
+                                .foregroundStyle(.secondary)
+                            Text(vm.systemInfo.formattedMemory)
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Image(systemName: "memorychip")
+                            .font(.largeTitle).foregroundStyle(ramColor)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(vm.systemInfo.formattedMemory)
+                                .font(.title2.bold().monospacedDigit())
+                                .foregroundStyle(ramColor)
+                            Text(String(format: "%.0f%% used", vm.systemInfo.memoryUsedFraction * 100))
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 10)
             }
 
             // Breakdown
             Section("Memory Breakdown") {
-                memRow("Apps & OS",      bytes: appsUsed, color: .blue)
-                if arcUsed > 0 {
-                    memRow("ZFS ARC Cache", bytes: arcUsed, color: .orange)
-                }
-                memRow("Free",           bytes: free,     color: .green)
+                if !vm.hasLoadedChartsOnce {
+                    HStack {
+                        Spacer()
+                        ProgressView().controlSize(.small)
+                        Text("Loading…").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .padding(.vertical, 8)
+                } else {
+                    memRow("Apps & OS",      bytes: appsUsed, color: .blue)
+                    if arcUsed > 0 {
+                        memRow("ZFS ARC Cache", bytes: arcUsed, color: .orange)
+                    }
+                    memRow("Free",           bytes: free,     color: .green)
 
-                // scaleEffect instead of GeometryReader — GPU affine transform,
-                // no layout measurement pass.  Same as the CapacityBar fix.
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 6).fill(Color.green.opacity(0.55))
-                    Rectangle().fill(Color.orange)
-                        .scaleEffect(x: CGFloat(max(0, min(1, frac(vm.systemInfo.memoryUsed)))),
-                                     anchor: .leading)
-                    Rectangle().fill(Color.blue)
-                        .scaleEffect(x: CGFloat(max(0, min(1, frac(appsUsed)))),
-                                     anchor: .leading)
+                    // scaleEffect instead of GeometryReader — GPU affine transform,
+                    // no layout measurement pass.  Same as the CapacityBar fix.
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 6).fill(Color.green.opacity(0.55))
+                        Rectangle().fill(Color.orange)
+                            .scaleEffect(x: CGFloat(max(0, min(1, frac(vm.systemInfo.memoryUsed)))),
+                                         anchor: .leading)
+                        Rectangle().fill(Color.blue)
+                            .scaleEffect(x: CGFloat(max(0, min(1, frac(appsUsed)))),
+                                         anchor: .leading)
+                    }
+                    .frame(height: 12)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .padding(.vertical, 4)
                 }
-                .frame(height: 12)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .padding(.vertical, 4)
             }
 
             // Memory usage history with range picker
@@ -800,6 +908,17 @@ struct MemoryDetailView: View {
                         .frame(maxWidth: .infinity, alignment: .center).padding(.vertical, 8)
                 } else {
                     Chart {
+                        if let date = memChartSelection,
+                           let nearest = displayMemHistory.min(by: { abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date)) }) {
+                            RuleMark(x: .value("Selected", nearest.time))
+                                .foregroundStyle(.secondary.opacity(0.4))
+                                .lineStyle(StrokeStyle(lineWidth: 1))
+                                .annotation(position: .top, alignment: .leading, spacing: 4,
+                                            overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                                    ChartPointTooltip(time: nearest.time,
+                                                      entries: [(nil, String(format: "%.2f GB", nearest.value / 1e9), ramColor)])
+                                }
+                        }
                         ForEach(Array(displayMemHistory.enumerated()), id: \.offset) { _, pt in
                             LineMark(x: .value("Time", pt.time), y: .value("GB", pt.value / 1e9))
                                 .foregroundStyle(ramColor).interpolationMethod(.catmullRom)
@@ -818,6 +937,7 @@ struct MemoryDetailView: View {
                             }
                         }
                     }
+                    .chartXSelection(value: $memChartSelection)
                     .frame(height: 160)
                     .padding(.vertical, 4)
                 }
@@ -836,6 +956,17 @@ struct MemoryDetailView: View {
                         }
                     }
                     Chart {
+                        if let date = arcChartSelection,
+                           let nearest = displayARCHistory.min(by: { abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date)) }) {
+                            RuleMark(x: .value("Selected", nearest.time))
+                                .foregroundStyle(.secondary.opacity(0.4))
+                                .lineStyle(StrokeStyle(lineWidth: 1))
+                                .annotation(position: .top, alignment: .leading, spacing: 4,
+                                            overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                                    ChartPointTooltip(time: nearest.time,
+                                                      entries: [(nil, String(format: "%.2f GB", nearest.value / 1e9), .orange)])
+                                }
+                        }
                         ForEach(Array(displayARCHistory.enumerated()), id: \.offset) { _, pt in
                             LineMark(x: .value("Time", pt.time), y: .value("GB", pt.value / 1e9))
                                 .foregroundStyle(Color.orange).interpolationMethod(.catmullRom)
@@ -854,6 +985,7 @@ struct MemoryDetailView: View {
                             }
                         }
                     }
+                    .chartXSelection(value: $arcChartSelection)
                     .frame(height: 100)
                     .padding(.vertical, 4)
                 }
@@ -862,7 +994,7 @@ struct MemoryDetailView: View {
         .navigationTitle("Memory Details")
         .toolbarTitleDisplayMode(.inline)
         .listStyle(.insetGrouped)
-        .listSectionSpacing(.compact)
+        .listSectionSpacing(.default)
         .task(id: timeRange) { await loadHistory() }
     }
 

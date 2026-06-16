@@ -3,10 +3,20 @@ import SwiftUI
 struct StorageRootView: View {
     @Environment(StorageViewModel.self)  private var vm
     @Environment(SettingsViewModel.self) private var settings
+    @Environment(\.isCompactMode)        private var isCompactMode
     @State private var segment           = 0   // 0=Pools 1=Disks 2=Datasets
     @State private var diskSearch        = ""
     @State private var collapsedDatasets : Set<String> = []
     @State private var builtSegments     : Set<Int>    = [0]
+
+    private func allDatasetIDs(in datasets: [Dataset]) -> Set<String> {
+        var result = Set<String>()
+        for ds in datasets {
+            result.insert(ds.id)
+            result.formUnion(allDatasetIDs(in: ds.children))
+        }
+        return result
+    }
 
     private let tabs: [(label: String, icon: String)] = [
         ("Pools",    "cylinder.split.1x2.fill"),
@@ -17,6 +27,14 @@ struct StorageRootView: View {
     var body: some View {
         tabContent
             .animation(.none, value: segment)   // instant switch, no flicker
+            .onKeyPress(.leftArrow) {
+                guard segment > 0 else { return .ignored }
+                segment -= 1; return .handled
+            }
+            .onKeyPress(.rightArrow) {
+                guard segment < tabs.count - 1 else { return .ignored }
+                segment += 1; return .handled
+            }
             .pageLoading(vm.isLoading && vm.pools.isEmpty && vm.disks.isEmpty)
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
@@ -79,12 +97,13 @@ struct StorageRootView: View {
                                         .font(.subheadline.weight(segment == i ? .semibold : .regular))
                                 }
                                 .foregroundStyle(segment == i ? .primary : .secondary)
-                                .padding(.horizontal, 14).padding(.vertical, 8)
+                                .padding(.horizontal, 14).padding(.vertical, 11)
 
                                 RoundedRectangle(cornerRadius: 2)
                                     .fill(segment == i ? Color.accentColor : Color.clear)
                                     .frame(height: 3)
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .id(i)
@@ -117,6 +136,7 @@ struct StorageRootView: View {
                     NavigationLink(destination: PoolDetailView(pool: pool)) {
                         PoolRow(pool: pool)
                     }
+                    .compactListRow(isCompactMode)
                 }
                 .listStyle(.insetGrouped)
                 .refreshable { await vm.refresh(force: true) }
@@ -150,6 +170,7 @@ struct StorageRootView: View {
                             NavigationLink(destination: DiskDetailView(disk: disk)) {
                                 DiskListRow(disk: disk)
                             }
+                            .compactListRow(isCompactMode)
                         }
                     }
                 }
@@ -172,10 +193,18 @@ struct StorageRootView: View {
                     ForEach(vm.datasets) { ds in
                         DatasetTreeRow(dataset: ds, depth: 0, vm: vm,
                                        collapsed: $collapsedDatasets)
+                            .compactListRow(isCompactMode)
                     }
                 }
                 .listStyle(.insetGrouped)
                 .refreshable { await vm.refreshDatasets(force: true) }
+                .onChange(of: vm.datasets.count) { _, newCount in
+                    guard newCount > 0 else { return }
+                    let currentIDs = allDatasetIDs(in: vm.datasets)
+                    if collapsedDatasets.isEmpty || collapsedDatasets.isDisjoint(with: currentIDs) {
+                        collapsedDatasets = currentIDs
+                    }
+                }
             }
         }
     }
@@ -190,7 +219,10 @@ private struct DiskSearchBar: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary).font(.subheadline)
             TextField("Search by device, model, serial, pool…", text: $text)
-                .autocorrectionDisabled().textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
             if !text.isEmpty {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
@@ -198,7 +230,7 @@ private struct DiskSearchBar: View {
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(Color(.systemFill), in: RoundedRectangle(cornerRadius: 10))
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
         .padding(.horizontal, 12).padding(.vertical, 6)
         .background(.bar)
     }
@@ -207,13 +239,14 @@ private struct DiskSearchBar: View {
 // MARK: - Pool Row
 struct PoolRow: View {
     let pool: StoragePool
+    @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: isCompactMode ? 5 : 10) {
             HStack {
                 Image(systemName: "cylinder.split.1x2.fill")
                     .foregroundStyle(pool.status.color)
-                Text(pool.name).font(.headline)
+                Text(pool.name).font(.body.weight(.semibold))
                 Spacer()
                 HealthBadge(status: pool.status)
             }
@@ -225,13 +258,14 @@ struct PoolRow: View {
             }
             .font(.caption2).foregroundStyle(.secondary)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, isCompactMode ? 0 : 4)
     }
 }
 
 // MARK: - Disk List Row
 struct DiskListRow: View {
     let disk: Disk
+    @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         HStack(spacing: 12) {
@@ -278,7 +312,7 @@ struct DiskListRow: View {
                     .foregroundStyle(disk.smartStatus.color)
             }
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, isCompactMode ? 0 : 3)
     }
 
     private var statusColor: Color {
@@ -303,6 +337,7 @@ struct DatasetTreeRow: View {
     let depth: Int
     let vm: StorageViewModel
     @Binding var collapsed: Set<String>
+    @Environment(\.isCompactMode) private var isCompactMode
 
     private var isCollapsed: Bool { collapsed.contains(dataset.id) }
     private var hasChildren: Bool { !dataset.children.isEmpty }
@@ -317,16 +352,19 @@ struct DatasetTreeRow: View {
 
             // Chevron toggle — visible only for datasets with children
             Button {
-                withAnimation(.easeInOut(duration: 0.2)) {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                     if isCollapsed { collapsed.remove(dataset.id) }
                     else           { collapsed.insert(dataset.id) }
                 }
             } label: {
-                Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
+                // A single glyph rotated (rather than crossfading between
+                // chevron.right / chevron.down) so the spring animation reads
+                // as one continuous turn instead of a fade-swap pop.
+                Image(systemName: "chevron.right")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 18)
-                    .animation(.easeInOut(duration: 0.2), value: isCollapsed)
+                    .rotationEffect(.degrees(isCollapsed ? 0 : 90))
             }
             .buttonStyle(.plain)
             .opacity(hasChildren ? 1 : 0)
@@ -370,7 +408,7 @@ struct DatasetTreeRow: View {
                     }
                     Spacer()
                 }
-                .padding(.vertical, 2)
+                .padding(.vertical, isCompactMode ? 0 : 2)
             }
         }
 
@@ -379,6 +417,7 @@ struct DatasetTreeRow: View {
             ForEach(dataset.children) { child in
                 DatasetTreeRow(dataset: child, depth: depth + 1, vm: vm, collapsed: $collapsed)
             }
+            .transition(.opacity.combined(with: .move(edge: .top)))
         }
     }
 
@@ -457,13 +496,6 @@ struct DiskDetailView: View {
                             .foregroundStyle(temp > 55 ? Color.red : temp > 45 ? Color.orange : Color.primary)
                             .fontWeight(temp > 45 ? .semibold : .regular)
                     }
-                }
-                if let poh = disk.powerOnHours {
-                    LabeledContent("Power-On Hours") {
-                        Text("\(poh) h").font(.subheadline.monospacedDigit())
-                    }
-                } else {
-                    LabeledContent("Power-On Hours", value: "—")
                 }
                 HStack {
                     Text("Read Errors")
