@@ -141,6 +141,10 @@ class SettingsViewModel {
            let decoded = try? JSONDecoder().decode([ServerProfile].self, from: data) {
             servers = decoded
         }
+        let hasPlaintextKeys = servers.contains { !$0.apiKey.isEmpty }
+        for i in servers.indices where servers[i].apiKey.isEmpty {
+            servers[i].apiKey = KeychainManager.load(key: Self.keychainKey(for: servers[i].id)) ?? ""
+        }
 
         // Restore active server ID
         if let str  = defaults.string(forKey: "activeServerID"),
@@ -155,6 +159,8 @@ class SettingsViewModel {
             activeServerID = migrated.id
             _saveServerProfiles()
         }
+
+        if hasPlaintextKeys { _saveServerProfiles() }
 
         // Ensure activeServerID refers to an existing profile; fall back to first
         if servers.first(where: { $0.id == activeServerID }) == nil {
@@ -226,6 +232,7 @@ class SettingsViewModel {
 
     func deleteServer(id: UUID) {
         servers.removeAll { $0.id == id }
+        KeychainManager.delete(key: Self.keychainKey(for: id))
         if activeServerID == id {
             activeServerID = servers.first?.id
             hostURL = activeServer?.hostURL ?? ""
@@ -305,8 +312,21 @@ class SettingsViewModel {
         servers[idx].apiKey  = apiKey
     }
 
+    private static func keychainKey(for id: UUID) -> String { "apiKey.\(id.uuidString)" }
+
     private func _saveServerProfiles() {
-        if let data = try? JSONEncoder().encode(servers) {
+        // API keys belong in the Keychain. A key is left out of preferences only
+        // once it can be read back, so a failed write never loses it.
+        let stored = servers.map { profile -> ServerProfile in
+            var copy = profile
+            let account = Self.keychainKey(for: profile.id)
+            if !profile.apiKey.isEmpty {
+                KeychainManager.save(profile.apiKey, for: account)
+                if KeychainManager.load(key: account) == profile.apiKey { copy.apiKey = "" }
+            }
+            return copy
+        }
+        if let data = try? JSONEncoder().encode(stored) {
             defaults.set(data, forKey: "serverProfiles")
         }
         defaults.set(activeServerID?.uuidString, forKey: "activeServerID")

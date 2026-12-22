@@ -77,7 +77,7 @@ struct MainTabView: View {
                 .interactiveDismissDisabled()
         }
         .task {
-            if settings.hostURL.trimmingCharacters(in: .whitespaces).isEmpty {
+            if settings.hostURL.trimmingCharacters(in: .whitespaces).isEmpty, !DemoServer.isEnabled {
                 showSetup = true
             }
         }

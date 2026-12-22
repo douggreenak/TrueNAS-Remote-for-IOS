@@ -82,6 +82,8 @@ extension TrueNASNetworkManager {
     func controlApp(id: String, action: String) async throws {
         // params: [app_id]
         let params = try JSONSerialization.data(withJSONObject: [id])
-        try await call(method: "app.\(action)", params: params)
+        // There is no app.restart; app.redeploy recreates the app's containers.
+        let method = action == "restart" ? "app.redeploy" : "app.\(action)"
+        try await call(method: method, params: params)
     }
 }

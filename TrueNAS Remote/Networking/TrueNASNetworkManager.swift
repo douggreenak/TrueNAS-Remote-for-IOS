@@ -116,6 +116,7 @@ actor TrueNASNetworkManager {
     /// response can never block the app indefinitely.
     @discardableResult
     func call(method: String, params: Data? = nil) async throws -> Data {
+        if DemoServer.isEnabled { return try DemoServer.respond(method: method, params: params) }
         try await _ensureConnected()
 
         let id = UUID().uuidString
@@ -168,6 +169,7 @@ actor TrueNASNetworkManager {
     // MARK: - Connection lifecycle
 
     private func _ensureConnected() async throws {
+        if DemoServer.isEnabled { return }   // never touch the network in demo mode
         guard !hostURL.isEmpty, !apiKey.isEmpty else { throw NetworkError.notConfigured }
         if ws != nil && authenticated { return }
 

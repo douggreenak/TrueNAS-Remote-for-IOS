@@ -27,7 +27,7 @@ extension TrueNASNetworkManager {
     func fetchSnapshotTasks() async throws -> [SnapshotTask] {
         struct Raw: Decodable {
             let id: Int; let dataset: String; let recursive: Bool?
-            let lifetime_value: Int?; let lifetime_unit: String?
+            let lifetimeValue: Int?; let lifetimeUnit: String?
             let enabled: Bool?
             let schedule: ScheduleRaw?
             struct ScheduleRaw: Decodable {
@@ -37,8 +37,8 @@ extension TrueNASNetworkManager {
         }
         let raws = try await call(method: "pool.snapshottask.query", as: [Raw].self)
         return raws.map { r in
-            let lifetimeValue = r.lifetime_value ?? 2
-            let lifetimeUnit  = (r.lifetime_unit ?? "WEEKS").lowercased()
+            let lifetimeValue = r.lifetimeValue ?? 2
+            let lifetimeUnit  = (r.lifetimeUnit ?? "WEEKS").lowercased()
             let life = "\(lifetimeValue) \(lifetimeUnit)"
             return SnapshotTask(
                 id: r.id, dataset: r.dataset,
@@ -60,7 +60,7 @@ extension TrueNASNetworkManager {
     func fetchReplicationTasks() async throws -> [ReplicationTask] {
         struct Raw: Decodable {
             let id: Int; let name: String
-            let sourceDatasetsRaw: [String]?; let targetDataset: String?
+            let sourceDatasets: [String]?; let targetDataset: String?
             let direction: String?; let transport: String?
             let schedule: ScheduleRaw?; let enabled: Bool?
             let state: StateRaw?
@@ -74,7 +74,7 @@ extension TrueNASNetworkManager {
         return raws.map { r in
             ReplicationTask(
                 id: r.id, name: r.name,
-                sourcePath: r.sourceDatasetsRaw?.first ?? "—",
+                sourcePath: r.sourceDatasets?.first ?? "—",
                 targetPath: r.targetDataset ?? "—",
                 direction: r.direction ?? "PUSH",
                 transport: r.transport ?? "SSH",
@@ -123,7 +123,7 @@ extension TrueNASNetworkManager {
 
     func runCloudSyncTask(id: Int) async throws {
         let params = try JSONSerialization.data(withJSONObject: [id])
-        try await call(method: "cloudsync.run", params: params)
+        try await call(method: "cloudsync.sync", params: params)
     }
 
     // MARK: - Rsync Tasks

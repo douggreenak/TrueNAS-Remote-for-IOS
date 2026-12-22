@@ -18,6 +18,20 @@
 			remoteGlobalIDString = AABB50062FC2953A00BE21C8;
 			remoteInfo = "TrueNAS Remote Watch App";
 		};
+		CC01082FC2953A00BE21C800 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 91BA50D92FC2953A00BE21C8;
+			proxyType = 1;
+			remoteGlobalIDString = 91BA50E02FC2953A00BE21C8;
+			remoteInfo = "TrueNAS Remote";
+		};
+		CC02082FC2953A00BE21C800 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 91BA50D92FC2953A00BE21C8;
+			proxyType = 1;
+			remoteGlobalIDString = 91BA50E02FC2953A00BE21C8;
+			remoteInfo = "TrueNAS Remote";
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -37,6 +51,8 @@
 /* Begin PBXFileReference section */
 		91BA50E12FC2953A00BE21C8 /* TrueNAS Remote.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "TrueNAS Remote.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		AABB50012FC2953A00BE21C8 /* TrueNAS Remote Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "TrueNAS Remote Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		CC01022FC2953A00BE21C800 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "TrueNAS RemoteTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		CC02022FC2953A00BE21C800 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "TrueNAS RemoteUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -48,6 +64,16 @@
 		AABB50022FC2953A00BE21C8 /* TrueNAS Remote Watch App */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = "TrueNAS Remote Watch App";
+			sourceTree = "<group>";
+		};
+		CC01032FC2953A00BE21C800 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "TrueNAS RemoteTests";
+			sourceTree = "<group>";
+		};
+		CC02032FC2953A00BE21C800 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "TrueNAS RemoteUITests";
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -67,6 +93,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CC01052FC2953A00BE21C800 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CC02052FC2953A00BE21C800 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -75,6 +115,8 @@
 			children = (
 				91BA50E32FC2953A00BE21C8 /* TrueNAS Remote */,
 				AABB50022FC2953A00BE21C8 /* TrueNAS Remote Watch App */,
+				CC01032FC2953A00BE21C800,
+				CC02032FC2953A00BE21C800,
 				91BA50E22FC2953A00BE21C8 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -84,6 +126,7 @@
 			children = (
 				91BA50E12FC2953A00BE21C8 /* TrueNAS Remote.app */,
 				AABB50012FC2953A00BE21C8 /* TrueNAS Remote Watch App.app */,
+				CC01022FC2953A00BE21C800,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -137,6 +180,48 @@
 			productReference = AABB50012FC2953A00BE21C8 /* TrueNAS Remote Watch App.app */;
 			productType = "com.apple.product-type.application";
 		};
+		CC01012FC2953A00BE21C800 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CC01092FC2953A00BE21C800;
+			buildPhases = (
+				CC01042FC2953A00BE21C800,
+				CC01052FC2953A00BE21C800,
+				CC01062FC2953A00BE21C800,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				CC01072FC2953A00BE21C800,
+			);
+			fileSystemSynchronizedGroups = (
+				CC01032FC2953A00BE21C800,
+			);
+			name = "TrueNAS RemoteTests";
+			productName = "TrueNAS RemoteTests";
+			productReference = CC01022FC2953A00BE21C800;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		CC02012FC2953A00BE21C800 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CC02092FC2953A00BE21C800;
+			buildPhases = (
+				CC02042FC2953A00BE21C800,
+				CC02052FC2953A00BE21C800,
+				CC02062FC2953A00BE21C800,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				CC02072FC2953A00BE21C800,
+			);
+			fileSystemSynchronizedGroups = (
+				CC02032FC2953A00BE21C800,
+			);
+			name = "TrueNAS RemoteUITests";
+			productName = "TrueNAS RemoteUITests";
+			productReference = CC02022FC2953A00BE21C800;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -171,6 +256,8 @@
 			targets = (
 				91BA50E02FC2953A00BE21C8 /* TrueNAS Remote */,
 				AABB50062FC2953A00BE21C8 /* TrueNAS Remote Watch App */,
+				CC01012FC2953A00BE21C800,
+				CC02012FC2953A00BE21C800,
 			);
 		};
 /* End PBXProject section */
@@ -184,6 +271,20 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		AABB50052FC2953A00BE21C8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CC01062FC2953A00BE21C800 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CC02062FC2953A00BE21C800 = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -207,6 +308,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CC01042FC2953A00BE21C800 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CC02042FC2953A00BE21C800 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -214,6 +329,16 @@
 			isa = PBXTargetDependency;
 			target = AABB50062FC2953A00BE21C8 /* TrueNAS Remote Watch App */;
 			targetProxy = AABB500A2FC2953A00BE21C8 /* PBXContainerItemProxy */;
+		};
+		CC01072FC2953A00BE21C800 = {
+			isa = PBXTargetDependency;
+			target = 91BA50E02FC2953A00BE21C8;
+			targetProxy = CC01082FC2953A00BE21C800;
+		};
+		CC02072FC2953A00BE21C800 = {
+			isa = PBXTargetDependency;
+			target = 91BA50E02FC2953A00BE21C8;
+			targetProxy = CC02082FC2953A00BE21C800;
 		};
 /* End PBXTargetDependency section */
 
@@ -488,6 +613,80 @@
 			};
 			name = Release;
 		};
+		CC01102FC2953A00BE21C800 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 85687ZHB37;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TrueNAS Remote.app/TrueNAS Remote";
+				PRODUCT_BUNDLE_IDENTIFIER = "douggreenak.TrueNAS-RemoteTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		CC01112FC2953A00BE21C800 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 85687ZHB37;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TrueNAS Remote.app/TrueNAS Remote";
+				PRODUCT_BUNDLE_IDENTIFIER = "douggreenak.TrueNAS-RemoteTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		CC02102FC2953A00BE21C800 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 85687ZHB37;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				TEST_TARGET_NAME = "TrueNAS Remote";
+				PRODUCT_BUNDLE_IDENTIFIER = "douggreenak.TrueNAS-RemoteUITests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		CC02112FC2953A00BE21C800 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 85687ZHB37;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				TEST_TARGET_NAME = "TrueNAS Remote";
+				PRODUCT_BUNDLE_IDENTIFIER = "douggreenak.TrueNAS-RemoteUITests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -514,6 +713,24 @@
 			buildConfigurations = (
 				AABB50082FC2953A00BE21C8 /* Debug */,
 				AABB50092FC2953A00BE21C8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CC01092FC2953A00BE21C800 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CC01102FC2953A00BE21C800,
+				CC01112FC2953A00BE21C800,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CC02092FC2953A00BE21C800 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CC02102FC2953A00BE21C800,
+				CC02112FC2953A00BE21C800,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

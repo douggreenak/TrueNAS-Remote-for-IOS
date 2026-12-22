@@ -1,0 +1,230 @@
+import Foundation
+
+/// In-process stand-in for a TrueNAS server, for UI work and tests without a NAS.
+///
+/// Enable with the launch arguments `-demoMode YES`; add `-demoScenario empty`
+/// or `-demoScenario error` to exercise those states. Debug builds only.
+/// Responses are raw JSON in the server's shape, so they pass through the same
+/// decoders as real data.
+nonisolated enum DemoServer {
+    static var isEnabled: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "demoMode")
+        #else
+        false
+        #endif
+    }
+
+    static func respond(method: String, params: Data?) throws -> Data {
+        let scenario = UserDefaults.standard.string(forKey: "demoScenario") ?? "normal"
+        if scenario == "error" && method != "system.info" {
+            throw NetworkError.rpcError(-32001, "Demo error for \(method)")
+        }
+        if scenario == "empty" && method.hasSuffix(".query") {
+            return Data("[]".utf8)
+        }
+        let result = try result(for: method, params: params)
+        return try JSONSerialization.data(withJSONObject: result, options: .fragmentsAllowed)
+    }
+
+    // MARK: - Fixtures
+
+    private static let gib: Int64 = 1_073_741_824
+    private static let tib: Int64 = 1_099_511_627_776
+
+    private static func date(_ hoursAgo: Double) -> [String: Any] {
+        ["$date": Int64((Date().timeIntervalSince1970 - hoursAgo * 3600) * 1000)]
+    }
+
+    private static func schedule(_ hour: String, _ minute: String, dow: String = "*") -> [String: Any] {
+        ["hour": hour, "minute": minute, "dom": "*", "month": "*", "dow": dow]
+    }
+
+    private static func result(for method: String, params: Data?) throws -> Any {
+        switch method {
+        case "system.info":
+            return ["version": "27.0.0", "hostname": "demo-nas", "uptime_seconds": 1_234_567,
+                    "physmem": 64 * gib, "system_serial": "DEMO-0001", "loadavg": [1.4, 1.1, 0.9]]
+
+        case "alert.list":
+            return [
+                alert("a1", "CRITICAL", "Pool backup-pool is DEGRADED: one or more devices has been removed.", 2),
+                alert("a2", "WARNING", "Certificate 'demo-cert' expires in 12 days.", 30),
+                alert("a3", "INFO", "An update is available.", 72),
+            ]
+
+        case "boot.environment.query":
+            return [["id": "27.0.0", "activated": true, "active": true, "created": date(300), "used_bytes": 3 * gib],
+                    ["id": "25.10.3", "activated": false, "active": false, "created": date(4000), "used_bytes": 2 * gib]]
+
+        case "pool.query":
+            return [pool(1, "tank", "ONLINE", size: 32 * tib, used: 19 * tib, disks: ["sda", "sdb", "sdc", "sdd"]),
+                    pool(2, "backup-pool", "DEGRADED", size: 8 * tib, used: 7 * tib, disks: ["sde", "sdf"])]
+
+        case "disk.query":
+            return ["sda", "sdb", "sdc", "sdd", "sde", "sdf", "sdg"].map {
+                ["name": $0, "serial": "DEMO-\($0.uppercased())", "model": "Demo Disk 8TB", "size": 8 * tib]
+            }
+        case "disk.details":
+            let pools = ["sda": "tank", "sdb": "tank", "sdc": "tank", "sdd": "tank",
+                         "sde": "backup-pool", "sdf": "backup-pool"]
+            return ["used": pools.map { ["name": $0.key, "imported_zpool": $0.value] },
+                    "unused": [["name": "sdg"]]]
+        case "disk.temperatures":
+            return ["sda": 34, "sdb": 35, "sdc": 33, "sdd": 51, "sde": 38, "sdf": 37, "sdg": 29]
+
+        case "pool.dataset.query":
+            let media = dataset("tank/media", "tank", used: 12 * tib, children: [
+                dataset("tank/media/a-very-long-dataset-name-used-to-check-truncation", "tank", used: 4 * tib)])
+            return [dataset("tank", "tank", used: 19 * tib, children: [
+                        media, dataset("tank/private", "tank", used: 800 * gib, encrypted: true)]),
+                    dataset("backup-pool", "backup-pool", used: 7 * tib)]
+
+        case "pool.snapshot.query":
+            return (1...3).map { i in
+                ["id": "tank/media@auto-\(i)", "dataset": "tank/media", "snapshot_name": "auto-\(i)",
+                 "properties": ["creation": ["rawvalue": "\(Int(Date().timeIntervalSince1970) - i * 86_400)"],
+                                "used": ["parsed": Int64(i) * gib], "referenced": ["parsed": 12 * tib]],
+                 "holds": [:]] as [String: Any]
+            }
+
+        case "interface.query":
+            return [interface("enp1s0", up: true, address: "192.0.2.10"),
+                    interface("enp2s0", up: false, address: nil)]
+        case "network.configuration.config":
+            return ["hostname": "demo-nas", "domain": "example.test", "ipv4gateway": "192.0.2.1",
+                    "nameserver1": "192.0.2.1", "nameserver2": "192.0.2.2", "httpproxy": ""]
+        case "staticroute.query":
+            return [["id": 1, "destination": "198.51.100.0/24", "gateway": "192.0.2.254", "description": "Lab network"]]
+
+        case "sharing.smb.query":
+            return [["id": 1, "name": "media", "path": "/mnt/tank/media", "enabled": true, "comment": "Films and music"],
+                    ["id": 2, "name": "private", "path": "/mnt/tank/private", "enabled": false, "comment": ""]]
+        case "sharing.nfs.query":
+            return [["id": 1, "path": "/mnt/tank/media", "enabled": true, "comment": "", "networks": ["192.0.2.0/24"], "hosts": []]]
+        case "iscsi.target.query":
+            return [["id": 1, "name": "vmstore", "alias": "VM storage", "mode": "ISCSI"]]
+        case "iscsi.extent.query":
+            return [["id": 1, "name": "vmstore-extent", "type": "DISK", "path": "zvol/tank/vmstore", "enabled": true]]
+
+        case "pool.snapshottask.query":
+            return [["id": 1, "dataset": "tank/media", "recursive": true, "lifetime_value": 30, "lifetime_unit": "DAY",
+                     "enabled": true, "schedule": schedule("2", "0")]]
+        case "replication.query":
+            return [["id": 1, "name": "Offsite copy", "source_datasets": ["tank/media"], "target_dataset": "backup-pool/media",
+                     "direction": "PUSH", "transport": "SSH", "enabled": true,
+                     "state": ["state": "RUNNING", "datetime": date(0.1)]]]
+        case "cloudsync.query":
+            return [["id": 1, "description": "Photos to cloud", "direction": "PUSH", "path": "/mnt/tank/media",
+                     "credentials": ["name": "Demo bucket"], "enabled": true, "schedule": schedule("3", "30"),
+                     "job": ["state": "FAILED", "time_started": date(20)]]]
+        case "rsynctask.query":
+            return [["id": 1, "path": "/mnt/tank/private", "remotehost": "backup.example.test", "remoteport": 22,
+                     "remotepath": "/srv/backup", "direction": "PUSH", "enabled": false,
+                     "schedule": schedule("1", "15", dow: "0"), "job": ["state": "SUCCESS", "time_started": date(100)]]]
+        case "pool.scrub.query":
+            return [["id": 1, "pool": 1, "pool_name": "tank", "enabled": true, "threshold": 35, "schedule": schedule("0", "0", dow: "0")]]
+
+        case "service.query":
+            let services = [("cifs", true), ("nfs", true), ("ssh", true), ("ftp", false), ("snmp", false), ("ups", false)]
+            return services.enumerated().map { i, s in
+                ["id": i + 1, "service": s.0, "state": s.1 ? "RUNNING" : "STOPPED", "enable": s.1] as [String: Any]
+            }
+        case "vm.query":
+            return [["id": 1, "name": "homeassistant", "description": "Home automation", "vcpus": 2, "memory": 4096,
+                     "autostart": true, "status": ["state": "RUNNING", "pid": 4242]],
+                    ["id": 2, "name": "windows-test", "description": "", "vcpus": 4, "memory": 8192,
+                     "autostart": false, "status": ["state": "STOPPED"]]]
+        case "app.query":
+            return [app("jellyfin", "RUNNING", update: true), app("nextcloud", "STOPPED"), app("immich", "DEPLOYING")]
+
+        case "user.query":
+            return [["uid": 0, "username": "root", "full_name": "root", "shell": "/usr/bin/zsh", "home": "/root",
+                     "locked": false, "groups": [0], "builtin": true],
+                    ["uid": 3000, "username": "alex", "full_name": "Alex Example", "email": "alex@example.test",
+                     "shell": "/usr/bin/bash", "home": "/mnt/tank/home/alex", "locked": false, "groups": [3000], "builtin": false]]
+        case "group.query":
+            return [["gid": 0, "group": "root", "users": [0], "builtin": true],
+                    ["gid": 3000, "group": "family", "users": [3000], "builtin": false]]
+        case "certificate.query":
+            return [["id": 1, "name": "demo-cert", "common": "demo-nas.example.test", "issuer": "Demo CA",
+                     "san": ["DNS:demo-nas.example.test"], "key_type": "RSA", "key_length": 2048]]
+        case "audit.query":
+            return (1...5).map { i in
+                ["audit_id": "audit-\(i)", "timestamp": date(Double(i)), "username": "alex", "service": "MIDDLEWARE",
+                 "event": "AUTHENTICATION", "success": i != 3, "address": "192.0.2.50"] as [String: Any]
+            }
+
+        case "reporting.get_data":
+            return reporting(params)
+
+        default:
+            // Actions (start, stop, run, delete …) succeed; unknown reads fail loudly.
+            if method.hasSuffix(".query") || method.hasSuffix(".config") {
+                throw NetworkError.rpcError(-32601, "No demo data for \(method)")
+            }
+            return true
+        }
+    }
+
+    // MARK: - Builders
+
+    private static func alert(_ id: String, _ level: String, _ text: String, _ hoursAgo: Double) -> [String: Any] {
+        ["uuid": id, "level": level, "formatted": text, "source": "Demo", "datetime": date(hoursAgo), "dismissed": false]
+    }
+
+    private static func pool(_ id: Int, _ name: String, _ status: String,
+                             size: Int64, used: Int64, disks: [String]) -> [String: Any] {
+        let children = disks.enumerated().map { i, d in
+            ["disk": d, "status": status == "DEGRADED" && i == 0 ? "REMOVED" : "ONLINE",
+             "stats": ["read_errors": 0, "write_errors": 0, "checksum_errors": status == "DEGRADED" && i == 0 ? 3 : 0]] as [String: Any]
+        }
+        return ["id": id, "name": name, "status": status, "size": size, "allocated": used, "free": size - used,
+                "scan": ["state": "FINISHED", "end_time": date(160)],
+                "topology": ["data": [["type": disks.count > 2 ? "RAIDZ1" : "MIRROR", "status": status, "children": children]]]]
+    }
+
+    private static func dataset(_ name: String, _ pool: String, used: Int64, encrypted: Bool = false,
+                                children: [[String: Any]] = []) -> [String: Any] {
+        ["id": name, "name": name, "pool": pool, "type": "FILESYSTEM", "encrypted": encrypted, "locked": false,
+         "used": ["parsed": used], "available": ["parsed": 9 * tib], "referenced": ["parsed": used / 2],
+         "compressratio": ["parsed": "1.32"], "dedupratio": ["parsed": "1.00"],
+         "snapshot_count": ["parsed": 3], "children": children]
+    }
+
+    private static func interface(_ name: String, up: Bool, address: String?) -> [String: Any] {
+        let aliases: [[String: Any]] = address.map { [["type": "INET", "address": $0, "netmask": 24]] } ?? []
+        return ["id": name, "name": name, "type": "PHYSICAL", "ipv4_dhcp": false,
+                "state": ["link_state": up ? "LINK_STATE_UP" : "LINK_STATE_DOWN", "rx_bytes": 900 * gib,
+                          "tx_bytes": 400 * gib, "link_address": "00:00:5e:00:53:01", "mtu": 1500,
+                          "media_subtype": "2500Mb/s Twisted Pair", "aliases": aliases]]
+    }
+
+    private static func app(_ name: String, _ state: String, update: Bool = false) -> [String: Any] {
+        ["id": name, "name": name, "state": state, "human_version": "1.4.2", "upgrade_available": update,
+         "metadata": ["description": "Demo \(name) app", "train": "community"], "portals": [:]]
+    }
+
+    private static func reporting(_ params: Data?) -> [[String: Any]] {
+        let request = params.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [Any] }
+        let graph = (request?.first as? [[String: Any]])?.first?["name"] as? String ?? "cpu"
+        let series: [(String, Double)] = switch graph {
+        case "memory":    [("available", Double(22 * gib))]
+        case "arcsize":   [("arc_size", Double(18 * gib))]
+        case "cputemp":   [("cpu", 48)]
+        case "interface": [("received", 42_000), ("sent", 9_000)]
+        case "load":      [("shortterm", 1.4), ("midterm", 1.1), ("longterm", 0.9)]
+        default:          [(graph, 23)]
+        }
+        let now = Date().timeIntervalSince1970.rounded()
+        var rows: [[Double]] = []
+        for i in 0..<60 {
+            let time: Double = now - Double(59 - i) * 60
+            let wave: Double = 1 + 0.15 * sin(Double(i) / 6)
+            let values: [Double] = series.map { $0.1 * wave }
+            rows.append([time] + values)
+        }
+        let legend: [String] = ["time"] + series.map { $0.0 }
+        return [["name": graph, "legend": legend, "data": rows]]
+    }
+}
