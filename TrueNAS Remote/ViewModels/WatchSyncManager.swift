@@ -9,10 +9,8 @@ import WatchConnectivity
 //
 // Usage (DashboardView): WatchSyncManager.shared.send(payload:)
 //
-// @MainActor matches SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor so send()
-// can be called directly from @MainActor SwiftUI view code with no await.
-// @preconcurrency suppresses Swift 6 actor-isolation diagnostics on the
-// WCSessionDelegate callbacks which WCSession dispatches on its own queue.
+// send() is called from views on the main actor. WCSession calls its delegate on
+// its own queue, so those methods are nonisolated.
 @MainActor
 final class WatchSyncManager: NSObject {
     static let shared = WatchSyncManager()
@@ -39,15 +37,15 @@ final class WatchSyncManager: NSObject {
     }
 }
 
-extension WatchSyncManager: @preconcurrency WCSessionDelegate {
-    func session(_ session: WCSession,
+extension WatchSyncManager: WCSessionDelegate {
+    nonisolated func session(_ session: WCSession,
                  activationDidCompleteWith state: WCSessionActivationState,
                  error: (any Error)?) {}
     // sessionDidBecomeInactive and sessionDidDeactivate are iOS-only delegate
     // methods required on the phone side of the WatchConnectivity bridge.
     #if os(iOS)
-    func sessionDidBecomeInactive(_ session: WCSession) {}
-    func sessionDidDeactivate(_ session: WCSession) {
+    nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
+    nonisolated func sessionDidDeactivate(_ session: WCSession) {
         session.activate()
     }
     #endif

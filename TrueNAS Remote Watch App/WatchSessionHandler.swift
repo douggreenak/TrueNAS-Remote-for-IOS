@@ -6,9 +6,8 @@ import WatchConnectivity
 //
 // @MainActor matches the app-wide SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
 // build setting so activate(for:) and all property access are isolated to main.
-// @preconcurrency on the WCSessionDelegate extension suppresses Swift 6
-// actor-isolation diagnostics — WCSession calls delegate methods on its own
-// background queue, which predates strict concurrency.
+// WCSession calls its delegate on its own queue: those methods are nonisolated
+// and hand the received bytes to the main actor.
 @MainActor
 final class WatchSessionHandler: NSObject {
     private var viewModel: WatchViewModel?
@@ -21,27 +20,30 @@ final class WatchSessionHandler: NSObject {
     }
 }
 
-extension WatchSessionHandler: @preconcurrency WCSessionDelegate {
-    func session(_ session: WCSession,
+extension WatchSessionHandler: WCSessionDelegate {
+    nonisolated func session(_ session: WCSession,
                  activationDidCompleteWith state: WCSessionActivationState,
                  error: (any Error)?) {}
 
     // Receive dictionary pushed by iOS via updateApplicationContext
-    func session(_ session: WCSession,
+    nonisolated func session(_ session: WCSession,
                  didReceiveApplicationContext context: [String: Any]) {
-        decode(context)
+        receive(context)
     }
 
     // Receive dictionary pushed by iOS via transferUserInfo (fallback path)
-    func session(_ session: WCSession,
+    nonisolated func session(_ session: WCSession,
                  didReceiveUserInfo userInfo: [String: Any]) {
-        decode(userInfo)
+        receive(userInfo)
     }
 
-    private func decode(_ dict: [String: Any]) {
-        guard let data    = dict["payload"] as? Data,
-              let payload = try? JSONDecoder().decode(WatchPayload.self, from: data)
-        else { return }
+    nonisolated private func receive(_ dict: [String: Any]) {
+        guard let data = dict["payload"] as? Data else { return }
+        Task { @MainActor in self.apply(data) }
+    }
+
+    private func apply(_ data: Data) {
+        guard let payload = try? JSONDecoder().decode(WatchPayload.self, from: data) else { return }
         viewModel?.payload     = payload
         viewModel?.lastUpdated = Date()
     }

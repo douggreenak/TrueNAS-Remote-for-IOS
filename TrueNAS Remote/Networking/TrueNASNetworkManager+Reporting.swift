@@ -51,7 +51,7 @@ extension TrueNASNetworkManager {
         // Decode + process the (potentially large) time-series payload off-actor
         // so the actor stays free for other concurrent calls during chart updates.
         func decode(_ raw: Data) async -> [ReportingSeries] {
-            await Task.detached {
+            let work = Task.detached { () -> [ReportingSeries] in
                 let decoder = JSONDecoder()
                 guard let results = try? decoder.decode([Response].self, from: raw),
                       let first   = results.first,
@@ -72,7 +72,8 @@ extension TrueNASNetworkManager {
                     }
                 }
                 return series
-            }.value
+            }
+            return await work.value
         }
 
         // Build params: [[{"name": "cpu"}]] or [[{"name": "interface", "identifier": "em0"}]]
