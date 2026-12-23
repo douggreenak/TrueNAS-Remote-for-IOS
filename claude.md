@@ -174,6 +174,24 @@ Attach `.sheet` to the page, not to a `Section` or row: a sheet on a section oft
 - Secrets the server tells only once (keys, two-factor codes) go through `ObjectType.secrets` or `IssuedSecretsView`
 - `LockoutGuard` refuses changes that would cut off the signed-in account. Any new way to change accounts, groups, privileges or keys must ask it
 - `runJob` starts a job and waits for it; `directoryservices.update/leave` are jobs
+- `JobCenter.launch` is for forms that start long work: it returns after a few seconds, so the form can close while the job goes on
+- Passwords of other systems use `.notSavedByiOS()`, or iOS covers the page with its own "Save Password?" sheet. The app's own sign-in does not
+- `TrueNASNetworkManager.download` fetches a file that a method writes (`core.download`)
+- `ServerEvents.follow` receives a stream such as `app.stats` or `container.metrics` for as long as a view shows it
+
+### Tasks and credentials
+- Forms for snapshot, rsync, replication, cloud sync and TrueCloud tasks use the server's own names through `Draft`; `Draft.schedule` holds the cron part
+- `TaskForms`: `SnapshotTaskForm` warns which snapshots lose their retention. `ReplicationForm`: PUSH needs snapshot tasks or a naming schema; PULL needs a naming schema, and a schedule if automatic
+- `CloudViews`: providers come from `cloudsync.providers`. Those with web sign-in need a pasted token
+- `SSHViews`: connections and key pairs, with the host key's fingerprint shown before it is trusted
+
+### Apps, virtual machines and containers
+- An app's install form is built from its catalog schema (`AppQuestion`): `show_if` decides what is asked and sent, and hidden settings keep their value
+- `app.update` replaces whole top-level values, so changed ones are sent complete. Custom apps are edited as YAML, which loses comments
+- `DeviceSection` and `DeviceFields` serve both `vm.device.*` and `container.device.*`. A device can only be removed while its owner is stopped
+- `VMWizard` makes the VM first, then its devices. If one fails, trying again adds only what is missing
+- `container.*` needs 27.0. On 25.10 the app lists `virt.instance.query` and offers no changes
+- `vm.stop/restart` and `container.create/delete/stop` are jobs; `vm.start/poweroff/suspend/resume` and `container.start` are not
 - Use `DestructiveRow` for destructive actions in lists, not `Button(role: .destructive)`, whose icon stays blue
 - Do not put a `Toggle` inside a `NavigationLink`: tapping it opens the link
 
@@ -369,21 +387,23 @@ TrueNAS Remote/            (app target; .swift files are picked up automatically
   ./: TrueNAS_RemoteApp
   Demo/: DemoServer
   Jobs/: JobCenter
-  Models/: AuditLog, BootEnvironment, Certificate, Container, CronSchedule, DataProtection, Dataset, Disk, Draft, FileACL, HealthSummary, InstalledApp, LiveStats, NetworkInterface, PoolLayout, ServerJob, Service, Share, SMBPurpose, StoragePool, SystemInfo, TrueNASAlert, User, VirtualMachine
+  Models/: AppSchema, AuditLog, BootEnvironment, Certificate, Container, CronSchedule, DataProtection, Dataset, Disk, Draft, FileACL, HealthSummary, InstalledApp, LiveStats, NetworkInterface, PoolLayout, ServerJob, Service, Share, SMBPurpose, StoragePool, SystemInfo, TrueNASAlert, User, VirtualMachine
   Networking/: CertificateTrust, ConnectionMonitor, KeychainManager, ServerEvents, SignIn, TrueNASNetworkManager+DataProtection, TrueNASNetworkManager+Dataset, TrueNASNetworkManager+Jobs, TrueNASNetworkManager+Network, TrueNASNetworkManager+Permissions, TrueNASNetworkManager+Pools, TrueNASNetworkManager+Reporting, TrueNASNetworkManager+Services, TrueNASNetworkManager+Shares, TrueNASNetworkManager+Storage, TrueNASNetworkManager+System, TrueNASNetworkManager
   ViewModels/: DashboardViewModel, DataProtectionViewModel, Feedback, NetworkViewModel, ReportingViewModel, ServicesViewModel, SettingsViewModel, SharesViewModel, StorageViewModel, SystemViewModel, WatchSyncManager
   Views/: AppSection, MainTabView, SearchIndex
   Views/Activity/: ActivityView
+  Views/Apps/: AppCatalogView, AppForms, AppRuntimeViews
   Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, DraftFields, FeedbackViews, IssuedSecrets, Haptics, InlineLabel, ItemList, JobsBar, OfflineBanner, ScheduleEditor, SegmentBar, ServerForm, SizeField, StatusDot, WrappingRow
   Views/Dashboard/: CircularProgressRing, DashboardCardsEditor, DashboardView, TemperatureChartView
-  Views/DataProtection/: DataProtectionView, ScrubForms
+  Views/DataProtection/: CloudViews, DataProtectionView, ReplicationForm, ScrubForms, TaskForms
   Views/Network/: NetworkView
   Views/Reporting/: ReportingView
   Views/Services/: ServicesView
   Views/Settings/: SettingsView, SetupWizardView
   Views/Shares/: ISCSIViews, NFSViews, NVMeViews, S3Views, SharesView, SMBViews, WebShareViews
   Views/Storage/: DatasetForm, EncryptionView, PermissionsView, PoolActions, PoolDetailView, PoolWizard, QuotasView, SnapshotsView, StorageRootView
-  Views/System/: AccountViews, DirectoryViews, SystemView
+  Views/System/: AccountViews, DirectoryViews, SSHViews, SystemView
+  Views/VMs/: ContainerViews, DeviceViews, VMViews
 TrueNAS Remote Watch App/  (watchOS app)
 TrueNAS RemoteTests/       (decoding and logic tests, against demo data)
 TrueNAS RemoteUITests/     (screen tour and behaviour tests in demo mode)
