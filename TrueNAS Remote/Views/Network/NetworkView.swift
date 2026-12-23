@@ -45,6 +45,7 @@ struct NetworkView: View {
             }
             .navigationTitle(title)
             .onChange(of: segment) { _, new in builtSegments.insert(new) }
+            .opensRequestedTab(title: title, shown: shown, segment: $segment)
             .loadFailures(vm.failures, shownInPlace: ["interfaces", "static routes"])
             .toolbarTitleDisplayMode(.inline)
             .activityButton()

@@ -46,6 +46,7 @@ struct DataProtectionView: View {
             }
             .navigationTitle(title)
             .onChange(of: segment) { _, new in builtSegments.insert(new) }
+            .opensRequestedTab(title: title, shown: shown, segment: $segment)
             .loadFailures(vm.failures, shownInPlace: ["snapshot tasks", "replication", "cloud sync",
                                                       "rsync tasks", "scrub schedules"])
             .accessNotice("pool.snapshottask.run", "replication.run", "cloudsync.sync", "rsynctask.run")

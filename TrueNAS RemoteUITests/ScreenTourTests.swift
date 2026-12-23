@@ -251,6 +251,31 @@ final class ScreenTourTests: XCTestCase {
     }
 
     @MainActor
+    func testSearchOpensTheMatchingTab() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demoMode", "YES"]
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Browse"].waitForExistence(timeout: 30))
+        for (query, result, screen, tab) in [("samba", "SMB Shares", "Shares", "SMB"),
+                                             ("nfs", "NFS Exports", "Shares", "NFS"),
+                                             ("audit", "Audit Log", "System", "Audit")] {
+            app.tabBars.buttons["Browse"].tap()
+            let field = app.searchFields.firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+            field.tap()
+            if app.buttons["Clear text"].exists { app.buttons["Clear text"].tap() }
+            field.typeText(query)
+            let row = app.buttons["result.\(result)"]
+            XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+            attach("Search", app)
+            row.tap()
+            XCTAssertTrue(app.navigationBars[screen].waitForExistence(timeout: 10), app.debugDescription)
+            let selected = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND selected == YES", tab)).firstMatch
+            XCTAssertTrue(selected.waitForExistence(timeout: 10), app.debugDescription)
+        }
+    }
+
+    @MainActor
     private func attach(_ name: String, _ app: XCUIApplication) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
@@ -266,7 +291,7 @@ final class ScreenTourTests: XCTestCase {
         if tab.exists { tab.tap(); return }
         app.tabBars.buttons["Browse"].tap()
         // Browse returns to its list when tapped while a section is open.
-        if !app.navigationBars["Browse"].waitForExistence(timeout: 5) { app.tabBars.buttons["Browse"].tap() }
+        if !app.navigationBars["Browse"].waitForExistence(timeout: 2) { app.tabBars.buttons["Browse"].tap() }
         let row = app.buttons[screen].firstMatch
         if !row.waitForExistence(timeout: 10) || !row.isHittable { app.swipeUp() }
         XCTAssertTrue(row.exists, "No way to reach \(screen)")

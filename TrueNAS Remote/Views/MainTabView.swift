@@ -27,18 +27,23 @@ struct MainTabView: View {
         .badge(section == .system ? system.criticalCount : 0)
     }
 
+    private func browse(_ title: String, icon: String) -> some TabContent<Navigator.Place> {
+        @Bindable var navigator = navigator
+        return Tab(title, systemImage: icon, value: Navigator.Place.browse) {
+            NavigationStack(path: $navigator.browsePath) { BrowseView() }
+                .toolbarTitleDisplayMode(.inline)
+                .notices().jobsBar().offlineBanner()
+        }
+    }
+
     var body: some View {
         @Bindable var navigator = navigator
         TabView(selection: $navigator.place) {
             if usesBrowse {
                 ForEach(AppSection.phoneTabs) { tab($0) }
-                Tab("Browse", systemImage: "list.bullet", value: Navigator.Place.browse) {
-                    NavigationStack(path: $navigator.browsePath) { BrowseView() }
-                        .toolbarTitleDisplayMode(.inline)
-                        .notices().jobsBar().offlineBanner()
-                }
-                .badge(system.criticalCount)
+                browse("Browse", icon: "list.bullet").badge(system.criticalCount)
             } else {
+                browse("Search", icon: "magnifyingglass")
                 tab(.dashboard)
                 ForEach(AppSection.groups, id: \.title) { group in
                     TabSection(group.title) {
@@ -52,7 +57,6 @@ struct MainTabView: View {
             navigator.hasBrowse = new
             // Keep showing the same section when an iPad window changes width.
             if case .section(let section) = navigator.place { navigator.open(section) }
-            else if !new { navigator.place = .section(.dashboard) }
         }
         .connectionPrompts()
         // Here rather than on the System screen, so its badge stays current.
