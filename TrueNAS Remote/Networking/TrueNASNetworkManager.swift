@@ -21,6 +21,8 @@ enum NetworkError: Error, LocalizedError {
         case .codeRequired:            return "Sign-in needs a two-factor code."
         case .untrustedCertificate(let r):
             return r.changed ? "The server's certificate has changed." : "The server's certificate has not been approved."
+        // -32001 only says that the call failed; the message says why.
+        case .rpcError(-32001, let m): return m
         case .rpcError(let c, let m):  return "Server error \(c): \(m)"
         case .invalid(let errors):     return errors.map { "\($0.field): \($0.message)" }.joined(separator: "\n")
         case .decodingError(let m):    return "Decode error: \(m)"

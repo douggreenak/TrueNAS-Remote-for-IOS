@@ -24,7 +24,7 @@ class SharesViewModel {
            let last = lastLoaded,
            Date().timeIntervalSince(last) < 60 { return }
         guard !isLoading else { return }
-        isLoading = true; errorMessage = nil
+        isLoading = true
         defer { isLoading = false }
         async let s = attempt { try await network.fetchSMBShares() }
         async let n = attempt { try await network.fetchNFSShares() }

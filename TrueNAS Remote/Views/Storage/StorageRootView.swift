@@ -69,9 +69,7 @@ struct StorageRootView: View {
             .task(id: segment) {
                 if segment == 2 { await vm.refreshDatasets() }
             }
-            .alert("Error", isPresented: .constant(vm.errorMessage != nil)) {
-                Button("OK") { vm.errorMessage = nil }
-            } message: { Text(vm.errorMessage ?? "") }
+            .errorAlert(Bindable(vm).errorMessage)
     }
 
     @ViewBuilder private var tabContent: some View {
@@ -584,6 +582,7 @@ struct DatasetDetailView: View {
             CreateSnapshotForm(dataset: dataset.id, vm: vm)
         }
         .confirmation($pending)
+        .errorAlert(Bindable(vm).errorMessage)
     }
 
     /// Lists what depends on the dataset before asking.

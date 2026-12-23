@@ -457,7 +457,14 @@ final class ScreenTourTests: XCTestCase {
         // Browse returns to its list when tapped while a section is open.
         if !app.navigationBars["Browse"].waitForExistence(timeout: 2) { app.tabBars.buttons["Browse"].tap() }
         let row = app.buttons[screen].firstMatch
-        if !row.waitForExistence(timeout: 10) || !row.isHittable { app.swipeUp() }
+        _ = row.waitForExistence(timeout: 5)
+        // Short drags: with large text a full swipe carries the row under the navigation bar.
+        let top = app.navigationBars["Browse"].frame.maxY, bottom = app.tabBars.firstMatch.frame.minY
+        for _ in 0..<12 where !(row.exists && row.frame.minY >= top && row.frame.maxY <= bottom) {
+            let goesBack = row.exists && row.frame.minY < top
+            let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: goesBack ? 150 : -150)))
+        }
         XCTAssertTrue(row.exists, "No way to reach \(screen)")
         row.tap()
         XCTAssertTrue(app.navigationBars[screen].waitForExistence(timeout: 10), app.debugDescription)

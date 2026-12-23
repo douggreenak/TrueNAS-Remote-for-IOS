@@ -70,6 +70,7 @@ struct SnapshotsView: View {
         .task { await vm.refreshSnapshots(dataset: dataset) }
         .accessNotice("pool.snapshot.create", "pool.snapshot.delete")
         .confirmation($pending)
+        .errorAlert(Bindable(vm).errorMessage)
         .sheet(item: $form) { SnapshotNameForm(isClone: $0.kind == .clone, snapshot: $0.snapshot, vm: vm) }
     }
 

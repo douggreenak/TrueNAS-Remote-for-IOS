@@ -19,6 +19,7 @@ struct PendingAction: Identifiable {
 
 private struct ConfirmationSheet: View {
     let action: PendingAction
+    let confirmed: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var typed = ""
 
@@ -48,8 +49,8 @@ private struct ConfirmationSheet: View {
                 }
                 Section {
                     Button(action.button, role: .destructive) {
+                        confirmed()
                         dismiss()
-                        action.perform()
                     }
                     .frame(maxWidth: .infinity)
                     .disabled(!action.isConfirmed(by: typed))
@@ -68,8 +69,23 @@ private struct ConfirmationSheet: View {
     }
 }
 
+private struct Confirmation: ViewModifier {
+    @Binding var action: PendingAction?
+    @State private var confirmed: PendingAction?
+
+    func body(content: Content) -> some View {
+        // Runs once the sheet is gone: an error alert raised while it closes is never shown.
+        content.sheet(item: $action) {
+            confirmed?.perform()
+            confirmed = nil
+        } content: { action in
+            ConfirmationSheet(action: action) { confirmed = action }
+        }
+    }
+}
+
 extension View {
     func confirmation(_ action: Binding<PendingAction?>) -> some View {
-        sheet(item: action) { ConfirmationSheet(action: $0) }
+        modifier(Confirmation(action: action))
     }
 }

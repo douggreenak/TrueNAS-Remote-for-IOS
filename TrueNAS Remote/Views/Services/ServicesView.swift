@@ -65,9 +65,7 @@ struct ServicesView: View {
                 }
             }
             .task { await vm.refresh() }
-            .alert("Error", isPresented: .constant(vm.actionError != nil)) {
-                Button("OK") { vm.actionError = nil }
-            } message: { Text(vm.actionError ?? "") }
+            .errorAlert(Bindable(vm).actionError)
             .onChange(of: segment) { _, _ in searchText = "" }
     }
 
@@ -366,6 +364,7 @@ struct AppDetailView: View {
         .navigationTitle(app.name)
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
+        .errorAlert(Bindable(vm).actionError)
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
         .confirmationDialog(
@@ -661,6 +660,7 @@ struct VMDetailView: View {
         .navigationTitle(virtualMachine.name)
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
+        .errorAlert(Bindable(servicesVM).actionError)
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
         .confirmationDialog(

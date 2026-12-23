@@ -41,7 +41,28 @@ private struct NoticeBar: View {
     }
 }
 
+/// Only the page on screen shows the alert, so pages that share a message can each have one.
+private struct ErrorAlert: ViewModifier {
+    @Binding var message: String?
+    @State private var isOnScreen = false
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { isOnScreen = true }
+            .onDisappear { isOnScreen = false }
+            .alert("Error", isPresented: Binding(get: { isOnScreen && message != nil },
+                                                 set: { if !$0 && isOnScreen { message = nil } })) {
+                Button("OK") { message = nil }
+            } message: { Text(message ?? "") }
+    }
+}
+
 extension View {
+    /// Needed on every page that starts an action, not just the first of a section.
+    func errorAlert(_ message: Binding<String?>) -> some View {
+        modifier(ErrorAlert(message: message))
+    }
+
     /// Says what could not be loaded. Lists named in `shownInPlace` say so themselves
     /// until they have loaded once, so they are only repeated here after that.
     func loadFailures(_ failures: LoadFailures, shownInPlace: Set<String> = []) -> some View {

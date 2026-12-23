@@ -58,9 +58,7 @@ struct DataProtectionView: View {
                 }
             }
             .task { await vm.refresh() }
-            .alert("Error", isPresented: .constant(vm.errorMessage != nil)) {
-                Button("OK") { vm.errorMessage = nil }
-            } message: { Text(vm.errorMessage ?? "") }
+            .errorAlert(Bindable(vm).errorMessage)
     }
 
     // MARK: - Content switcher
@@ -112,7 +110,7 @@ struct DataProtectionView: View {
             NavigationLink(destination: ReplicationDetailView(task: task) {
                 Haptics.impact()
                 Task { await vm.runReplication(task) }
-            }) {
+            }.errorAlert(Bindable(vm).errorMessage)) {
                 ReplicationRow(task: task,
                                isRunning: vm.runningIDs.contains(task.id)) {
                     Haptics.impact()
@@ -133,7 +131,7 @@ struct DataProtectionView: View {
             NavigationLink(destination: CloudSyncDetailView(task: task) {
                 Haptics.impact()
                 Task { await vm.runCloudSync(task) }
-            }) {
+            }.errorAlert(Bindable(vm).errorMessage)) {
                 CloudSyncRow(task: task,
                              isRunning: vm.runningIDs.contains(task.id),
                              onRun: {

@@ -25,7 +25,7 @@ class DataProtectionViewModel {
            let last = lastLoaded,
            Date().timeIntervalSince(last) < 60 { return }
         guard !isLoading else { return }
-        isLoading = true; errorMessage = nil
+        isLoading = true
         defer { isLoading = false }
         async let sn = attempt { try await network.fetchSnapshotTasks() }
         async let rp = attempt { try await network.fetchReplicationTasks() }

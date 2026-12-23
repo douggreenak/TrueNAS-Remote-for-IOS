@@ -38,7 +38,7 @@ class StorageViewModel {
            let last = lastLoaded,
            Date().timeIntervalSince(last) < 30 { return }
         guard !isLoading else { return }
-        isLoading = true; errorMessage = nil
+        isLoading = true
         defer { isLoading = false }
         // Fetch pools, raw disk list, temperatures, and pool map in parallel.
         // disk.details gives the authoritative pool-per-disk mapping including

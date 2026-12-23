@@ -29,7 +29,7 @@ class SystemViewModel {
            let last = lastLoaded,
            Date().timeIntervalSince(last) < 120 { return }
         guard !isLoading else { return }
-        isLoading = true; errorMessage = nil
+        isLoading = true
         defer { isLoading = false }
 
         async let a = attempt { try await network.fetchAlerts() }
