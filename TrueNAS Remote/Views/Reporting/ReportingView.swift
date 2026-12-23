@@ -18,37 +18,23 @@ struct ReportingView: View {
                                    timeRange: vm.selectedRange)
                 ReportingChartCard(title: "System Load", icon: "gauge.with.dots.needle.bottom.50percent", unit: "",
                                    series: vm.loadSeries, timeRange: vm.selectedRange)
-                ReportingChartCard(title: "Memory", icon: "memorychip", unit: " GB",
-                                   series: vm.memorySeries.map { s in
-                                       ReportingSeries(name: s.name,
-                                                       points: s.points.map {
-                                                           ReportingPoint(time: $0.time, value: $0.value / 1e9)
-                                                       })
-                                   }, timeRange: vm.selectedRange)
-                ReportingChartCard(title: "Network I/O", icon: "network", unit: " MB/s",
-                                   series: vm.networkSeries.map { s in
-                                       ReportingSeries(name: s.name,
-                                                       points: s.points.map {
-                                                           ReportingPoint(time: $0.time, value: $0.value / 1e6)
-                                                       })
-                                   }, timeRange: vm.selectedRange)
+                ReportingChartCard(title: "Memory Available", icon: "memorychip", unit: " GB",
+                                   series: vm.memorySeries.map { $0.scaled(by: 1 / 1_073_741_824) },
+                                   timeRange: vm.selectedRange)
+                // The server reports kilobits a second.
+                ReportingChartCard(title: "Network I/O", icon: "network", unit: " Mb/s",
+                                   series: vm.networkSeries.map { $0.scaled(by: 1 / 1000) },
+                                   timeRange: vm.selectedRange)
                 ReportingChartCard(title: "ZFS ARC Size", icon: "cylinder.split.1x2.fill", unit: " GB",
-                                   series: vm.arcSeries.prefix(1).map { s in
-                                       ReportingSeries(name: s.name,
-                                                       points: s.points.map {
-                                                           ReportingPoint(time: $0.time, value: $0.value / 1e9)
-                                                       })
-                                   }, timeRange: vm.selectedRange)
+                                   series: vm.arcSeries.prefix(1).map { $0.scaled(by: 1 / 1_073_741_824) },
+                                   timeRange: vm.selectedRange)
                 ReportingChartCard(title: "CPU Temperature", icon: "thermometer.medium", unit: " °C",
                                    series: vm.tempSeries, timeRange: vm.selectedRange)
                 if !vm.diskSeries.isEmpty {
+                    // And kibibytes a second.
                     ReportingChartCard(title: "Disk I/O", icon: "internaldrive", unit: " MB/s",
-                                       series: vm.diskSeries.map { s in
-                                           ReportingSeries(name: s.name,
-                                                           points: s.points.map {
-                                                               ReportingPoint(time: $0.time, value: $0.value / 1e6)
-                                                           })
-                                       }, timeRange: vm.selectedRange)
+                                       series: vm.diskSeries.map { $0.scaled(by: 1 / 1024) },
+                                       timeRange: vm.selectedRange)
                 }
             }
             .padding(.horizontal)
@@ -251,7 +237,7 @@ struct ReportingChartCard: View {
                                     RoundedRectangle(cornerRadius: 2)
                                         .fill(colors[idx % colors.count])
                                         .frame(width: 12, height: 3)
-                                    Text(s.name)
+                                    Text(s.label)
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                 }
@@ -271,7 +257,7 @@ struct ReportingChartCard: View {
             guard let nearest = s.points.min(by: {
                 abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date))
             }) else { return nil }
-            return (s.name, nearest.time, nearest.value, colors[idx % colors.count])
+            return (s.label, nearest.time, nearest.value, colors[idx % colors.count])
         }
     }
 

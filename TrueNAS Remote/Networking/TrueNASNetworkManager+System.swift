@@ -190,16 +190,13 @@ extension TrueNASNetworkManager {
             let from: String?; let until: String?
             let keyType: String?; let keyLength: Int?
         }
-        let df = DateFormatter()
-        df.locale = Locale(identifier: "en_US_POSIX")   // server dates are always English
-        df.dateFormat = "EEE MMM  d HH:mm:ss yyyy"
         return try await call(method: "certificate.query", as: [Raw].self).map { r in
             Certificate(id: r.id, name: r.name,
                         commonName: r.common ?? r.name,
                         issuer: r.issuer ?? "—",
                         san: r.san ?? [],
-                        from:  df.date(from: r.from  ?? "") ?? Date(),
-                        until: df.date(from: r.until ?? "") ?? Date(),
+                        from: r.from.flatMap(Certificate.date),
+                        until: r.until.flatMap(Certificate.date),
                         keyType: r.keyType ?? "RSA",
                         keyLength: r.keyLength ?? 2048)
         }

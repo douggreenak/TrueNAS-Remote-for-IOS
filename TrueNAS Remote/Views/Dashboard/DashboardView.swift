@@ -366,8 +366,8 @@ struct DashboardView: View {
             cardHeader(.network) { Navigator.shared.open(.network) }
             if let received = vm.received, let sent = vm.sent {
                 HStack(spacing: 16) {
-                    Label(Self.rate(received), systemImage: "arrow.down")
-                    Label(Self.rate(sent), systemImage: "arrow.up")
+                    Label(NetworkInterface.rate(received), systemImage: "arrow.down")
+                    Label(NetworkInterface.rate(sent), systemImage: "arrow.up")
                 }
                 .font(.subheadline.monospacedDigit())
             }
@@ -398,10 +398,6 @@ struct DashboardView: View {
             }
         }
         .dashboardCard()
-    }
-
-    private static func rate(_ bytesPerSecond: Double) -> String {
-        String(format: bytesPerSecond * 8 >= 1_000_000 ? "%.0f Mb/s" : "%.1f Mb/s", bytesPerSecond * 8 / 1_000_000)
     }
 
     // MARK: - Pool Health
@@ -484,7 +480,6 @@ struct DashboardView: View {
                     // Without this, Charts re-evaluates all marks on every ring update.
                     TemperatureChartView(data: vm.temperatures)
                         .equatable()
-                        .clipped()
                 }
             }
         }
@@ -752,6 +747,14 @@ struct CPUDetailView: View {
 
             // CPU history chart
             Section("CPU History") {
+                Picker("Time Range", selection: $timeRange) {
+                    ForEach(ReportingViewModel.TimeRange.allCases, id: \.self) {
+                        Text($0.label).tag($0)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(.vertical, 4)
+
                 if isLoadingHistory {
                     HStack {
                         Spacer()
@@ -848,8 +851,8 @@ struct CPUDetailView: View {
                         }
                     }
                     .chartXSelection(value: $tempChartSelection)
+                    .chartPlotStyle { $0.clipped() }
                     .frame(height: 100)
-                    .clipped()
                     .padding(.vertical, 4)
                 }
             }
@@ -859,17 +862,7 @@ struct CPUDetailView: View {
         .activityButton()
         .listStyle(.insetGrouped)
         .listSectionSpacing(.default)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Picker("Time Range", selection: $timeRange) {
-                    ForEach(ReportingViewModel.TimeRange.allCases, id: \.self) {
-                        Text($0.label).tag($0)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .fixedSize()
-            }
-        }
+        .tightTop()
         .task(id: timeRange) { await loadHistory() }
     }
 
@@ -1098,6 +1091,7 @@ struct MemoryDetailView: View {
         .activityButton()
         .listStyle(.insetGrouped)
         .listSectionSpacing(.default)
+        .tightTop()
         .task(id: timeRange) { await loadHistory() }
     }
 

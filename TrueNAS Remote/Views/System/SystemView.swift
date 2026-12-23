@@ -170,7 +170,7 @@ struct SystemView: View {
                  empty: EmptyText("No Certificates", icon: "lock.shield", detail: "No certificates installed."),
                  searchText: { [$0.name, $0.commonName, $0.issuer] + $0.san },
                  sorts: [.text("Name") { $0.name },
-                         SortOption(name: "Expires First") { $0.until < $1.until }],
+                         SortOption(name: "Expires First") { ($0.until ?? .distantFuture) < ($1.until ?? .distantFuture) }],
                  refresh: { await vm.refresh(force: true) }) { cert in
             CertRow(cert: cert)
         }
@@ -258,9 +258,9 @@ private struct BootEnvRow: View {
                     }
                 }
                 HStack(spacing: 10) {
-                    Label(env.formattedDate, systemImage: "calendar")
+                    InlineLabel(env.formattedDate, systemImage: "calendar")
                         .font(.caption).foregroundStyle(.secondary)
-                    Label(env.formattedSize, systemImage: "internaldrive")
+                    InlineLabel(env.formattedSize, systemImage: "internaldrive")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -310,7 +310,7 @@ private struct UserRow: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Text("UID \(user.id)").font(.caption2.monospaced()).foregroundStyle(.secondary)
+            Text(verbatim: "UID \(user.id)").font(.caption2.monospaced()).foregroundStyle(.secondary)
         }
         .padding(.vertical, isCompactMode ? 0 : 2)
     }
@@ -337,7 +337,7 @@ private struct GroupRow: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Text("GID \(group.id)").font(.caption2.monospaced()).foregroundStyle(.secondary)
+            Text(verbatim: "GID \(group.id)").font(.caption2.monospaced()).foregroundStyle(.secondary)
         }
         .padding(.vertical, isCompactMode ? 0 : 2)
     }
@@ -369,8 +369,10 @@ private struct CertRow: View {
                     .foregroundStyle(cert.expiryColor)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(cert.expiryColor.opacity(0.1), in: Capsule())
-                Text(cert.until, format: .dateTime.month(.abbreviated).day().year())
-                    .font(.caption2).foregroundStyle(.secondary)
+                if let until = cert.until {
+                    Text(until, format: .dateTime.month(.abbreviated).day().year())
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
             }
         }
         .padding(.vertical, isCompactMode ? 0 : 2)

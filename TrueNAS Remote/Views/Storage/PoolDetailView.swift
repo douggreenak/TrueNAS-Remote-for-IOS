@@ -25,10 +25,10 @@ struct PoolDetailView: View {
                             .font(.title2.bold())
                             .foregroundStyle(pool.status.color)
                         HStack(spacing: 12) {
-                            Label("\(livePool.disks.count) disk\(livePool.disks.count == 1 ? "" : "s")",
+                            InlineLabel("\(livePool.disks.count) disk\(livePool.disks.count == 1 ? "" : "s")",
                                   systemImage: "internaldrive")
                                 .font(.caption).foregroundStyle(.secondary)
-                            Label("\(livePool.vdevs.count) VDEV\(livePool.vdevs.count == 1 ? "" : "s")",
+                            InlineLabel("\(livePool.vdevs.count) VDEV\(livePool.vdevs.count == 1 ? "" : "s")",
                                   systemImage: "cylinder.split.1x2")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
@@ -96,7 +96,7 @@ struct PoolDetailView: View {
                         VStack(alignment: .trailing, spacing: 2) {
                             Text(d, format: .dateTime.month(.abbreviated).day().year())
                                 .font(.subheadline)
-                            Text(d, style: .relative)
+                            Text(d.formatted(.relative(presentation: .named)))
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
                     }
@@ -149,6 +149,7 @@ struct PoolDetailView: View {
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
+        .tightTop()
         .navigationTitle(livePool.name)
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
@@ -177,7 +178,7 @@ private struct VDEVRow: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Label(vdev.status.label, systemImage: vdev.status == .online
+            InlineLabel(vdev.status.label, systemImage: vdev.status == .online
                   ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                 .font(.caption.bold())
                 .foregroundStyle(vdev.status.color)
@@ -195,10 +196,11 @@ private struct DiskRow: View {
                 Image(systemName: "internaldrive.fill").foregroundStyle(.tint)
                 Text(disk.id).font(.headline)
                 Spacer()
-                Label(disk.smartStatus == .passed ? "SMART OK" : disk.smartStatus.rawValue,
-                      systemImage: disk.smartStatus.icon)
-                    .font(.caption.bold())
-                    .foregroundStyle(disk.smartStatus.color)
+                if disk.smartStatus != .unknown {
+                    InlineLabel(disk.smartStatus == .passed ? "SMART OK" : "SMART FAIL", systemImage: disk.smartStatus.icon)
+                        .font(.caption.bold())
+                        .foregroundStyle(disk.smartStatus.color)
+                }
             }
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
@@ -207,12 +209,12 @@ private struct DiskRow: View {
                 }
                 Spacer()
                 if let t = disk.temperature {
-                    Label("\(t)°C", systemImage: "thermometer.medium")
+                    InlineLabel("\(t)°C", systemImage: "thermometer.medium")
                         .font(.caption).foregroundStyle(disk.temperatureColor)
                 }
             }
             if disk.totalErrors > 0 {
-                Label("\(disk.totalErrors) error(s)", systemImage: "exclamationmark.triangle.fill")
+                InlineLabel("\(disk.totalErrors) error(s)", systemImage: "exclamationmark.triangle.fill")
                     .font(.caption).foregroundStyle(.orange)
             }
         }

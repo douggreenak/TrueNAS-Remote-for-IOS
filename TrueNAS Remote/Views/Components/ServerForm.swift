@@ -68,6 +68,7 @@ struct ServerForm<Fields: View>: View {
                     }
                 }
             }
+            .tightTop()
             .navigationTitle(title)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {

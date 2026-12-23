@@ -54,7 +54,7 @@ final class DemoDecodingTests: XCTestCase {
 
     func testSnakeCaseFieldsAreDecoded() async throws {
         let tasks = try await network.fetchSnapshotTasks()
-        XCTAssertEqual(tasks.first?.lifetime, "30 day")
+        XCTAssertEqual(tasks.first?.lifetime, "30 days")
         let replication = try await network.fetchReplicationTasks()
         XCTAssertEqual(replication.first?.sourcePath, "tank/media")
         let datasets = try await network.fetchDatasets()
@@ -415,7 +415,7 @@ final class DemoDecodingTests: XCTestCase {
         let failed = try XCTUnwrap(center.serverJobs.first { $0.id == 51 })
         XCTAssertEqual(failed.error, "Access denied by the provider")
         XCTAssertNotNil(failed.timeFinished?.date)
-        XCTAssertEqual(center.serverJobs.first { $0.id == 50 }?.title, "pool.scrub.scrub")
+        XCTAssertEqual(center.serverJobs.first { $0.id == 50 }?.title, "Pool scrub")
 
         func event(_ id: Int, _ state: String, transient: Bool = false) -> Data {
             Data("""
@@ -618,6 +618,24 @@ final class DemoDecodingTests: XCTestCase {
         let data = draft.creation(parent: "tank")
         XCTAssertEqual(data["inherit_encryption"] as? Bool, false)
         XCTAssertEqual(data["encryption_options"] as? [String: String], ["passphrase": "correct horse"])
+    }
+
+    func testCertificateDates() async throws {
+        let demo = try await network.fetchCertificates()
+        XCTAssertEqual(demo.first?.expiryLabel, "Expires in 12 days")
+        XCTAssertEqual(Certificate.date("Tue Dec 22 10:00:00 2026"), Date(timeIntervalSince1970: 1_797_933_600))
+        XCTAssertNotNil(Certificate.date("Fri Jan  1 10:00:00 2027"))
+        // Once reported as expiring today.
+        let undated = Certificate(id: 1, name: "a", commonName: "a", issuer: "", san: [], from: nil, until: nil,
+                                  keyType: "RSA", keyLength: 2048)
+        XCTAssertEqual(undated.expiryLabel, "Expiry unknown")
+    }
+
+    func testNetworkRatesAreInBits() {
+        XCTAssertEqual(NetworkInterface.rate(5_250_000), "42 Mb/s")
+        XCTAssertEqual(NetworkInterface.rate(1_250_000_000), "10.0 Gb/s")
+        XCTAssertEqual(NetworkInterface.rate(1_000), "8 kb/s")
+        XCTAssertEqual(NetworkInterface.rate(0), "0 kb/s")
     }
 
     func testSizeFieldUnits() {

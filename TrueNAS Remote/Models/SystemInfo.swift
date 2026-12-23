@@ -61,4 +61,18 @@ struct ReportingSeries: Identifiable, Equatable {
     let name: String
     var points: [ReportingPoint]
     var color: String = ""
+
+    /// The server's name for it, in words.
+    var label: String {
+        switch name {
+        case "shortterm": "1 min"
+        case "midterm":   "5 min"
+        case "longterm":  "15 min"
+        default:          name.prefix(1).uppercased() + name.dropFirst()
+        }
+    }
+
+    func scaled(by factor: Double) -> ReportingSeries {
+        ReportingSeries(name: name, points: points.map { ReportingPoint(time: $0.time, value: $0.value * factor) })
+    }
 }

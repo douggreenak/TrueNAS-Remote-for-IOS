@@ -122,6 +122,7 @@ struct ItemList<Item: Identifiable, Row: View>: View {
             List(shown) { item in
                 row(item).compactListRow(isCompactMode)
             }
+            .tightTop()
             .overlay {
                 if shown.isEmpty { ContentUnavailableView.search(text: query) }
             }

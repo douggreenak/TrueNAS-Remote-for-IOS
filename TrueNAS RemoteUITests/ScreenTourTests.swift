@@ -361,6 +361,7 @@ final class ScreenTourTests: XCTestCase {
         dataset.tap()
         app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Encryption'")).firstMatch.tap()
         XCTAssertTrue(app.buttons["Lock"].waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)
         attach("Encryption", app)
         app.buttons["Lock"].tap()
         XCTAssertTrue(app.navigationBars["Lock Dataset"].waitForExistence(timeout: 10), app.debugDescription)

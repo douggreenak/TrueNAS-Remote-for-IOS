@@ -38,8 +38,8 @@ extension TrueNASNetworkManager {
         let raws = try await call(method: "pool.snapshottask.query", as: [Raw].self)
         return raws.map { r in
             let lifetimeValue = r.lifetimeValue ?? 2
-            let lifetimeUnit  = (r.lifetimeUnit ?? "WEEKS").lowercased()
-            let life = "\(lifetimeValue) \(lifetimeUnit)"
+            let unit = (r.lifetimeUnit ?? "WEEK").lowercased()   // "DAY", or "WEEKS" on old servers
+            let life = "\(lifetimeValue) \(unit.hasSuffix("s") ? String(unit.dropLast()) : unit)\(lifetimeValue == 1 ? "" : "s")"
             return SnapshotTask(
                 id: r.id, dataset: r.dataset,
                 recursive: r.recursive ?? false,

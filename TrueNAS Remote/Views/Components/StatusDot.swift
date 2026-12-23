@@ -45,7 +45,7 @@ struct StatusDot: View {
 struct HealthBadge: View {
     let status: PoolStatus
     var body: some View {
-        Label(status.label, systemImage: status.icon)
+        InlineLabel(status.label, systemImage: status.icon)
             .font(.caption.bold())
             .foregroundStyle(status.color)
             .padding(.horizontal, 9).padding(.vertical, 5)
@@ -57,7 +57,7 @@ struct RunStatusBadge: View {
     let status: TaskRunStatus
     var body: some View {
         if status != .unknown {
-            Label(status.label, systemImage: status.icon)
+            InlineLabel(status.label, systemImage: status.icon)
                 .font(.caption.bold())
                 .foregroundStyle(status.color)
                 .padding(.horizontal, 8).padding(.vertical, 3)

@@ -188,7 +188,7 @@ struct ReplicationDetailView: View {
 
             Section("Paths") {
                 VStack(alignment: .leading, spacing: 4) {
-                    Label("Source", systemImage: task.direction == "PUSH"
+                    InlineLabel("Source", systemImage: task.direction == "PUSH"
                           ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
                         .font(.caption).foregroundStyle(.secondary)
                     Text(task.sourcePath)
@@ -198,7 +198,7 @@ struct ReplicationDetailView: View {
                 .padding(.vertical, 2)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Label("Destination", systemImage: "arrow.right.circle.fill")
+                    InlineLabel("Destination", systemImage: "arrow.right.circle.fill")
                         .font(.caption).foregroundStyle(.secondary)
                     Text(task.targetPath)
                         .font(.subheadline.monospaced())
@@ -263,7 +263,7 @@ struct CloudSyncDetailView: View {
 
             Section("Path") {
                 VStack(alignment: .leading, spacing: 4) {
-                    Label("Local Path", systemImage: "folder.fill")
+                    InlineLabel("Local Path", systemImage: "folder.fill")
                         .font(.caption).foregroundStyle(.secondary)
                     Text(task.path)
                         .font(.subheadline.monospaced())
@@ -319,25 +319,25 @@ private struct TaskStateBadge: View {
 
     var body: some View {
         if isRunning {
-            Label("Running", systemImage: "arrow.clockwise.circle.fill")
+            InlineLabel("Running", systemImage: "arrow.clockwise.circle.fill")
                 .font(.caption.bold())
                 .foregroundStyle(.blue)
                 .padding(.horizontal, 8).padding(.vertical, 3)
                 .background(.blue.opacity(0.12), in: Capsule())
         } else if !enabled {
-            Label("Disabled", systemImage: "pause.circle.fill")
+            InlineLabel("Disabled", systemImage: "pause.circle.fill")
                 .font(.caption.bold())
                 .foregroundStyle(.orange)
                 .padding(.horizontal, 8).padding(.vertical, 3)
                 .background(.orange.opacity(0.12), in: Capsule())
         } else if lastStatus == .failed {
-            Label("Failed", systemImage: "xmark.circle.fill")
+            InlineLabel("Failed", systemImage: "xmark.circle.fill")
                 .font(.caption.bold())
                 .foregroundStyle(.red)
                 .padding(.horizontal, 8).padding(.vertical, 3)
                 .background(.red.opacity(0.12), in: Capsule())
         } else if lastStatus == .running {
-            Label("Running", systemImage: "arrow.clockwise.circle.fill")
+            InlineLabel("Running", systemImage: "arrow.clockwise.circle.fill")
                 .font(.caption.bold())
                 .foregroundStyle(.blue)
                 .padding(.horizontal, 8).padding(.vertical, 3)
@@ -366,17 +366,17 @@ private struct SnapshotTaskRow: View {
 
                 HStack(spacing: 8) {
                     if task.recursive {
-                        Label("Recursive", systemImage: "arrow.turn.down.right")
+                        InlineLabel("Recursive", systemImage: "arrow.turn.down.right")
                             .labelStyle(.titleOnly).font(.caption2).foregroundStyle(.blue)
                     }
                     Text("Keep \(task.lifetime)").font(.caption2).foregroundStyle(.secondary)
                 }
 
-                Label(task.schedule, systemImage: "clock")
+                InlineLabel(task.schedule, systemImage: "clock")
                     .font(.caption2).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
 
                 if let lastRun = task.lastRun {
-                    Text("Last: \(lastRun, style: .relative) ago")
+                    Text("Last run \(lastRun.formatted(.relative(presentation: .named)))")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
             }
@@ -428,7 +428,7 @@ private struct ReplicationRow: View {
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(.blue.opacity(0.1), in: Capsule())
                     if let lastRun = task.lastRun {
-                        Text("Last: \(lastRun, style: .relative) ago")
+                        Text("Last run \(lastRun.formatted(.relative(presentation: .named)))")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                 }
@@ -481,7 +481,7 @@ private struct CloudSyncRow: View {
                 }
 
                 if let lastRun = task.lastRun {
-                    Text("Last: \(lastRun, style: .relative) ago")
+                    Text("Last run \(lastRun.formatted(.relative(presentation: .named)))")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
             }
@@ -537,13 +537,13 @@ private struct RsyncRow: View {
                 }
 
                 HStack(spacing: 8) {
-                    Label(task.schedule, systemImage: "clock")
+                    InlineLabel(task.schedule, systemImage: "clock")
                         .font(.caption2).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
                     if task.remotePort != 22 {
                         Text("Port \(task.remotePort)").font(.caption2).foregroundStyle(.secondary)
                     }
                     if let lastRun = task.lastRun {
-                        Text("Last: \(lastRun, style: .relative) ago")
+                        Text("Last run \(lastRun.formatted(.relative(presentation: .named)))")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                 }
@@ -581,7 +581,7 @@ private struct ScrubRow: View {
                 Text(task.poolName).font(.body.weight(.medium))
                 Spacer()
                 if task.isRunning {
-                    Label("Running", systemImage: "arrow.clockwise.circle.fill")
+                    InlineLabel("Running", systemImage: "arrow.clockwise.circle.fill")
                         .font(.caption.bold()).foregroundStyle(.blue)
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(.blue.opacity(0.12), in: Capsule())
@@ -599,10 +599,10 @@ private struct ScrubRow: View {
             }
 
             HStack(spacing: 12) {
-                Label(task.schedule, systemImage: "clock")
+                InlineLabel(task.schedule, systemImage: "clock")
                     .font(.caption2).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
                 if let run = task.lastRun {
-                    Text("Last: \(run, style: .relative) ago")
+                    Text("Last run \(run.formatted(.relative(presentation: .named)))")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 if let dur = task.lastRunDuration {
@@ -611,7 +611,7 @@ private struct ScrubRow: View {
             }
 
             if !task.enabled {
-                Label("Disabled", systemImage: "pause.circle").font(.caption2).foregroundStyle(.secondary)
+                InlineLabel("Disabled", systemImage: "pause.circle").font(.caption2).foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, isCompactMode ? 0 : 2)
