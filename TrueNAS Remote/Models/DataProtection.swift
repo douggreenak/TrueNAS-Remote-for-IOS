@@ -69,6 +69,9 @@ struct ReplicationTask: Identifiable {
     var lastRunStatus: TaskRunStatus
     var lastRun: Date?
     var progress: Double?        // 0-1 when running
+    /// What it is doing now, and what went wrong last time.
+    var step: String?
+    var problem: String?
     var jobId: Int?
 }
 

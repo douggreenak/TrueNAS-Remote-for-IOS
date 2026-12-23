@@ -439,13 +439,47 @@ nonisolated enum DemoServer {
             return ["datastores": [["name": "vms", "description": "", "filesystems": ["tank/media"]] as [String: Any]],
                     "filesystems": [["type": "FILESYSTEM", "name": "tank/media", "description": ""]]] as [String: Any]
         case "replication.query":
-            return [["id": 1, "name": "Offsite copy", "source_datasets": ["tank/media"], "target_dataset": "backup-pool/media",
-                     "direction": "PUSH", "transport": "SSH", "enabled": true,
-                     "state": ["state": "RUNNING", "datetime": date(0.1)]]]
+            let task: [String: Any] = [
+                "id": 1, "name": "Offsite copy", "source_datasets": ["tank/media"], "target_dataset": "backup-pool/media", "direction": "PUSH", "transport": "SSH",
+                "ssh_credentials": ["id": 2, "name": "Backup server"], "sudo": false, "recursive": true, "exclude": [String](), "properties": true, "replicate": false,
+                "encryption": false, "periodic_snapshot_tasks": [["id": 1, "dataset": "tank/media"]], "naming_schema": [String](), "also_include_naming_schema": [String](),
+                "auto": true, "schedule": NSNull(), "retention_policy": "SOURCE", "readonly": "SET", "allow_from_scratch": false, "enabled": true, "retries": 5,
+                "has_encrypted_dataset_keys": false, "job": ["progress": ["percent": 42, "description": "Sending snapshot 3 of 7"]],
+                "state": ["state": "RUNNING", "datetime": date(0.1)]]
+            return wantsOne(params) ? task : [task]
+        case "replication.list_datasets": return ["vault", "vault/backups"]
         case "cloudsync.query":
-            return [["id": 1, "description": "Photos to cloud", "direction": "PUSH", "path": "/mnt/tank/media",
-                     "credentials": ["name": "Demo bucket"], "enabled": true, "schedule": schedule("3", "30"),
-                     "job": ["state": "FAILED", "time_started": date(20)]]]
+            let task: [String: Any] = [
+                "id": 1, "description": "Photos to cloud", "direction": "PUSH", "transfer_mode": "COPY", "path": "/mnt/tank/media", "snapshot": false,
+                "credentials": ["id": 1, "name": "Demo bucket", "provider": ["type": "S3"]], "attributes": ["bucket": "photos", "folder": "nas"], "exclude": [String](),
+                "encryption": false, "filename_encryption": false, "encryption_password": "", "encryption_salt": "", "transfers": NSNull(), "enabled": true,
+                "schedule": schedule("3", "30"), "locked": false, "job": ["state": "FAILED", "time_started": date(20)]]
+            return wantsOne(params) ? task : [task]
+        case "cloudsync.credentials.query":
+            return [["id": 1, "name": "Demo bucket", "provider": ["type": "S3", "access_key_id": "demo", "secret_access_key": "demo", "endpoint": "", "region": ""]] as [String: Any],
+                    ["id": 2, "name": "Storj", "provider": ["type": "STORJ_IX", "access_key_id": "demo", "secret_access_key": "demo"]] as [String: Any]]
+        case "cloudsync.credentials.verify": return ["valid": true]
+        case "cloudsync.providers":
+            func provider(_ name: String, _ title: String, buckets: Bool, _ schema: [String] = []) -> [String: Any] {
+                ["name": name, "title": title, "credentials_oauth": NSNull(), "buckets": buckets, "bucket_title": buckets ? "Bucket" : NSNull(),
+                 "task_schema": schema.map { ["property": $0] }]
+            }
+            return [provider("S3", "Amazon S3", buckets: true, ["storage_class", "encryption"]), provider("STORJ_IX", "Storj", buckets: true),
+                    provider("B2", "Backblaze B2", buckets: true), provider("DROPBOX", "Dropbox", buckets: false), provider("SFTP", "SFTP", buckets: false)]
+        case "cloudsync.list_buckets": return [["Name": "photos", "Path": "photos", "IsDir": true, "Enabled": true] as [String: Any]]
+        case "cloudsync.list_directory": return [["Name": "nas", "Path": "nas", "IsDir": true] as [String: Any], ["Name": "a.jpg", "Path": "a.jpg", "IsDir": false]]
+        case "cloud_backup.query":
+            let task: [String: Any] = [
+                "id": 1, "description": "Documents", "path": "/mnt/tank/private", "credentials": ["id": 2, "name": "Storj"], "attributes": ["bucket": "backups", "folder": "nas"],
+                "schedule": schedule("4", "0"), "snapshot": true, "exclude": [String](), "enabled": true, "password": "demo-only", "keep_last": 7,
+                "transfer_setting": "DEFAULT", "absolute_paths": false, "locked": false, "job": ["state": "SUCCESS", "time_started": date(8)]]
+            return wantsOne(params) ? task : [task]
+        case "cloud_backup.list_snapshots":
+            return [["id": "a1b2c3", "hostname": "demo-nas", "time": date(8), "paths": ["/"]] as [String: Any],
+                    ["id": "d4e5f6", "hostname": "demo-nas", "time": date(32), "paths": ["/"]] as [String: Any]]
+        case "cloud_backup.list_snapshot_directory":
+            return [["name": "Letters", "path": "/Letters", "type": "dir", "size": NSNull()] as [String: Any], ["name": "taxes.pdf", "path": "/taxes.pdf", "type": "file", "size": 90_000]]
+        case "cloud_backup.sync", "cloud_backup.restore", "cloud_backup.delete_snapshot": return startJob(seconds: 1)
         case "rsynctask.query":
             let task: [String: Any] = [
                 "id": 1, "path": "/mnt/tank/private", "dataset": "tank/private", "relative_path": "", "user": "admin", "mode": "SSH", "desc": "",

@@ -1135,6 +1135,55 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(SSHCredential.fingerprints(of: "# comment\n" + key), ["ed25519 SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"])
     }
 
+    func testReplicationClearsWhatTheDirectionCannotUse() async throws {
+        let type = ObjectType.replication
+        let saved = type.normalize(try await network.fetchDraft("replication", id: 1))
+        XCTAssertEqual(saved["ssh_credentials"], .int(2))
+        XCTAssertEqual(saved["periodic_snapshot_tasks"], .array([.int(1)]))
+        XCTAssertFalse(saved.has("job"))
+        XCTAssertTrue(type.isValid(saved))
+        XCTAssertEqual(type.normalize(saved), saved, "Must not lose numbers that are already plain")
+
+        var pull = saved
+        ReplicationFields.change(&pull, isLocal: false, isPull: true)
+        XCTAssertEqual(pull["periodic_snapshot_tasks"], .array([]))
+        XCTAssertEqual(pull.strings("naming_schema"), ["auto-%Y-%m-%d_%H-%M"])
+        XCTAssertFalse(type.isValid(pull), "The source is on the other server now, and it needs a schedule")
+        pull["source_datasets"] = .array([.string("vault")])
+        pull["schedule"] = .object(["hour": .string("1")])
+        XCTAssertTrue(type.isValid(pull))
+
+        var local = saved
+        ReplicationFields.change(&local, isLocal: true, isPull: false)
+        XCTAssertEqual(local["ssh_credentials"], .null)
+        XCTAssertFalse(local.has("netcat_active_side"), "Settings the server did not report must not be made up")
+        XCTAssertTrue(type.isValid(local))
+        XCTAssertEqual(ReplicationFields.newKey().count, 64)
+    }
+
+    func testCloudFormsSendWhatTheServerTakes() async throws {
+        let providers = try await network.fetchCloudProviders()
+        XCTAssertTrue(try XCTUnwrap(providers.first { $0.name == "S3" }).takes("storage_class"))
+        XCTAssertEqual(CloudField.blank("SFTP").object?["port"], .int(22))
+        XCTAssertEqual(CloudField.blank("SFTP").object?["pass"], .null)
+        XCTAssertFalse(ObjectType.cloudCredential.isValid(Draft(["name": .string("x"), "provider": CloudField.blank("B2")])))
+
+        let sync = ObjectType.cloudTask(isBackup: false)
+        let task = sync.normalize(try await network.fetchDraft("cloudsync", id: 1))
+        XCTAssertEqual(task["credentials"], .int(1))
+        XCTAssertFalse(task.has("locked"))
+        XCTAssertTrue(sync.isValid(task))
+        let backup = ObjectType.cloudTask(isBackup: true)
+        let saved = backup.normalize(try await network.fetchDraft("cloud_backup", id: 1))
+        XCTAssertFalse(saved.has("absolute_paths"), "It cannot be changed later")
+        XCTAssertTrue(backup.isValid(saved))
+        XCTAssertFalse(backup.isValid(backup.blank))
+
+        _ = try await network.runCloudSyncTask(id: 1, isTest: true)
+        XCTAssertEqual((try sent("cloudsync.sync").last as? [String: Any])?["dry_run"] as? Bool, true)
+        XCTAssertEqual(CloudBackupRestoreForm.pattern("a[1]*.txt"), "/a\\[1\\]\\*.txt")
+    }
+
     func testS3KeySecretAndGrants() async throws {
         let answer = try await network.submit("s3.accesskey.create", id: nil, Draft(["name": .string("a")]))
         let secrets = try XCTUnwrap(ObjectType.s3Key.secrets(answer))
