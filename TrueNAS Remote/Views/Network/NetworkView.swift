@@ -208,7 +208,7 @@ struct InterfaceRow: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
+                WrappingRow {
                     Text(interface.name).font(.body.weight(.medium))
                     Text(interface.type.label)
                         .font(.caption2.bold())
@@ -234,7 +234,7 @@ struct InterfaceRow: View {
                     Text("No link").font(.caption).foregroundStyle(.tertiary)
                 }
                 if interface.linkState && interface.hasCounters {
-                    HStack(spacing: 10) {
+                    WrappingRow(spacing: 10) {
                         if interface.hasRateSample {
                             InlineLabel(NetworkInterface.rate(interface.inBytesPerSec), systemImage: "arrow.down")
                                 .font(.caption2).foregroundStyle(.blue)

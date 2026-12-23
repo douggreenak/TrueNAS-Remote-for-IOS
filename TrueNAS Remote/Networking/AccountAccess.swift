@@ -56,7 +56,11 @@ final class AccountAccess {
         case "app.start":                 return ["APPS_WRITE"]
         case "vm.start":                  return ["VM_WRITE"]
         case "sharing.smb.update":        return ["SHARING_SMB_WRITE"]
-        case "pool.scrub.scrub":          return ["POOL_WRITE"]
+        case "pool.scrub.scrub",
+             "pool.resilver.update":      return ["POOL_WRITE"]
+        case "pool.scrub.create", "pool.scrub.update",
+             "pool.scrub.delete":         return ["POOL_SCRUB_WRITE"]
+        case "disk.update", "disk.wipe":  return ["DISK_WRITE"]
         case "pool.dataset.create", "pool.dataset.update", "pool.dataset.set_quota",
              "pool.dataset.lock", "pool.dataset.unlock", "pool.dataset.change_key",
              "pool.dataset.export_key", "pool.dataset.inherit_parent_encryption_properties":

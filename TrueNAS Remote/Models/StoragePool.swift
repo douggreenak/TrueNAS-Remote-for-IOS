@@ -89,6 +89,7 @@ struct StoragePool: Identifiable {
     var checksumErrors: Int
     var lastScrub: Date?
     var lastScrubStatus: String?
+    var scan: PoolScan?
 
     var usedFraction: Double {
         guard totalBytes > 0 else { return 0 }
@@ -104,4 +105,32 @@ struct StoragePool: Identifiable {
     }
 
     var totalErrors: Int { readErrors + writeErrors + checksumErrors }
+}
+
+/// The newest scrub or resilver of a pool, running or not.
+nonisolated struct PoolScan: Decodable, Equatable, Sendable {
+    struct When: Decodable, Equatable, Sendable {
+        let date: Date?
+        init(from decoder: Decoder) throws { date = try? decodeBSONDate(from: decoder) }
+    }
+    let function: String?
+    let state: String?
+    let endTime: When?
+    /// Out of 100.
+    let percentage: Double?
+    let pause: When?
+    let errors: Int?
+    let totalSecsLeft: Int?
+
+    var isRunning: Bool { state == "SCANNING" }
+    var isPaused: Bool { isRunning && pause?.date != nil }
+    var isResilver: Bool { function == "RESILVER" }
+    var name: String { isResilver ? "Resilver" : "Scrub" }
+
+    var progressText: String {
+        let percent = String(format: "%.1f%%", percentage ?? 0)
+        guard !isPaused, let left = totalSecsLeft, left > 0 else { return percent }
+        let time = Duration.seconds(left).formatted(.units(allowed: [.days, .hours, .minutes, .seconds], width: .wide, maximumUnitCount: 2))
+        return "\(percent), about \(time) left"
+    }
 }

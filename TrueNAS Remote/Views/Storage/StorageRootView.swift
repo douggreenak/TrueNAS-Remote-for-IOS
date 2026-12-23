@@ -153,12 +153,16 @@ struct PoolRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: isCompactMode ? 5 : 10) {
-            HStack {
-                Image(systemName: "cylinder.split.1x2.fill")
-                    .foregroundStyle(pool.status.color)
-                Text(pool.name).font(.body.weight(.semibold))
-                Spacer()
-                HealthBadge(status: pool.status)
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    name
+                    Spacer()
+                    HealthBadge(status: pool.status)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    name
+                    HealthBadge(status: pool.status)
+                }
             }
             CapacityBar(fraction: pool.usedFraction)
             HStack {
@@ -169,6 +173,13 @@ struct PoolRow: View {
             .font(.caption2).foregroundStyle(.secondary)
         }
         .padding(.vertical, isCompactMode ? 0 : 4)
+    }
+
+    private var name: some View {
+        HStack {
+            Image(systemName: "cylinder.split.1x2.fill").foregroundStyle(pool.status.color)
+            Text(pool.name).font(.body.weight(.semibold))
+        }
     }
 }
 
@@ -184,7 +195,7 @@ struct DiskListRow: View {
                 .frame(width: 24)
 
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
+                WrappingRow {
                     Text(disk.id).font(.body.weight(.medium))
                     if let pool = disk.poolName {
                         Text(pool)
@@ -201,7 +212,7 @@ struct DiskListRow: View {
                     }
                 }
                 Text(disk.model).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                HStack(spacing: 8) {
+                WrappingRow(spacing: 8) {
                     if disk.totalErrors > 0 {
                         InlineLabel("\(disk.totalErrors) error(s)", systemImage: "exclamationmark.triangle.fill")
                             .font(.caption2).foregroundStyle(.orange)
@@ -293,7 +304,7 @@ struct DatasetTreeRow: View {
                         Text(dataset.name)
                             .font(.body.weight(depth == 0 ? .semibold : .regular))
                             .lineLimit(1)
-                        HStack(spacing: 6) {
+                        WrappingRow {
                             Text(formatBytes(dataset.usedBytes))
                                 .font(.caption2).foregroundStyle(.secondary)
                             if dataset.snapshotCount > 0 {
@@ -369,7 +380,16 @@ struct DatasetTreeRow: View {
 
 // MARK: - Disk Detail View
 struct DiskDetailView: View {
-    let disk: Disk
+    /// As it was when opened; `disk` follows later changes.
+    let opened: Disk
+    @Environment(StorageViewModel.self) private var vm
+    @State private var editing: DiskSettings?
+    @State private var pending: PendingAction?
+    @State private var isChecking = false
+
+    init(disk: Disk) { opened = disk }
+
+    private var disk: Disk { vm.disks.first { $0.id == opened.id } ?? opened }
 
     var body: some View {
         List {
@@ -378,8 +398,20 @@ struct DiskDetailView: View {
                 LabeledContent("Model", value: disk.model)
                 LabeledContent("Serial", value: disk.serial)
                 LabeledContent("Size", value: formatBytes(disk.size))
-                if let pool = disk.poolName {
-                    LabeledContent("Pool", value: pool)
+                if let settings = disk.settings {
+                    if let type = settings.type {
+                        LabeledContent("Type", value: [type, settings.bus, settings.rotationRate.map { "\($0) rpm" }]
+                            .compactMap { $0 }.joined(separator: ", "))
+                    }
+                    if !settings.description.isEmpty { LabeledContent("Description", value: settings.description) }
+                }
+                LabeledContent("Pool", value: disk.poolName ?? "None")
+            }
+
+            if let settings = disk.settings {
+                Section("Power") {
+                    LabeledContent("Spin down after", value: DiskSettings.standbyTitle(settings.standby))
+                    LabeledContent("Power management", value: settings.powerManagement == "DISABLED" ? "Off" : settings.powerManagement)
                 }
             }
 
@@ -427,6 +459,21 @@ struct DiskDetailView: View {
                 }
             }
 
+            Section {
+                if let settings = disk.settings {
+                    Button("Edit", systemImage: "pencil") { editing = settings }.requires("disk.update")
+                }
+                if disk.poolName == nil {
+                    Menu {
+                        ForEach(WipeMode.allCases) { mode in Button(mode.title) { Task { await prepareWipe(mode) } } }
+                    } label: {
+                        Label("Wipe", systemImage: "eraser").foregroundStyle(.red)
+                    }
+                    .requires("disk.wipe")
+                }
+            }
+            .disabled(vm.isActing || isChecking)
+
             if !disk.smartResults.isEmpty {
                 Section("S.M.A.R.T. Results") {
                     ForEach(disk.smartResults) { result in
@@ -451,12 +498,67 @@ struct DiskDetailView: View {
         .activityButton()
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
+        .accessNotice("disk.update")
+        .confirmation($pending)
+        .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
+            if let editing { DiskForm(name: disk.id, settings: editing, vm: vm) }
+        }
+        .errorAlert(Bindable(vm).errorMessage)
+    }
+
+    private func prepareWipe(_ mode: WipeMode) async {
+        isChecking = true
+        defer { isChecking = false }
+        let disk = disk
+        guard await vm.confirmUnused(disk) else { return }
+        pending = PendingAction(title: "Wipe Disk", target: disk.id, requiresName: true,
+                                effects: ["\(disk.model), serial \(disk.serial), \(formatBytes(disk.size)).",
+                                          "Everything on this disk is lost.", mode.effect],
+                                button: "Wipe Disk") { Task { await vm.wipe(disk, mode: mode) } }
     }
 
     private func formatBytes(_ b: Int64) -> String {
         let tb = Double(b) / 1e12; let gb = Double(b) / 1e9
         if tb >= 1 { return String(format: "%.2f TB", tb) }
         return String(format: "%.1f GB", gb)
+    }
+}
+
+private struct DiskForm: View {
+    let name: String
+    let settings: DiskSettings
+    let vm: StorageViewModel
+    @State private var draft: DiskSettings
+
+    init(name: String, settings: DiskSettings, vm: StorageViewModel) {
+        self.name = name
+        self.settings = settings
+        self.vm = vm
+        _draft = State(initialValue: settings)
+    }
+
+    var body: some View {
+        ServerForm(title: "Edit \(name)", submitLabel: "Save", shownFields: ["description", "hddstandby", "advpowermgmt"],
+                   canSubmit: draft != settings) {
+            try await vm.updateDisk(settings, to: draft)
+        } fields: { errors in
+            Section {
+                ValidatedField(key: "description", errors: errors) { TextField("Description", text: $draft.description) }
+            }
+            Section {
+                ValidatedField(key: "hddstandby", errors: errors) {
+                    Picker("Spin down after", selection: $draft.standby) {
+                        ForEach(DiskSettings.standbyChoices, id: \.self) { Text(DiskSettings.standbyTitle($0)).tag($0) }
+                    }
+                }
+                ValidatedField(key: "advpowermgmt", errors: errors) {
+                    Picker("Power management", selection: $draft.powerManagement) {
+                        ForEach(DiskSettings.powerChoices, id: \.self) { Text(DiskSettings.powerTitle($0)).tag($0) }
+                    }
+                    .pickerStyle(.navigationLink)
+                }
+            } footer: { Text("Spinning down saves power, but waking a disk takes several seconds and wears it slightly.") }
+        }
     }
 }
 

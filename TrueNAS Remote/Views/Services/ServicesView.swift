@@ -405,7 +405,7 @@ private struct ServiceRow: View {
                 .frame(width: 8, height: 8)
             VStack(alignment: .leading, spacing: 2) {
                 Text(service.displayName).font(.body.weight(.medium))
-                HStack(spacing: 6) {
+                WrappingRow {
                     Text(service.state.label)
                         .font(.caption)
                         .foregroundStyle(service.state == .running ? Color.green : Color.secondary)
@@ -505,7 +505,7 @@ private struct VMRow: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(vm.name).font(.body.weight(.medium))
-                HStack(spacing: 8) {
+                WrappingRow(spacing: 8) {
                     InlineLabel("\(vm.cpuCount) vCPU", systemImage: "cpu")
                         .font(.caption).foregroundStyle(.secondary)
                     InlineLabel(vm.formattedMemory, systemImage: "memorychip")

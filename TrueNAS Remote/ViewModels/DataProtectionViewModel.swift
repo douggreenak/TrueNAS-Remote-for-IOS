@@ -43,6 +43,21 @@ class DataProtectionViewModel {
     /// Clears the staleness timestamp so the next tab visit re-fetches from the server.
     func invalidateCache() { lastLoaded = nil }
 
+    /// Throws so that the form can show what was wrong and stay open.
+    func saveScrub(id: Int?, _ data: [String: Any]) async throws {
+        try await network.saveScrub(id: id, JSONSerialization.data(withJSONObject: data))
+        Notices.shared.show(id == nil ? "Schedule created" : "Changes saved")
+        await refresh(force: true)
+    }
+
+    func deleteScrub(_ task: ScrubTask) async {
+        do {
+            try await network.deleteScrub(id: task.id)
+            Notices.shared.show("Schedule deleted")
+            await refresh(force: true)
+        } catch { errorMessage = error.localizedDescription }
+    }
+
     func runSnapshotTask(_ task: SnapshotTask) async {
         runningIDs.insert(task.id)
         defer { runningIDs.remove(task.id) }

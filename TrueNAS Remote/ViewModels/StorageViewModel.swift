@@ -76,12 +76,14 @@ class StorageViewModel {
             disks = fetchedDisks.map { disk in
                 let poolName = poolByDisk[disk.id]
                 let temp     = temperatures[disk.id].map { Int($0) }
-                return Disk(id: disk.id, serial: disk.serial, model: disk.model,
+                var full = Disk(id: disk.id, serial: disk.serial, model: disk.model,
                             size: disk.size, temperature: temp,
                             poolName: poolName,
                             smartStatus: disk.smartStatus,
                             readErrors: disk.readErrors, writeErrors: disk.writeErrors,
                             checksumErrors: disk.checksumErrors, smartResults: disk.smartResults)
+                full.settings = disk.settings
+                return full
             }
             if failures.isComplete { lastLoaded = Date() }
         }
@@ -146,15 +148,70 @@ class StorageViewModel {
         catch { errorMessage = error.localizedDescription }
     }
 
+    /// Starts or resumes a scrub, and returns once it finishes, is paused or is stopped.
     func scrub(pool: StoragePool) async {
         scrubbingPoolIDs.insert(pool.id)
         defer { scrubbingPoolIDs.remove(pool.id) }
         do {
             let job = try await network.scrubPool(name: pool.name)
             try await JobCenter.shared.follow(job, title: "Scrub of \(pool.name)")
-            Notices.shared.show("Scrub of \(pool.name) finished")
+            await refreshScans()
+            // The job also succeeds when the scrub was paused or stopped.
+            if pools.first(where: { $0.id == pool.id })?.scan?.state == "FINISHED" {
+                Notices.shared.show("Scrub of \(pool.name) finished")
+            }
         }
         catch { errorMessage = error.localizedDescription }
+    }
+
+    func pauseScrub(of pool: StoragePool) async { await control("PAUSE", pool, "Scrub paused") }
+    func stopScrub(of pool: StoragePool) async { await control("STOP", pool, "Scrub stopped") }
+
+    private func control(_ action: String, _ pool: StoragePool, _ done: String) async {
+        await act(done) {
+            let job = try await network.scrubPool(name: pool.name, action: action)
+            try await JobCenter.shared.follow(job, title: "\(action.capitalized) scrub of \(pool.name)")
+        }
+        await refreshScans()
+    }
+
+    /// Only the scrub and resilver progress; the rest keeps its disk details.
+    func refreshScans() async {
+        guard let fresh = try? await network.fetchPools() else { return }
+        for pool in fresh {
+            guard let i = pools.firstIndex(where: { $0.id == pool.id }) else { continue }
+            pools[i].scan = pool.scan
+            pools[i].lastScrub = pool.lastScrub
+            pools[i].lastScrubStatus = pool.lastScrubStatus
+        }
+    }
+
+    // MARK: - Disks
+
+    func updateDisk(_ old: DiskSettings, to new: DiskSettings) async throws {
+        try await network.updateDisk(identifier: old.identifier, new.changes(from: old))
+        Notices.shared.show("Changes saved")
+        await refresh(force: true)
+    }
+
+    /// Asks the server afresh, since a disk may have joined a pool since the list loaded.
+    func confirmUnused(_ disk: Disk) async -> Bool {
+        do {
+            if try await network.isDiskUnused(disk.id) { return true }
+            errorMessage = "\(disk.id) belongs to a pool, so it was not wiped."
+        } catch {
+            errorMessage = "The server could not confirm that \(disk.id) is unused, so it was not wiped. \(error.localizedDescription)"
+        }
+        return false
+    }
+
+    func wipe(_ disk: Disk, mode: WipeMode) async {
+        guard await confirmUnused(disk) else { return }
+        await act("\(disk.id) wiped") {
+            let job = try await network.wipeDisk(name: disk.id, mode: mode)
+            try await JobCenter.shared.follow(job, title: "Wipe \(disk.id)")
+        }
+        await refresh(force: true)
     }
 
     /// Throws so that the form can show what was wrong and stay open.

@@ -227,7 +227,7 @@ struct AlertsList: View {
                     .foregroundStyle(alert.level.color)
                     .frame(width: 20)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(alert.message).font(.subheadline).lineLimit(3)
+                    Text(alert.message).font(.subheadline)
                     HStack(spacing: 8) {
                         Text(alert.source)
                         Text(alert.relativeTime)

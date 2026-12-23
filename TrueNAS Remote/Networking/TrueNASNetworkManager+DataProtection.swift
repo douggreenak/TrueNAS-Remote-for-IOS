@@ -168,11 +168,7 @@ extension TrueNASNetworkManager {
             let pool: AnyCodable?       // Int in 25.x, String in older versions
             let poolName: String?
             let enabled: Bool?
-            let threshold: Int?; let schedule: ScheduleRaw?
-            struct ScheduleRaw: Decodable {
-                let hour: String?; let minute: String?
-                let dow: String?; let dom: String?
-            }
+            let threshold: Int?; let schedule: CronSchedule?; let description: String?
         }
         return try await call(method: "pool.scrub.query", as: [Raw].self).map { r in
             let name: String = {
@@ -183,13 +179,33 @@ extension TrueNASNetworkManager {
                 default:              return "—"
                 }
             }()
-            return ScrubTask(id: r.id, poolName: name,
+            return ScrubTask(id: r.id, poolID: r.pool?.value as? Int, poolName: name,
                       schedule: scheduleString(r.schedule?.hour, r.schedule?.minute,
                                                dow: r.schedule?.dow, dom: r.schedule?.dom),
+                      cron: r.schedule ?? CronSchedule(), description: r.description ?? "",
                       enabled: r.enabled ?? true, threshold: r.threshold ?? 35,
                       lastRun: nil, lastRunDuration: nil,
                       lastRunStatus: .unknown, isRunning: false, progress: nil)
         }
+    }
+
+    /// `data` is what `pool.scrub.create` or `update` takes, as JSON.
+    func saveScrub(id: Int?, _ data: Data) async throws {
+        let object = try JSONSerialization.jsonObject(with: data)
+        if let id { try await send("pool.scrub.update", [id, object]) } else { try await send("pool.scrub.create", [object]) }
+    }
+
+    func deleteScrub(id: Int) async throws { try await send("pool.scrub.delete", [id]) }
+
+    func fetchResilver() async throws -> ResilverSettings {
+        struct Raw: Decodable { let begin: String; let end: String; let enabled: Bool; let weekday: [Int] }
+        let raw = try await call(method: "pool.resilver.config", as: Raw.self)
+        return ResilverSettings(enabled: raw.enabled, begin: .init(raw.begin), end: .init(raw.end), days: Set(raw.weekday))
+    }
+
+    func updateResilver(_ settings: ResilverSettings) async throws {
+        try await send("pool.resilver.update", [["enabled": settings.enabled, "begin": settings.begin.text,
+                                                 "end": settings.end.text, "weekday": settings.days.sorted()] as [String: Any]])
     }
 
     // MARK: - Schedule helper

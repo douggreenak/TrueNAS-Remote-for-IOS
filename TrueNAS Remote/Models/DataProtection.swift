@@ -106,8 +106,11 @@ struct RsyncTask: Identifiable {
 // MARK: - Scrub Task
 struct ScrubTask: Identifiable {
     let id: Int
+    let poolID: Int?
     let poolName: String
     let schedule: String
+    let cron: CronSchedule
+    var description = ""
     var enabled: Bool
     var threshold: Int           // days since last scrub to skip
     var lastRun: Date?
@@ -115,4 +118,25 @@ struct ScrubTask: Identifiable {
     var lastRunStatus: TaskRunStatus
     var isRunning: Bool
     var progress: Double?        // 0-1 when running
+}
+
+// MARK: - Resilver Priority
+nonisolated struct ResilverSettings: Equatable, Sendable {
+    struct Clock: Equatable, Sendable {
+        var hour: Int
+        var minute: Int
+
+        /// From "18:00".
+        init(_ text: String) {
+            let parts = text.split(separator: ":").compactMap { Int($0) }
+            hour = parts.first ?? 0
+            minute = parts.count > 1 ? parts[1] : 0
+        }
+        var text: String { String(format: "%02d:%02d", hour, minute) }
+    }
+    var enabled: Bool
+    var begin: Clock
+    var end: Clock
+    /// 1 is Monday.
+    var days: Set<Int>
 }

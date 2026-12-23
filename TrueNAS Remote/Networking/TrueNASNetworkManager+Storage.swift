@@ -42,14 +42,10 @@ extension TrueNASNetworkManager {
                 } else { date = nil }
             }
         }
-        struct Scan: Decodable {
-            let state: String?
-            let endTime: BSONDate?
-        }
         struct Raw: Decodable {
             let id: Int; let name: String; let status: String
             let size: Int64?; let allocated: Int64?; let free: Int64?
-            let scan: Scan?; let topology: Topology?
+            let scan: PoolScan?; let topology: Topology?
         }
 
         let raws = try await call(method: "pool.query", as: [Raw].self)
@@ -116,7 +112,8 @@ extension TrueNASNetworkManager {
                 writeErrors:    allDisks.reduce(0) { $0 + $1.writeErrors },
                 checksumErrors: allDisks.reduce(0) { $0 + $1.checksumErrors },
                 lastScrub:       r.scan?.endTime?.date,
-                lastScrubStatus: r.scan?.state
+                lastScrubStatus: r.scan?.state,
+                scan: r.scan
             )
         }
     }
@@ -124,8 +121,10 @@ extension TrueNASNetworkManager {
     /// Uses pool.scrub.scrub because the job behind pool.scrub is discarded as soon
     /// as it ends, taking any error with it. It is deprecated in 27.0 in favour of
     /// zpool.scrub.run, which 25.10 does not have.
-    func scrubPool(name: String) async throws -> Int {
-        let params = try JSONSerialization.data(withJSONObject: [name, "START"])
+    ///
+    /// `action` is START, PAUSE or STOP; START also resumes.
+    func scrubPool(name: String, action: String = "START") async throws -> Int {
+        let params = try JSONSerialization.data(withJSONObject: [name, action])
         return try await call(method: "pool.scrub.scrub", params: params, as: Int.self)
     }
 
@@ -134,15 +133,32 @@ extension TrueNASNetworkManager {
         struct Raw: Decodable {
             let name: String; let serial: String?; let model: String?
             let size: Int64?
+            let identifier: String?; let description: String?; let type: String?; let bus: String?
+            let rotationrate: Int?; let hddstandby: String?; let advpowermgmt: String?
             // NOTE: disk.query in TrueNAS SCALE 25.x always returns pool=null;
             // pool membership is derived from pool topology in the ViewModel.
         }
         return try await call(method: "disk.query", as: [Raw].self).map { r in
-            Disk(id: r.name, serial: r.serial ?? "—", model: r.model ?? "—",
+            var disk = Disk(id: r.name, serial: r.serial ?? "—", model: r.model ?? "—",
                  size: r.size ?? 0, temperature: nil,
                  poolName: nil, smartStatus: .unknown,
                  readErrors: 0, writeErrors: 0, checksumErrors: 0, smartResults: [])
+            if let identifier = r.identifier {
+                disk.settings = DiskSettings(identifier: identifier, type: r.type, bus: r.bus, rotationRate: r.rotationrate,
+                                             description: r.description ?? "", standby: r.hddstandby ?? "ALWAYS ON",
+                                             powerManagement: r.advpowermgmt ?? "DISABLED")
+            }
+            return disk
         }
+    }
+
+    func updateDisk(identifier: String, _ data: [String: String]) async throws {
+        try await send("disk.update", [identifier, data])
+    }
+
+    /// Erases a disk. The server does not check whether an exported pool is on it.
+    func wipeDisk(name: String, mode: WipeMode) async throws -> Int {
+        try await start("disk.wipe", [name, mode.rawValue])
     }
 
     /// Returns a map of device name → temperature (°C) for all disks.
@@ -180,5 +196,14 @@ extension TrueNASNetworkManager {
             else if let pool = d.exportedZpool { map[d.name] = pool + " (exported)" }
         }
         return map
+    }
+
+    /// Whether the server itself lists the disk as unused, with no trace of any pool.
+    func isDiskUnused(_ name: String) async throws -> Bool {
+        struct Detail: Decodable { let name: String; let importedZpool: String?; let exportedZpool: String? }
+        struct Details: Decodable { let unused: [Detail] }
+        let params = try JSONSerialization.data(withJSONObject: [["type": "UNUSED", "join_partitions": false] as [String: Any]])
+        return try await call(method: "disk.details", params: params, as: Details.self).unused
+            .contains { $0.name == name && $0.importedZpool == nil && $0.exportedZpool == nil }
     }
 }

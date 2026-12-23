@@ -631,6 +631,89 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(undated.expiryLabel, "Expiry unknown")
     }
 
+    func testCronFrequencies() {
+        XCTAssertEqual(CronSchedule(minute: "00", hour: "00", dow: "7").frequency, .weekly)
+        XCTAssertEqual(CronSchedule(dow: "mon,fri").days, [1, 5])
+        XCTAssertEqual(CronSchedule(dow: "0").days, [7])
+        XCTAssertEqual(CronSchedule(minute: "15", hour: "*").frequency, .hourly)
+        XCTAssertEqual(CronSchedule(dom: "1").frequency, .monthly)
+        // What the simple choices would lose must stay as it is.
+        for schedule in [CronSchedule(hour: "*/6"), CronSchedule(month: "1,7"), CronSchedule(dow: "1-5"),
+                         CronSchedule(dom: "1", dow: "1"), CronSchedule(minute: "*/5", hour: "*")] {
+            XCTAssertEqual(schedule.frequency, .custom)
+            var same = schedule
+            same.change(to: .custom)
+            XCTAssertEqual(same, schedule)
+        }
+        var schedule = CronSchedule(minute: "*/5", hour: "*/6", month: "1")
+        schedule.change(to: .monthly)
+        XCTAssertEqual(schedule, CronSchedule(minute: "0", hour: "0", dom: "1"))
+    }
+
+    func testScrubSchedules() async throws {
+        let model = DataProtectionViewModel()
+        await model.refresh()
+        let task = try XCTUnwrap(model.scrubTasks.first)
+        XCTAssertEqual(task.poolID, 1)
+        XCTAssertEqual(task.cron.days, [7])
+        try await model.saveScrub(id: task.id, ["threshold": 10, "schedule": task.cron.parameters])
+        let call = try sent("pool.scrub.update")
+        XCTAssertEqual(call.first as? Int, 1)
+        XCTAssertEqual((call.last as? [String: Any])?["threshold"] as? Int, 10)
+        await model.deleteScrub(task)
+        XCTAssertEqual(try sent("pool.scrub.delete") as NSArray, [1])
+    }
+
+    func testResilverPriority() async throws {
+        var settings = try await network.fetchResilver()
+        XCTAssertEqual(settings.end.text, "09:00")
+        settings.days = [6, 7]
+        settings.begin.hour = 20
+        try await network.updateResilver(settings)
+        XCTAssertEqual(try sent("pool.resilver.update") as NSArray,
+                       [["enabled": true, "begin": "20:00", "end": "09:00", "weekday": [6, 7]] as [String: Any]] as NSArray)
+    }
+
+    func testScrubCanBePausedAndStopped() async throws {
+        let storage = StorageViewModel()
+        await storage.refresh()
+        func backup() throws -> StoragePool { try XCTUnwrap(storage.pools.first { $0.name == "backup-pool" }) }
+        _ = try await network.scrubPool(name: "backup-pool")
+        await storage.refreshScans()
+        XCTAssertEqual(try backup().scan?.isRunning, true)
+        XCTAssertNotNil(try backup().disks.first?.temperature)   // refreshing progress keeps disk details
+        await storage.pauseScrub(of: try backup())
+        XCTAssertEqual(try backup().scan?.isPaused, true)
+        XCTAssertEqual(try sent("pool.scrub.scrub") as NSArray, ["backup-pool", "PAUSE"])
+        await storage.stopScrub(of: try backup())
+        XCTAssertEqual(try backup().scan?.isRunning, false)
+    }
+
+    func testOnlyUnusedDisksCanBeWiped() async throws {
+        DemoServer.jobDuration = 0
+        defer { DemoServer.jobDuration = nil }
+        DemoServer.sentParams["disk.wipe"] = nil
+        let storage = StorageViewModel()
+        await storage.refresh()
+        let used = try XCTUnwrap(storage.disks.first { $0.id == "sda" })
+        await storage.wipe(used, mode: .quick)
+        XCTAssertNil(DemoServer.sentParams["disk.wipe"])
+        XCTAssertEqual(storage.errorMessage, "sda belongs to a pool, so it was not wiped.")
+        let spare = try XCTUnwrap(storage.disks.first { $0.id == "sdg" })
+        await storage.wipe(spare, mode: .zeros)
+        XCTAssertEqual(try sent("disk.wipe") as NSArray, ["sdg", "FULL"])
+    }
+
+    func testDiskSettingsSendOnlyChanges() async throws {
+        let storage = StorageViewModel()
+        await storage.refresh()
+        let old = try XCTUnwrap(storage.disks.first { $0.id == "sda" }?.settings)
+        var new = old
+        new.standby = "30"
+        try await storage.updateDisk(old, to: new)
+        XCTAssertEqual(try sent("disk.update") as NSArray, ["{serial}DEMO-SDA", ["hddstandby": "30"]] as NSArray)
+    }
+
     func testNetworkRatesAreInBits() {
         XCTAssertEqual(NetworkInterface.rate(5_250_000), "42 Mb/s")
         XCTAssertEqual(NetworkInterface.rate(1_250_000_000), "10.0 Gb/s")

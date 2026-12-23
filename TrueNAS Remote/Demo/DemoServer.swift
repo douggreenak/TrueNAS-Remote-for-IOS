@@ -28,6 +28,7 @@ nonisolated enum DemoServer {
     // MARK: - Jobs
 
     private struct DemoJob { let started = Date(); let duration: TimeInterval; var aborted = false; var result: Data? }
+    nonisolated(unsafe) private static var scrubs: [String: (started: Date, paused: Date?, stopped: Bool)] = [:]
     nonisolated(unsafe) private static var lockedDatasets: Set<String> = []
     static let demoKey = String(repeating: "0123456789abcdef", count: 4)
     nonisolated(unsafe) private static var jobs: [Int: DemoJob] = [:]
@@ -202,7 +203,9 @@ nonisolated enum DemoServer {
 
         case "disk.query":
             return ["sda", "sdb", "sdc", "sdd", "sde", "sdf", "sdg"].map {
-                ["name": $0, "serial": "DEMO-\($0.uppercased())", "model": "Demo Disk 8TB", "size": 8 * tib]
+                ["name": $0, "serial": "DEMO-\($0.uppercased())", "model": "Demo Disk 8TB", "size": 8 * tib,
+                 "identifier": "{serial}DEMO-\($0.uppercased())", "description": "", "type": "HDD", "bus": "ATA",
+                 "rotationrate": 7200, "hddstandby": "ALWAYS ON", "advpowermgmt": "DISABLED"]
             }
         case "disk.details":
             let pools = ["sda": "tank", "sdb": "tank", "sdc": "tank", "sdd": "tank",
@@ -331,9 +334,26 @@ nonisolated enum DemoServer {
 
         case "cloudsync.sync":
             return startJob(seconds: 60)
-        case "service.control", "replication.run", "rsynctask.run", "pool.scrub.scrub",
+        case "service.control", "replication.run", "rsynctask.run", "disk.wipe",
              "vm.stop", "vm.restart", "app.start", "app.stop", "app.redeploy":
             return startJob(seconds: 3)
+        case "pool.scrub.scrub":
+            let arguments = params.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String] } ?? []
+            guard let name = arguments.first else { return NSNull() }
+            let action = arguments.count > 1 ? arguments[1] : "START"
+            jobLock.withLock {
+                switch action {
+                case "PAUSE": scrubs[name]?.paused = Date()
+                case "STOP":  scrubs[name]?.stopped = true
+                default:
+                    if let old = scrubs[name], let paused = old.paused, !old.stopped {
+                        scrubs[name] = (old.started + Date().timeIntervalSince(paused), nil, false)
+                    } else { scrubs[name] = (Date(), nil, false) }
+                }
+            }
+            return startJob(seconds: action == "START" ? 20 : 0)
+        case "pool.resilver.config":
+            return ["id": 1, "begin": "18:00", "end": "9:00", "enabled": true, "weekday": [1, 2, 3, 4, 5, 6, 7]] as [String: Any]
         case "core.get_jobs":
             guard let filter = (firstArgument(params) as? [[Any]])?.first else {
                 return jobLock.withLock({ jobs.keys.sorted(by: >) }).flatMap(jobStatus) + serverJobs()
@@ -370,6 +390,19 @@ nonisolated enum DemoServer {
          "dismissed": jobLock.withLock { dismissedAlerts.contains(id) }]
     }
 
+    /// A scrub started from the app takes 20 seconds.
+    private static func scan(_ pool: String) -> [String: Any] {
+        guard let scrub = jobLock.withLock({ scrubs[pool] }) else {
+            return ["function": "SCRUB", "state": "FINISHED", "end_time": date(160), "percentage": 100, "errors": 0,
+                    "pause": NSNull(), "total_secs_left": NSNull()]
+        }
+        let done = min(1, (scrub.paused ?? Date()).timeIntervalSince(scrub.started) / (jobDuration ?? 20))
+        let state = scrub.stopped ? "CANCELED" : done < 1 ? "SCANNING" : "FINISHED"
+        return ["function": "SCRUB", "state": state, "percentage": done * 100, "errors": 0,
+                "end_time": state == "SCANNING" ? NSNull() as Any : date(0),
+                "pause": scrub.paused == nil ? NSNull() as Any : date(0), "total_secs_left": Int((1 - done) * 20)]
+    }
+
     private static func pool(_ id: Int, _ name: String, _ status: String,
                              size: Int64, used: Int64, disks: [String]) -> [String: Any] {
         let children = disks.enumerated().map { i, d in
@@ -377,7 +410,7 @@ nonisolated enum DemoServer {
              "stats": ["read_errors": 0, "write_errors": 0, "checksum_errors": status == "DEGRADED" && i == 0 ? 3 : 0]] as [String: Any]
         }
         return ["id": id, "name": name, "status": status, "size": size, "allocated": used, "free": size - used,
-                "scan": ["state": "FINISHED", "end_time": date(160)],
+                "scan": scan(name),
                 "topology": ["data": [["type": disks.count > 2 ? "RAIDZ1" : "MIRROR", "status": status, "children": children]]]]
     }
 

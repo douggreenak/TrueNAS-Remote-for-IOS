@@ -89,45 +89,8 @@ struct PoolDetailView: View {
                 }
             }
 
-            // ── Last Scrub ───────────────────────────────────────────
-            Section("Maintenance") {
-                if let d = pool.lastScrub {
-                    LabeledContent("Last Scrub") {
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text(d, format: .dateTime.month(.abbreviated).day().year())
-                                .font(.subheadline)
-                            Text(d.formatted(.relative(presentation: .named)))
-                                .font(.caption2).foregroundStyle(.secondary)
-                        }
-                    }
-                } else {
-                    LabeledContent("Last Scrub", value: "Never")
-                }
-                if let s = pool.lastScrubStatus {
-                    HStack {
-                        Text("Scrub Result")
-                        Spacer()
-                        Text(s.capitalized)
-                            .foregroundStyle(s.lowercased().contains("finish") ? Color.green
-                                             : s.lowercased().contains("error") ? Color.red : Color.primary)
-                            .font(.subheadline.weight(.medium))
-                    }
-                }
-                let isScrubbing = vm.scrubbingPoolIDs.contains(pool.id)
-                if isScrubbing {
-                    HStack(spacing: 10) {
-                        ProgressView().controlSize(.small)
-                        Text("Scrub running…")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 2)
-                } else {
-                    Button { showScrubAlert = true } label: {
-                        Label("Start Scrub", systemImage: "wand.and.sparkles")
-                    }
-                    .requires("pool.scrub.scrub")
-                }
-            }
+            // ── Scrub or resilver ────────────────────────────────────
+            maintenance
 
             // ── VDEVs ────────────────────────────────────────────────
             if !livePool.vdevs.isEmpty {
@@ -160,6 +123,69 @@ struct PoolDetailView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("A scrub will check all data on \"\(livePool.name)\" for errors. This may take hours.")
+        }
+    }
+
+    private var maintenance: some View {
+        Section("Maintenance") {
+            if let scan = livePool.scan, scan.isRunning {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("\(scan.name) \(scan.isPaused ? "paused" : "running")")
+                        Spacer()
+                        Text(scan.progressText).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    ProgressView(value: min(max((scan.percentage ?? 0) / 100, 0), 1))
+                }
+                .accessibilityElement(children: .combine)
+                if !scan.isResilver {
+                    if scan.isPaused {
+                        Button("Resume Scrub", systemImage: "play") { Task { await vm.scrub(pool: livePool) } }
+                            .requires("pool.scrub.scrub")
+                    } else {
+                        Button("Pause Scrub", systemImage: "pause") { Task { await vm.pauseScrub(of: livePool) } }
+                            .requires("pool.scrub.scrub")
+                    }
+                    Button("Stop Scrub", systemImage: "stop", role: .destructive) { Task { await vm.stopScrub(of: livePool) } }
+                        .requires("pool.scrub.scrub")
+                }
+            } else {
+                let name = livePool.scan?.name ?? "Scrub"
+                if let date = livePool.lastScrub {
+                    LabeledContent("Last \(name)") {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(date, format: .dateTime.month(.abbreviated).day().year()).font(.subheadline)
+                            Text(date.formatted(.relative(presentation: .named))).font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                } else {
+                    LabeledContent("Last Scrub", value: "Never")
+                }
+                if let state = livePool.lastScrubStatus {
+                    let errors = livePool.scan?.errors ?? 0
+                    LabeledContent("Result") {
+                        Text(errors > 0 ? "\(errors) error\(errors == 1 ? "" : "s")" : state.capitalized)
+                            .foregroundStyle(errors > 0 ? Color.red : state == "FINISHED" ? .green : .secondary)
+                    }
+                }
+                if vm.scrubbingPoolIDs.contains(pool.id) {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text("Starting scrub…").foregroundStyle(.secondary)
+                    }
+                } else {
+                    Button("Start Scrub", systemImage: "wand.and.sparkles") { showScrubAlert = true }
+                        .requires("pool.scrub.scrub")
+                }
+            }
+        }
+        .disabled(vm.isActing)
+        .task(id: livePool.scan?.isRunning == true || vm.scrubbingPoolIDs.contains(pool.id)) {
+            guard livePool.scan?.isRunning == true || vm.scrubbingPoolIDs.contains(pool.id) else { return }
+            while !Task.isCancelled {
+                await vm.refreshScans()
+                try? await Task.sleep(for: .seconds(3))
+            }
         }
     }
 }
