@@ -272,7 +272,7 @@ struct VMwareFields: View {
         Section {
             TextSetting(title: "Host", key: "hostname", draft: $draft, errors: errors, prompt: "Required")
             TextSetting(title: "Username", key: "username", draft: $draft, errors: errors, prompt: "Required")
-            ValidatedField(key: "password", errors: errors) { SecureField("Password", text: $draft.text("password")) }
+            ValidatedField(key: "password", errors: errors) { SecureField("Password", text: $draft.text("password")).notSavedByiOS() }
             Button(isLooking ? "Connecting\u{2026}" : "Find Datastores", systemImage: "magnifyingglass") { Task { await look() } }
                 .disabled(isLooking || ["hostname", "username", "password"].contains { draft.text($0).isEmpty })
         } footer: { if let problem { Text(problem).foregroundStyle(.red) } }

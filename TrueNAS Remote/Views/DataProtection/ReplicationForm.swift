@@ -200,7 +200,7 @@ struct ReplicationFields: View {
                         if draft.text("encryption_key_format") == "HEX" {
                             Text(draft.text("encryption_key")).font(.caption.monospaced()).textSelection(.enabled)
                             Button("Copy Key", systemImage: "doc.on.doc") { UIPasteboard.general.string = draft.text("encryption_key") }
-                        } else { SecureField("Passphrase", text: $draft.text("encryption_key", emptyAsNull: true)) }
+                        } else { SecureField("Passphrase", text: $draft.text("encryption_key", emptyAsNull: true)).notSavedByiOS() }
                     }
                 }
             }
