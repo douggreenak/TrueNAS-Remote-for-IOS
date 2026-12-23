@@ -185,8 +185,8 @@ final class DemoDecodingTests: XCTestCase {
 
     func testOneFailedPartDoesNotHideTheOthers() async {
         var failures = LoadFailures()
-        let good = await attempt { 1 }
-        let bad = await attempt { () throws -> Int in throw NetworkError.rpcError(1, "no permission") }
+        let good = await attempt { @MainActor in 1 }
+        let bad = await attempt { @MainActor () throws -> Int in throw NetworkError.rpcError(1, "no permission") }
         XCTAssertEqual(failures.value("apps", good), 1)
         XCTAssertNil(failures.value("services", bad))
         XCTAssertEqual(failures.items.map(\.section), ["services"])
