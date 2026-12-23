@@ -92,7 +92,7 @@ final class DemoDecodingTests: XCTestCase {
         let apps = try await network.fetchApps()
         XCTAssertEqual(apps.last?.status, .error)
         let users = try await network.fetchUsers()
-        XCTAssertEqual(users.map(\.sudoEnabled), [false, true])
+        XCTAssertEqual(users.map(\.sudoEnabled), [false, false, true])
         let scrubs = try await network.fetchScrubTasks()
         XCTAssertEqual(scrubs.first?.schedule, "Sun at 12:00 AM")
     }
