@@ -58,12 +58,15 @@ final class AccountAccess {
                         "targetextent": "TARGETEXTENT", "global": "GLOBAL"][method.split(separator: ".")[1]] ?? ""
             return ["SHARING_ISCSI_WRITE", "SHARING_ISCSI_\(part)_WRITE"]
         }
+        if method.hasPrefix("sharing.webshare.") || method.hasPrefix("webshare.") { return ["SHARING_WEBSHARE_WRITE"] }
+        if method.hasPrefix("sharing.s3.") || method.hasPrefix("s3.") { return ["SHARING_S3_WRITE"] }
+        if method == "truesearch.query" { return ["READONLY_ADMIN"] }
         if method.hasPrefix("nvmet.") { return ["SHARING_NVME_TARGET_WRITE"] }
         switch method {
         case "service.control":
             let sharing = ["cifs": "SHARING_SMB_WRITE", "nfs": "SHARING_NFS_WRITE",
                            "iscsitarget": "SHARING_ISCSI_WRITE", "ftp": "SHARING_FTP_WRITE",
-                           "nvmet": "SHARING_NVME_TARGET_WRITE", "s3": "SHARING_S3_WRITE"]
+                           "nvmet": "SHARING_NVME_TARGET_WRITE", "s3": "SHARING_S3_WRITE", "webshare": "SHARING_WEBSHARE_WRITE"]
             return Set(["SERVICE_WRITE", service.flatMap { sharing[$0] }].compactMap { $0 })
         case "app.start":                 return ["APPS_WRITE"]
         case "vm.start":                  return ["VM_WRITE"]

@@ -18,6 +18,8 @@ struct ObjectType {
     /// Last changes to what is sent.
     var prepare: (Draft) -> Draft = { $0 }
     var deletionEffects: (Draft) -> [String] = { _ in [] }
+    /// What to show once after saving, taken from the server's answer.
+    var secrets: (Draft) -> IssuedSecrets? = { _ in nil }
 }
 
 /// Creates or edits one object.
@@ -25,14 +27,16 @@ struct ObjectForm<Fields: View>: View {
     let type: ObjectType
     let object: Draft?
     var saved: () async -> Void = {}
+    var issued: (IssuedSecrets) -> Void = { _ in }
     @ViewBuilder let fields: (Binding<Draft>, FormErrors) -> Fields
     @State private var draft: Draft
 
-    init(type: ObjectType, object: Draft?, saved: @escaping () async -> Void = {},
+    init(type: ObjectType, object: Draft?, saved: @escaping () async -> Void = {}, issued: @escaping (IssuedSecrets) -> Void = { _ in },
          @ViewBuilder fields: @escaping (Binding<Draft>, FormErrors) -> Fields) {
         self.type = type
         self.object = object
         self.saved = saved
+        self.issued = issued
         self.fields = fields
         _draft = State(initialValue: object ?? type.blank)
     }
@@ -43,8 +47,8 @@ struct ObjectForm<Fields: View>: View {
         ServerForm(title: object == nil ? "New \(type.name)" : "Edit \(type.name)", submitLabel: object == nil ? "Create" : "Save",
                    shownFields: type.shownFields, canSubmit: !changes.isEmpty && type.isValid(draft), isLong: true) {
             let network = TrueNASNetworkManager.shared
-            if let id = object?["id"].int { try await network.update("\(type.service).update", id: Int(id), type.prepare(changes)) }
-            else { try await network.create("\(type.service).create", type.prepare(changes)) }
+            let answer = try await network.submit("\(type.service).\(object == nil ? "create" : "update")", id: object?["id"].int, type.prepare(changes))
+            if let secrets = type.secrets(answer) { issued(secrets) }
             Notices.shared.show(object == nil ? "\(type.name) created" : "Changes saved")
             await saved()
         } fields: { fields($draft, $0) }
@@ -56,12 +60,17 @@ struct ObjectPage<Fields: View>: View {
     let type: ObjectType
     /// Called after any change, so that pages underneath stay current.
     var changed: () async -> Void = {}
+    /// For a list inside a tab, whose page has its own title and add button.
+    var isAdding: Binding<Bool>?
     @ViewBuilder let fields: (Binding<Draft>, FormErrors) -> Fields
     @State private var objects: [Draft] = []
     @State private var failures = LoadFailures()
     @State private var editing: Edited?
     @State private var pending: PendingAction?
     @State private var problem: String?
+    /// Waits for the form to close, as only one sheet can be open.
+    @State private var waiting: IssuedSecrets?
+    @State private var issued: IssuedSecrets?
 
     private struct Edited: Identifiable {
         let object: Draft?
@@ -89,19 +98,13 @@ struct ObjectPage<Fields: View>: View {
             }
         }
         .tightTop()
-        .navigationTitle(type.plural)
-        .toolbarTitleDisplayMode(.inline)
-        .activityButton()
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button("Add \(type.name)", systemImage: "plus") { editing = Edited(object: nil) }.requires("\(type.service).create")
-            }
-        }
-        .accessNotice("\(type.service).create")
+        .modifier(PageTitle(type: type, isEmbedded: isAdding != nil) { editing = Edited(object: nil) })
         .confirmation($pending)
-        .sheet(item: $editing) { edited in
-            ObjectForm(type: type, object: edited.object, saved: reload, fields: fields)
+        .sheet(item: $editing, onDismiss: { issued = waiting; waiting = nil; isAdding?.wrappedValue = false }) { edited in
+            ObjectForm(type: type, object: edited.object, saved: reload, issued: { waiting = $0 }, fields: fields)
         }
+        .onChange(of: isAdding?.wrappedValue) { _, adding in if adding == true { editing = Edited(object: nil) } }
+        .background { Color.clear.sheet(item: $issued) { IssuedSecretsView(secrets: $0) } }
         .errorAlert($problem)
         .task { await load() }
     }
@@ -139,6 +142,27 @@ struct ObjectPage<Fields: View>: View {
                 } catch { problem = error.localizedDescription }
                 await reload()
             }
+        }
+    }
+}
+
+private struct PageTitle: ViewModifier {
+    let type: ObjectType
+    let isEmbedded: Bool
+    let add: () -> Void
+
+    func body(content: Content) -> some View {
+        if isEmbedded { content } else {
+            content
+                .navigationTitle(type.plural)
+                .toolbarTitleDisplayMode(.inline)
+                .activityButton()
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Add \(type.name)", systemImage: "plus", action: add).requires("\(type.service).create")
+                    }
+                }
+                .accessNotice("\(type.service).create")
         }
     }
 }

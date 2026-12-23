@@ -1000,6 +1000,23 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(try sent("nvmet.subsys.delete") as NSArray, [1, ["force": true]] as NSArray)
     }
 
+    func testS3KeySecretAndGrants() async throws {
+        let answer = try await network.submit("s3.accesskey.create", id: nil, Draft(["name": .string("a")]))
+        let secrets = try XCTUnwrap(ObjectType.s3Key.secrets(answer))
+        XCTAssertEqual(secrets.items.map(\.value), ["DEMOKEY0000000000001", "demo-secret-not-real"])
+        XCTAssertNil(ObjectType.s3Key.secrets(Draft(["access_key": .string("a")])))
+        _ = try await network.submit("s3.accesskey.update", id: 1, Draft(["rotate": .bool(true)]))
+        XCTAssertEqual(try sent("s3.accesskey.update") as NSArray, [1, ["rotate": true]] as NSArray)
+
+        let bucket = Draft(["grants": .array([.object(["principal_type": .string("USER"), "xid": .int(3000), "access": .string("DENY"), "name": .string("alex")])])])
+        XCTAssertEqual(ObjectType.s3Bucket.prepare(bucket)["grants"].array?.first?.object?.keys.sorted(), ["access", "principal_type", "xid"])
+        XCTAssertFalse(ObjectType.s3Bucket.prepare(Draft(["enabled": .bool(true)])).has("grants"))
+        let found = try await network.findFiles(named: "report", in: "/mnt")
+        XCTAssertEqual(found.first?.text("name"), "report.pdf")
+        let query = try XCTUnwrap(try sent("truesearch.query").first as? [String: Any])
+        XCTAssertNotEqual(query["path"] as? String, "/mnt")    // refused by the server
+    }
+
     func testISCSISetupCreatesEverythingOnce() async throws {
         let setup = ISCSISetup(name: "backup", volume: .new(parent: "tank", bytes: 1 << 30), portal: nil,
                                initiators: ["iqn.1993-08.org.example:host1"], startsService: false)

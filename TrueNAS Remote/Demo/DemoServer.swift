@@ -28,6 +28,10 @@ nonisolated enum DemoServer {
                                                        "allow_any_host": false] }
     private static var nvmeHost: [String: Any] { ["id": 1, "hostnqn": "nqn.2014-08.org.nvmexpress:uuid:demo-host", "description": "Hypervisor", "dhchap_key": NSNull(),
                                                   "dhchap_ctrl_key": NSNull(), "dhchap_dhgroup": NSNull(), "dhchap_hash": "SHA-256"] }
+    private static var s3Key: [String: Any] {
+        ["id": 1, "name": "backup-job", "username": "alex", "local": true, "access_key": "DEMOKEY0000000000001", "enabled": true, "expires_at": NSNull(),
+         "manage_buckets": false, "status": "ENABLED"]
+    }
     private static func nvmePort(_ id: Int, _ address: String) -> [String: Any] {
         ["id": id, "index": id, "addr_trtype": "TCP", "addr_trsvcid": 4420, "addr_traddr": address, "addr_adrfam": "IPV4", "enabled": true]
     }
@@ -358,6 +362,26 @@ nonisolated enum DemoServer {
         case "iscsi.global.config":
             return ["id": 1, "basename": "iqn.2005-10.org.freenas.ctl", "isns_servers": [String](), "listen_port": 3260,
                     "pool_avail_threshold": NSNull(), "alua": false, "iser": false] as [String: Any]
+        case "sharing.webshare.query":
+            return [["id": 1, "name": "documents", "path": "/mnt/tank/documents", "enabled": true, "is_home_base": false, "locked": false] as [String: Any]]
+        case "webshare.config":
+            return ["id": 1, "bindip": [String](), "search": true, "passkey": "ENABLED", "groups": [String](), "mcp_enabled": false,
+                    "mcp_allowed_groups": [String](), "mcp_allow_write": false] as [String: Any]
+        case "webshare.bindip_choices": return ["192.0.2.10": "192.0.2.10"]
+        case "truesearch.query":
+            return [["path": "/mnt/tank/documents/report.pdf", "name": "report.pdf", "type": "FILE", "size": 482_133] as [String: Any]]
+        case "sharing.s3.query":
+            let grant: [String: Any] = ["principal_type": "USER", "xid": 3000, "access": "READONLY", "name": "alex"]
+            return [["id": 1, "name": "backups", "dataset": "tank/backups", "layout": "BUCKET", "enabled": true, "owner": "alex", "owner_uid": 3000,
+                     "grants": [grant], "permissions_model": "S3", "versioning": "ENABLED", "object_lock": false, "object_lock_default_mode": NSNull(),
+                     "object_lock_default_days": NSNull(), "locked": false] as [String: Any]]
+        case "s3.accesskey.query": return [Self.s3Key]
+        case "s3.accesskey.create", "s3.accesskey.update":
+            return Self.s3Key.merging(["secret": "demo-secret-not-real"]) { $1 }
+        case "s3.config":
+            return ["id": 1, "listeners": [["address": "0.0.0.0", "port": 9000, "tls": true] as [String: Any]], "servers": 1, "certificate": NSNull(), "region": "",
+                    "log_level": "NOTICE", "global_grants": [[String: Any]](), "managed_root_dataset": "tank/s3"] as [String: Any]
+        case "s3.bindip_choices": return ["0.0.0.0": "0.0.0.0", "192.0.2.10": "192.0.2.10"]
         case "nvmet.subsys.query": return [Self.nvmeSubsystem]
         case "nvmet.namespace.query":
             return [["id": 1, "nsid": 1, "subsys": Self.nvmeSubsystem, "device_type": "ZVOL", "device_path": "zvol/tank/vm-disks", "filesize": NSNull(),

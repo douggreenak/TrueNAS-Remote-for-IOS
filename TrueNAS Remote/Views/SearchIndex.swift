@@ -8,6 +8,8 @@ struct SearchEntry: Identifiable, Hashable {
     var tab: Int?
     /// Other words people use for it.
     var keywords = ""
+    /// The first TrueNAS version that has it, if not all do.
+    var since: Int?
 
     var id: String { "\(section.rawValue).\(title)" }
 
@@ -20,6 +22,8 @@ struct SearchEntry: Identifiable, Hashable {
         .init(title: "NFS Exports", section: .shares, tab: 1, keywords: "unix linux shares clients mounts nfsv4 kerberos"),
         .init(title: "iSCSI", section: .shares, tab: 2, keywords: "targets extents block shares portals initiators chap sessions iqn lun"),
         .init(title: "NVMe-oF", section: .shares, tab: 3, keywords: "nvme over fabrics subsystems namespaces ports hosts nqn tcp rdma"),
+        .init(title: "WebShare", section: .shares, tab: 4, keywords: "browser web files passkey mcp find files", since: 27),
+        .init(title: "S3", section: .shares, tab: 5, keywords: "buckets object storage access keys minio versioning", since: 27),
         .init(title: "Snapshot Tasks", section: .dataProtection, tab: 0, keywords: "periodic schedule backup"),
         .init(title: "Replication", section: .dataProtection, tab: 1, keywords: "backup remote ssh tasks"),
         .init(title: "Cloud Sync", section: .dataProtection, tab: 2, keywords: "backup s3 b2 google drive tasks"),
@@ -51,6 +55,7 @@ struct SearchEntry: Identifiable, Hashable {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return [] }
         let found = all.filter { entry in
+            if let since = entry.since, !AccountAccess.shared.isAtLeast(since) { return false }
             let text = "\(entry.title) \(entry.section.title) \(entry.keywords)"
             return words.allSatisfy { text.localizedStandardContains($0) }
         }
