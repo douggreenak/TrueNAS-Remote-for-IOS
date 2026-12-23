@@ -29,12 +29,16 @@ final class ScreenTourTests: XCTestCase {
         let cloudSync = app.buttons["Cloud Sync"].firstMatch
         XCTAssertTrue(cloudSync.waitForExistence(timeout: 30), app.debugDescription)
         cloudSync.tap()
-        let run = app.buttons["Play"].firstMatch
-        // The button exists before the tab has finished sliding in.
-        let tappable = expectation(for: NSPredicate(format: "exists == true AND isHittable == true"),
-                                   evaluatedWith: run)
-        wait(for: [tappable], timeout: 30)
-        run.tap()
+        // Hidden tabs keep their own Play buttons, and a slow machine may still be
+        // sliding this one in, so wait for whichever one can be tapped.
+        let plays = app.buttons.matching(identifier: "Play")
+        let deadline = Date().addingTimeInterval(30)
+        var run: XCUIElement?
+        repeat {
+            run = plays.allElementsBoundByIndex.first { $0.isHittable }
+        } while run == nil && Date() < deadline
+        XCTAssertNotNil(run, app.debugDescription)
+        run?.tap()
         XCTAssertTrue(app.buttons["Abort"].firstMatch.waitForExistence(timeout: 30))
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "Job"
