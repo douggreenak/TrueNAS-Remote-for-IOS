@@ -412,6 +412,8 @@ final class ScreenTourTests: XCTestCase {
         sleep(1)
         attach("DiskForm", app)
         app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Edit sdg"].waitForNonExistence(timeout: 10))
+        sleep(1)
         wipe.tap()
         app.buttons["Quick"].tap()
         XCTAssertTrue(app.textFields["confirmName"].waitForExistence(timeout: 10), app.debugDescription)
@@ -423,7 +425,8 @@ final class ScreenTourTests: XCTestCase {
     func testScrubScheduleForm() {
         let app = launchDemo()
         open("Data Protection", in: app)
-        hittable("Scrub", in: app)?.tap()
+        // Each tap brings the next tab into view.
+        for tab in ["Cloud Sync", "Rsync", "Scrub"] { hittable(tab, in: app)?.tap(); sleep(1) }
         let row = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Sun at'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
         row.tap()
@@ -438,6 +441,42 @@ final class ScreenTourTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Resilver Priority"].waitForExistence(timeout: 10), app.debugDescription)
         sleep(1)
         attach("ResilverForm", app)
+    }
+
+    @MainActor
+    func testPermissions() {
+        let app = launchDemo()
+        open("Datasets", in: app)
+        app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'media'")).firstMatch.tap()
+        let link = app.buttons["Permissions"]
+        scroll(to: link, in: app)
+        link.tap()
+        let edit = app.buttons["Edit Access List"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 10), app.debugDescription)
+        attach("Permissions", app)
+        scroll(to: edit, in: app)
+        edit.tap()
+        XCTAssertTrue(app.navigationBars["Access List"].waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)
+        attach("AccessList", app)
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'family'")).firstMatch.tap()
+        XCTAssertTrue(app.textFields["entryAccount"].waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)
+        attach("AccessEntry", app)
+        app.navigationBars["family"].buttons.firstMatch.tap()
+        app.buttons["Cancel"].tap()
+
+        let replace = app.buttons["Replace with Unix Permissions"]
+        scroll(to: replace, in: app)
+        replace.tap()
+        let write = app.buttons["Group write"]
+        XCTAssertTrue(write.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(write.isSelected)
+        write.tap()
+        XCTAssertTrue(write.isSelected)
+        attach("UnixPermissions", app)
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Permissions saved"].waitForExistence(timeout: 15), app.debugDescription)
     }
 
     // MARK: - Every page, for looking at

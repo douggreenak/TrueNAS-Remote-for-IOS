@@ -644,6 +644,8 @@ struct DatasetDetailView: View {
                         label: { Label("Encryption", systemImage: "lock") }
                 }
                 if dataset.type == .filesystem {
+                    NavigationLink { PermissionsView(dataset: dataset.id) } label: { Label("Permissions", systemImage: "person.badge.key") }
+                        .disabled(dataset.encryption.isLocked)
                     NavigationLink { QuotasView(dataset: dataset.id) } label: {
                         Label("User and Group Quotas", systemImage: "chart.pie")
                     }

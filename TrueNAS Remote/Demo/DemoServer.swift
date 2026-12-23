@@ -27,8 +27,9 @@ nonisolated enum DemoServer {
 
     // MARK: - Jobs
 
-    private struct DemoJob { let started = Date(); let duration: TimeInterval; var aborted = false; var result: Data? }
+    private struct DemoJob { let started = Date(); var duration: TimeInterval; var aborted = false; var result: Data? }
     nonisolated(unsafe) private static var scrubs: [String: (started: Date, paused: Date?, stopped: Bool)] = [:]
+    nonisolated(unsafe) private static var scrubJobs: [String: Int] = [:]
     nonisolated(unsafe) private static var lockedDatasets: Set<String> = []
     static let demoKey = String(repeating: "0123456789abcdef", count: 4)
     nonisolated(unsafe) private static var jobs: [Int: DemoJob] = [:]
@@ -334,7 +335,7 @@ nonisolated enum DemoServer {
 
         case "cloudsync.sync":
             return startJob(seconds: 60)
-        case "service.control", "replication.run", "rsynctask.run", "disk.wipe",
+        case "service.control", "replication.run", "rsynctask.run", "disk.wipe", "filesystem.setacl", "filesystem.setperm",
              "vm.stop", "vm.restart", "app.start", "app.stop", "app.redeploy":
             return startJob(seconds: 3)
         case "pool.scrub.scrub":
@@ -351,7 +352,40 @@ nonisolated enum DemoServer {
                     } else { scrubs[name] = (Date(), nil, false) }
                 }
             }
-            return startJob(seconds: action == "START" ? 20 : 0)
+            let id = startJob(seconds: action == "START" ? 20 : 0)
+            // The job that started a scrub ends when it is paused or stopped.
+            jobLock.withLock {
+                if action == "START" { scrubJobs[name] = id } else if let running = scrubJobs[name] { jobs[running]?.duration = 0 }
+            }
+            return id
+        case "filesystem.stat":
+            return ["mode": 0o40755, "uid": 0, "gid": 0, "type": "DIRECTORY"]
+        case "filesystem.getacl":
+            // tank/media has an NFSv4 list, tank/work a POSIX one and the rest plain permissions.
+            let path = (params.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [Any] })?.first as? String ?? ""
+            var acl: [String: Any] = ["path": path, "uid": 0, "gid": 0, "user": "root", "group": "root"]
+            if path.hasPrefix("/mnt/tank/media") {
+                acl["acltype"] = "NFS4"; acl["trivial"] = false; acl["aclflags"] = ["autoinherit": false, "protected": false, "defaulted": false]
+                acl["acl"] = nfs4Entries + [
+                    ["tag": "GROUP", "id": 3000, "who": "family", "type": "ALLOW", "perms": ["BASIC": "MODIFY"], "flags": ["BASIC": "INHERIT"]],
+                    ["tag": "USER", "id": 3001, "who": NSNull(), "type": "DENY",
+                     "perms": ["READ_DATA": false, "WRITE_DATA": true, "APPEND_DATA": true, "EXECUTE": false, "DELETE": true],
+                     "flags": ["FILE_INHERIT": true, "DIRECTORY_INHERIT": true, "NO_PROPAGATE_INHERIT": false, "INHERIT_ONLY": false, "INHERITED": false]]]
+            } else if path.hasPrefix("/mnt/tank/work") {
+                acl["acltype"] = "POSIX1E"; acl["trivial"] = false
+                acl["acl"] = [false, true].flatMap { isDefault in
+                    ["USER_OBJ", "GROUP_OBJ", "OTHER"].map { tag in
+                        ["tag": tag, "id": -1, "who": NSNull(), "default": isDefault,
+                         "perms": ["READ": true, "WRITE": tag == "USER_OBJ", "EXECUTE": true]] as [String: Any]
+                    }
+                }
+            } else {
+                acl["acltype"] = "NFS4"; acl["trivial"] = true; acl["acl"] = nfs4Entries
+            }
+            return acl
+        case "filesystem.acltemplate.by_path":
+            return [["id": 1, "builtin": true, "name": "NFS4_OPEN", "acltype": "NFS4", "comment": "", "acl": nfs4Entries],
+                    ["id": 2, "builtin": true, "name": "NFS4_RESTRICTED", "acltype": "NFS4", "comment": "", "acl": Array(nfs4Entries.prefix(2))]]
         case "pool.resilver.config":
             return ["id": 1, "begin": "18:00", "end": "9:00", "enabled": true, "weekday": [1, 2, 3, 4, 5, 6, 7]] as [String: Any]
         case "core.get_jobs":
@@ -388,6 +422,13 @@ nonisolated enum DemoServer {
     private static func alert(_ id: String, _ level: String, _ text: String, _ hoursAgo: Double) -> [String: Any] {
         ["uuid": id, "level": level, "formatted": text, "source": "Demo", "datetime": date(hoursAgo),
          "dismissed": jobLock.withLock { dismissedAlerts.contains(id) }]
+    }
+
+    private static var nfs4Entries: [[String: Any]] {
+        [("owner@", "FULL_CONTROL"), ("group@", "MODIFY"), ("everyone@", "TRAVERSE")].map { tag, basic in
+            ["tag": tag, "id": -1, "who": NSNull(), "type": "ALLOW", "perms": ["BASIC": basic],
+             "flags": ["BASIC": tag == "everyone@" ? "NOINHERIT" : "INHERIT"]]
+        }
     }
 
     /// A scrub started from the app takes 20 seconds.
