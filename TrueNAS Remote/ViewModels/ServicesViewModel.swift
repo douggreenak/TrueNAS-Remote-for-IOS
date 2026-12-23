@@ -50,7 +50,8 @@ class ServicesViewModel {
         actingServiceIDs.insert(service.id)
         defer { actingServiceIDs.remove(service.id) }
         do {
-            try await network.controlService(name: service.name, action: action)
+            let job = try await network.controlService(name: service.name, action: action)
+            try await JobCenter.shared.follow(job, title: "\(action.capitalized) \(service.displayName)")
             let newState: ServiceState = action == "stop" ? .stopped : .running
             if let i = services.firstIndex(where: { $0.id == service.id }) {
                 services[i] = SystemService(id: service.id, name: service.name,
@@ -65,7 +66,9 @@ class ServicesViewModel {
         actingVMIDs.insert(vm.id)
         defer { actingVMIDs.remove(vm.id) }
         do {
-            try await network.controlVM(id: vm.id, action: action)
+            if let job = try await network.controlVM(id: vm.id, action: action) {
+                try await JobCenter.shared.follow(job, title: "\(action.capitalized) \(vm.name)")
+            }
             let newState: VMState = action == "stop" ? .stopped : .running
             if let i = vms.firstIndex(where: { $0.id == vm.id }) {
                 vms[i] = VirtualMachine(id: vm.id, name: vm.name, status: newState,
@@ -82,7 +85,8 @@ class ServicesViewModel {
         actingAppIDs.insert(app.id)
         defer { actingAppIDs.remove(app.id) }
         do {
-            try await network.controlApp(id: app.id, action: action)
+            let job = try await network.controlApp(id: app.id, action: action)
+            try await JobCenter.shared.follow(job, title: "\(action.capitalized) \(app.name)")
             let newStatus: AppStatus = action == "stop" ? .stopped : .running
             if let i = apps.firstIndex(where: { $0.id == app.id }) {
                 apps[i] = InstalledApp(id: app.id, name: app.name, version: app.version,

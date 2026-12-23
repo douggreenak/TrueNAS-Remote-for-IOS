@@ -11,6 +11,7 @@ struct MainTabView: View {
             Tab("Dashboard", systemImage: "gauge.with.dots.needle.bottom.50percent") {
                 NavigationStack { DashboardView() }
                     .toolbarTitleDisplayMode(.inline)
+                    .jobsBar()
             }
             .customizationID("tab.dashboard")
 
@@ -18,24 +19,28 @@ struct MainTabView: View {
                 Tab("Storage", systemImage: "externaldrive.fill") {
                     NavigationStack { StorageRootView() }
                         .toolbarTitleDisplayMode(.inline)
+                        .jobsBar()
                 }
                 .customizationID("tab.storage")
 
                 Tab("Network", systemImage: "network") {
                     NavigationStack { NetworkView() }
                         .toolbarTitleDisplayMode(.inline)
+                        .jobsBar()
                 }
                 .customizationID("tab.network")
 
                 Tab("Shares", systemImage: "folder.fill.badge.person.crop") {
                     NavigationStack { SharesView() }
                         .toolbarTitleDisplayMode(.inline)
+                        .jobsBar()
                 }
                 .customizationID("tab.shares")
 
                 Tab("Data Protection", systemImage: "shield.checkered") {
                     NavigationStack { DataProtectionView() }
                         .toolbarTitleDisplayMode(.inline)
+                        .jobsBar()
                 }
                 .customizationID("tab.dataprotection")
             }
@@ -44,12 +49,14 @@ struct MainTabView: View {
                 Tab("Services", systemImage: "server.rack") {
                     NavigationStack { ServicesView() }
                         .toolbarTitleDisplayMode(.inline)
+                        .jobsBar()
                 }
                 .customizationID("tab.services")
 
                 Tab("Reporting", systemImage: "chart.xyaxis.line") {
                     NavigationStack { ReportingView() }
                         .toolbarTitleDisplayMode(.inline)
+                        .jobsBar()
                 }
                 .customizationID("tab.reporting")
             }
@@ -58,6 +65,7 @@ struct MainTabView: View {
                 Tab("System", systemImage: "gearshape.2.fill") {
                     NavigationStack { SystemView() }
                         .toolbarTitleDisplayMode(.inline)
+                        .jobsBar()
                 }
                 .badge(system.criticalCount > 0 ? system.criticalCount : 0)
                 .customizationID("tab.system")
@@ -65,6 +73,7 @@ struct MainTabView: View {
                 Tab("Settings", systemImage: "wrench.and.screwdriver.fill") {
                     NavigationStack { SettingsView() }
                         .toolbarTitleDisplayMode(.inline)
+                        .jobsBar()
                 }
                 .customizationID("tab.settings")
             }

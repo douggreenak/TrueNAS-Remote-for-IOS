@@ -182,10 +182,12 @@ struct DataProtectionView: View {
                         Task { await vm.runCloudSync(task) }
                     }) {
                         CloudSyncRow(task: task,
-                                     isRunning: vm.runningIDs.contains(task.id)) {
-                            Haptics.impact()
-                            Task { await vm.runCloudSync(task) }
-                        }
+                                     isRunning: vm.runningIDs.contains(task.id),
+                                     onRun: {
+                                         Haptics.impact()
+                                         Task { await vm.runCloudSync(task) }
+                                     },
+                                     onAbort: { Task { await vm.abortCloudSync(task) } })
                     }
                     .compactListRow(isCompactMode)
                 }
@@ -515,6 +517,7 @@ private struct CloudSyncRow: View {
     let task: CloudSyncTask
     let isRunning: Bool
     let onRun: () -> Void
+    let onAbort: () -> Void
     @Environment(\.isCompactMode) private var isCompactMode
 
     private func formatBytes(_ b: Int64) -> String {
@@ -549,6 +552,12 @@ private struct CloudSyncRow: View {
 
             if isRunning {
                 ProgressView().controlSize(.small)
+            } else if task.lastRunStatus == .running {
+                Button { onAbort() } label: {
+                    Image(systemName: "stop.circle.fill").font(.title2).foregroundStyle(.red)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Abort sync")
             } else if task.enabled {
                 Button { onRun() } label: {
                     Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.green)

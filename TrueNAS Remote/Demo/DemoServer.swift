@@ -18,6 +18,38 @@ nonisolated enum DemoServer {
     /// Params of the last call to each method, so tests can check what was sent.
     nonisolated(unsafe) static var sentParams: [String: String] = [:]
 
+    // MARK: - Jobs
+
+    private struct DemoJob { let started = Date(); let duration: TimeInterval; var aborted = false }
+    nonisolated(unsafe) private static var jobs: [Int: DemoJob] = [:]
+    /// Lets tests finish jobs at once or make them fail.
+    nonisolated(unsafe) static var jobDuration: TimeInterval?
+    nonisolated(unsafe) static var jobError: String?
+    private static let jobLock = NSLock()
+
+    private static func startJob(seconds: TimeInterval) -> Int {
+        jobLock.withLock {
+            let id = 101 + jobs.count
+            jobs[id] = DemoJob(duration: jobDuration ?? seconds)
+            return id
+        }
+    }
+
+    private static func jobStatus(_ id: Int) -> [[String: Any]] {
+        guard let job = jobLock.withLock({ jobs[id] }) else { return [] }
+        let done = job.duration <= 0 ? 1 : min(1, Date().timeIntervalSince(job.started) / job.duration)
+        var state = done < 1 ? "RUNNING" : "SUCCESS"
+        if done >= 1, jobError != nil { state = "FAILED" }
+        if job.aborted { state = "ABORTED" }
+        return [["id": id, "state": state, "abortable": true,
+                 "error": state == "FAILED" ? jobError! as Any : NSNull(),
+                 "progress": ["percent": Int(done * 100), "description": "Demo job"]]]
+    }
+
+    private static func firstArgument(_ params: Data?) -> Any? {
+        params.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [Any] }?.first
+    }
+
     static func respond(method: String, params: Data?) throws -> Data {
         sentParams[method] = params.flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
         // Methods that 27.0 does not offer to clients.
@@ -168,10 +200,17 @@ nonisolated enum DemoServer {
                  "event": "AUTHENTICATION", "success": i != 3, "address": "192.0.2.50"] as [String: Any]
             }
 
-        case "service.control":
-            return 101
+        case "cloudsync.sync":
+            return startJob(seconds: 60)
+        case "service.control", "replication.run", "rsynctask.run", "pool.scrub.scrub",
+             "vm.stop", "vm.restart", "app.start", "app.stop", "app.redeploy":
+            return startJob(seconds: 3)
         case "core.get_jobs":
-            return [["id": 101, "state": "SUCCESS"]]
+            let filter = (firstArgument(params) as? [[Any]])?.first
+            return jobStatus(filter?.last as? Int ?? 0)
+        case "core.job_abort":
+            if let id = firstArgument(params) as? Int { jobLock.withLock { jobs[id]?.aborted = true } }
+            return NSNull()
 
         case "reporting.get_data":
             return reporting(params)

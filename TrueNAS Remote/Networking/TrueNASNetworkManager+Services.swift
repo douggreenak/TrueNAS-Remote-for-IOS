@@ -17,13 +17,12 @@ extension TrueNASNetworkManager {
         }
     }
 
-    func controlService(name: String, action: String) async throws {
+    func controlService(name: String, action: String) async throws -> Int {
         // service.start/stop/restart were removed in 27.0. `silent: false` makes a
         // failure raise an error instead of returning false.
         let params = try JSONSerialization.data(withJSONObject:
             [action.uppercased(), name, ["silent": false]] as [Any])
-        let job = try await call(method: "service.control", params: params, as: Int.self)
-        try await waitForJob(job)
+        return try await call(method: "service.control", params: params, as: Int.self)
     }
 
     // MARK: - Virtual Machines
@@ -49,10 +48,16 @@ extension TrueNASNetworkManager {
         }
     }
 
-    func controlVM(id: Int, action: String) async throws {
+    /// Returns a job ID for stop and restart; start and power off finish immediately.
+    func controlVM(id: Int, action: String) async throws -> Int? {
         // params: [vm_id]
         let params = try JSONSerialization.data(withJSONObject: [id])
-        try await call(method: "vm.\(action)", params: params)
+        let method = "vm.\(action)"
+        if action == "stop" || action == "restart" {
+            return try await call(method: method, params: params, as: Int.self)
+        }
+        try await call(method: method, params: params)
+        return nil
     }
 
     // MARK: - Apps
@@ -83,11 +88,11 @@ extension TrueNASNetworkManager {
         }
     }
 
-    func controlApp(id: String, action: String) async throws {
+    func controlApp(id: String, action: String) async throws -> Int {
         // params: [app_id]
         let params = try JSONSerialization.data(withJSONObject: [id])
         // There is no app.restart; app.redeploy recreates the app's containers.
         let method = action == "restart" ? "app.redeploy" : "app.\(action)"
-        try await call(method: method, params: params)
+        return try await call(method: method, params: params, as: Int.self)
     }
 }

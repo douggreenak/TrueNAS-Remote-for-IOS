@@ -20,6 +20,23 @@ final class ScreenTourTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testRunningJobShowsProgress() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demoMode", "YES"]
+        app.launch()
+        open("Data Protection", in: app)
+        app.buttons["Cloud Sync"].firstMatch.tap()
+        let run = app.buttons["Play"].firstMatch
+        XCTAssertTrue(run.waitForExistence(timeout: 5), app.debugDescription)
+        run.tap()
+        XCTAssertTrue(app.buttons["Abort"].firstMatch.waitForExistence(timeout: 5))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Job"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     /// Tabs that don't fit in the iPhone tab bar are listed under "More".
     @MainActor
     private func open(_ screen: String, in app: XCUIApplication) {

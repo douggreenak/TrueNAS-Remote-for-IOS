@@ -87,9 +87,9 @@ extension TrueNASNetworkManager {
         }
     }
 
-    func runReplicationTask(id: Int) async throws {
+    func runReplicationTask(id: Int) async throws -> Int {
         let params = try JSONSerialization.data(withJSONObject: [id])
-        try await call(method: "replication.run", params: params)
+        return try await call(method: "replication.run", params: params, as: Int.self)
     }
 
     // MARK: - Cloud Sync Tasks
@@ -121,9 +121,15 @@ extension TrueNASNetworkManager {
         }
     }
 
-    func runCloudSyncTask(id: Int) async throws {
+    func runCloudSyncTask(id: Int) async throws -> Int {
         let params = try JSONSerialization.data(withJSONObject: [id])
-        try await call(method: "cloudsync.sync", params: params)
+        return try await call(method: "cloudsync.sync", params: params, as: Int.self)
+    }
+
+    /// Stops a sync that is already running, including one started elsewhere.
+    func abortCloudSyncTask(id: Int) async throws {
+        let params = try JSONSerialization.data(withJSONObject: [id])
+        try await call(method: "cloudsync.abort", params: params)
     }
 
     // MARK: - Rsync Tasks
@@ -150,9 +156,9 @@ extension TrueNASNetworkManager {
         }
     }
 
-    func runRsyncTask(id: Int) async throws {
+    func runRsyncTask(id: Int) async throws -> Int {
         let params = try JSONSerialization.data(withJSONObject: [id])
-        try await call(method: "rsynctask.run", params: params)
+        return try await call(method: "rsynctask.run", params: params, as: Int.self)
     }
 
     // MARK: - Scrub Tasks
