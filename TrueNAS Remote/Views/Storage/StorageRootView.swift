@@ -153,12 +153,16 @@ struct PoolRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: isCompactMode ? 5 : 10) {
-            HStack {
-                Image(systemName: "cylinder.split.1x2.fill")
-                    .foregroundStyle(pool.status.color)
-                Text(pool.name).font(.body.weight(.semibold))
-                Spacer()
-                HealthBadge(status: pool.status)
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    name
+                    Spacer()
+                    HealthBadge(status: pool.status)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    name
+                    HealthBadge(status: pool.status)
+                }
             }
             CapacityBar(fraction: pool.usedFraction)
             HStack {
@@ -169,6 +173,13 @@ struct PoolRow: View {
             .font(.caption2).foregroundStyle(.secondary)
         }
         .padding(.vertical, isCompactMode ? 0 : 4)
+    }
+
+    private var name: some View {
+        HStack {
+            Image(systemName: "cylinder.split.1x2.fill").foregroundStyle(pool.status.color)
+            Text(pool.name).font(.body.weight(.semibold))
+        }
     }
 }
 
@@ -184,7 +195,7 @@ struct DiskListRow: View {
                 .frame(width: 24)
 
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
+                WrappingRow {
                     Text(disk.id).font(.body.weight(.medium))
                     if let pool = disk.poolName {
                         Text(pool)
@@ -201,7 +212,7 @@ struct DiskListRow: View {
                     }
                 }
                 Text(disk.model).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                HStack(spacing: 8) {
+                WrappingRow(spacing: 8) {
                     if disk.totalErrors > 0 {
                         InlineLabel("\(disk.totalErrors) error(s)", systemImage: "exclamationmark.triangle.fill")
                             .font(.caption2).foregroundStyle(.orange)
@@ -293,7 +304,7 @@ struct DatasetTreeRow: View {
                         Text(dataset.name)
                             .font(.body.weight(depth == 0 ? .semibold : .regular))
                             .lineLimit(1)
-                        HStack(spacing: 6) {
+                        WrappingRow {
                             Text(formatBytes(dataset.usedBytes))
                                 .font(.caption2).foregroundStyle(.secondary)
                             if dataset.snapshotCount > 0 {

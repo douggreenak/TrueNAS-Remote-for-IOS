@@ -245,7 +245,7 @@ struct DashboardView: View {
                 ForEach(active.prefix(3)) { alert in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Image(systemName: alert.level.icon).foregroundStyle(alert.level.color)
-                        Text(alert.message).font(.caption).lineLimit(2)
+                        Text(alert.message).font(.caption).lineLimit(typeSize.isAccessibilitySize ? 5 : 3)
                         Spacer(minLength: 4)
                         Text(alert.relativeTime).font(.caption2).foregroundStyle(.secondary)
                     }

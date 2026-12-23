@@ -310,7 +310,7 @@ private struct UserRow: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Text(verbatim: "UID \(user.id)").font(.caption2.monospaced()).foregroundStyle(.secondary)
+            Text(verbatim: "UID \(user.id)").font(.caption2.monospaced()).foregroundStyle(.secondary).fixedSize()
         }
         .padding(.vertical, isCompactMode ? 0 : 2)
     }
@@ -323,7 +323,7 @@ private struct GroupRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "person.3.fill").foregroundStyle(.teal).frame(width: 24)
+            Image(systemName: "person.3.fill").foregroundStyle(.teal).frame(minWidth: 24)
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
                     Text(group.name).font(.body.weight(.medium))
@@ -337,7 +337,7 @@ private struct GroupRow: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Text(verbatim: "GID \(group.id)").font(.caption2.monospaced()).foregroundStyle(.secondary)
+            Text(verbatim: "GID \(group.id)").font(.caption2.monospaced()).foregroundStyle(.secondary).fixedSize()
         }
         .padding(.vertical, isCompactMode ? 0 : 2)
     }

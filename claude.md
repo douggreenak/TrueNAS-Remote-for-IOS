@@ -18,6 +18,7 @@
 
 ### Layout and units
 - Use `InlineLabel` for small icon-and-text inside a list row; `Label` there leaves a wide gap and shortens the divider.
+- Use `WrappingRow` rather than `HStack` for badges and figures under a row's title, so large text moves them to a new line instead of splitting them.
 - Add `.tightTop()` to a list or form whose first section has no header.
 - `reporting.get_data` units: interface kilobits/s, disk KiB/s, memory (available, not used) and ARC bytes. Show network speeds with `NetworkInterface.rate`, which takes bytes/s.
 
@@ -75,6 +76,11 @@ Params are a JSON array — `[]` when a method takes no arguments.
 | DataProt | `rsynctask.query` | `[]` | rsync tasks |
 | DataProt | `rsynctask.run` | `[id]` | run rsync now |
 | DataProt | `pool.scrub.query` | `[]` | scrub schedules; `pool` field is Int (ID) in 25.x |
+| DataProt | `pool.scrub.create/update/delete` | `[{…}]` / `[id, {…}]` / `[id]` | one schedule per pool; edit times with `CronSchedule` and `ScheduleEditor` |
+| DataProt | `pool.resilver.config/update` | `[]` / `[{enabled, begin, end, weekday}]` | times are `"HH:MM"` |
+| Storage | `pool.scrub.scrub` | `[name, "START"\|"PAUSE"\|"STOP"]` | job; START also resumes, and its job ends when paused or stopped |
+| Storage | `disk.update` | `[identifier, {…}]` | takes `identifier`, not the device name |
+| Storage | `disk.wipe` | `[name, "QUICK"\|"FULL"\|"FULL_RANDOM"]` | job; check `disk.details` first, as the server does not refuse a disk of an exported pool |
 | Services | `service.query` | `[]` | system services |
 | Services | `service.start` | `[name]` | start service by name |
 | Services | `service.stop` | `[name]` | stop service by name |
@@ -334,14 +340,14 @@ TrueNAS Remote/            (app target; .swift files are picked up automatically
   ./: TrueNAS_RemoteApp
   Demo/: DemoServer
   Jobs/: JobCenter
-  Models/: AuditLog, BootEnvironment, Certificate, Container, DataProtection, Dataset, Disk, HealthSummary, InstalledApp, LiveStats, NetworkInterface, ServerJob, Service, Share, StoragePool, SystemInfo, TrueNASAlert, User, VirtualMachine
+  Models/: AuditLog, BootEnvironment, Certificate, Container, CronSchedule, DataProtection, Dataset, Disk, HealthSummary, InstalledApp, LiveStats, NetworkInterface, ServerJob, Service, Share, StoragePool, SystemInfo, TrueNASAlert, User, VirtualMachine
   Networking/: CertificateTrust, ConnectionMonitor, KeychainManager, ServerEvents, SignIn, TrueNASNetworkManager+DataProtection, TrueNASNetworkManager+Dataset, TrueNASNetworkManager+Jobs, TrueNASNetworkManager+Network, TrueNASNetworkManager+Reporting, TrueNASNetworkManager+Services, TrueNASNetworkManager+Shares, TrueNASNetworkManager+Storage, TrueNASNetworkManager+System, TrueNASNetworkManager
   ViewModels/: DashboardViewModel, DataProtectionViewModel, Feedback, NetworkViewModel, ReportingViewModel, ServicesViewModel, SettingsViewModel, SharesViewModel, StorageViewModel, SystemViewModel, WatchSyncManager
   Views/: AppSection, MainTabView, SearchIndex
   Views/Activity/: ActivityView
-  Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, FeedbackViews, Haptics, InlineLabel, ItemList, JobsBar, OfflineBanner, SegmentBar, ServerForm, SizeField, StatusDot
+  Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, FeedbackViews, Haptics, InlineLabel, ItemList, JobsBar, OfflineBanner, ScheduleEditor, SegmentBar, ServerForm, SizeField, StatusDot, WrappingRow
   Views/Dashboard/: CircularProgressRing, DashboardCardsEditor, DashboardView, TemperatureChartView
-  Views/DataProtection/: DataProtectionView
+  Views/DataProtection/: DataProtectionView, ScrubForms
   Views/Network/: NetworkView
   Views/Reporting/: ReportingView
   Views/Services/: ServicesView

@@ -161,7 +161,7 @@ private struct SMBShareRow: View {
                         .font(.caption).foregroundStyle(.tertiary).lineLimit(1)
                 }
                 if share.readOnly || share.guestOk || share.browsable {
-                    HStack(spacing: 6) {
+                    WrappingRow {
                         if share.readOnly  { Tag("Read-only", color: .orange) }
                         if share.guestOk   { Tag("Guest OK",  color: .yellow) }
                         if share.browsable { Tag("Browsable", color: .blue)   }
@@ -200,7 +200,7 @@ private struct NFSShareRow: View {
                         Text(net).font(.caption2.monospaced()).foregroundStyle(.secondary)
                     }
                 }
-                HStack(spacing: 8) {
+                WrappingRow(spacing: 8) {
                     if share.readOnly { Tag("Read-only", color: .orange) }
                     if share.alldirs  { Tag("All dirs",  color: .blue) }
                     if !share.mapallUser.isEmpty {
