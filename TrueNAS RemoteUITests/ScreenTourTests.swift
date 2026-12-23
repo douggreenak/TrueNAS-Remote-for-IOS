@@ -1,0 +1,37 @@
+import XCTest
+
+/// Visits each top-level screen in demo mode and attaches a screenshot of each.
+final class ScreenTourTests: XCTestCase {
+    private let screens = ["Dashboard", "Storage", "Network", "Shares", "Data Protection",
+                           "Services", "Reporting", "System", "Settings"]
+
+    @MainActor
+    func testScreenTour() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demoMode", "YES"]
+        app.launch()
+        for screen in screens {
+            open(screen, in: app)
+            sleep(2)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = screen
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+    }
+
+    /// Tabs that don't fit in the iPhone tab bar are listed under "More".
+    @MainActor
+    private func open(_ screen: String, in app: XCUIApplication) {
+        let tab = app.tabBars.buttons[screen]
+        if tab.exists { tab.tap(); return }
+        let more = app.tabBars.buttons["More"]
+        if more.exists {
+            more.tap()
+            if !app.staticTexts[screen].firstMatch.waitForExistence(timeout: 2) { more.tap() }
+        }
+        let row = app.staticTexts[screen].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 3), "No way to reach \(screen)")
+        row.tap()
+    }
+}

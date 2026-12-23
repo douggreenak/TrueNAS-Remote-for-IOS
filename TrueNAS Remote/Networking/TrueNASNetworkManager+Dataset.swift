@@ -31,11 +31,6 @@ extension TrueNASNetworkManager {
             let dedupratio:   ZFSDouble?
             let snapshotCount: ZFSCount?
             let comments:     ZFSString?
-            enum CodingKeys: String, CodingKey {
-                case id, name, pool, type, encrypted, locked, children
-                case used, available, referenced, compressratio, dedupratio, comments
-                case snapshotCount = "snapshot_count"
-            }
         }
 
         // Build filter: [filters, options]

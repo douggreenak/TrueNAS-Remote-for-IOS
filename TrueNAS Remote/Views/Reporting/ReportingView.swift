@@ -180,7 +180,8 @@ struct ReportingChartCard: View {
                         // Line
                         ForEach(s.points) { pt in
                             LineMark(x: .value("Time", pt.time),
-                                     y: .value(s.name, pt.value))
+                                     y: .value(s.name, pt.value),
+                                     series: .value("Series", s.name))
                                 .foregroundStyle(color)
                                 .lineStyle(StrokeStyle(lineWidth: 1.5))
                                 .interpolationMethod(.catmullRom)
