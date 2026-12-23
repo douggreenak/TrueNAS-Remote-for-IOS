@@ -30,9 +30,12 @@ final class ScreenTourTests: XCTestCase {
         XCTAssertTrue(cloudSync.waitForExistence(timeout: 30), app.debugDescription)
         cloudSync.tap()
         let run = app.buttons["Play"].firstMatch
-        XCTAssertTrue(run.waitForExistence(timeout: 5), app.debugDescription)
+        // The button exists before the tab has finished sliding in.
+        let tappable = expectation(for: NSPredicate(format: "exists == true AND isHittable == true"),
+                                   evaluatedWith: run)
+        wait(for: [tappable], timeout: 30)
         run.tap()
-        XCTAssertTrue(app.buttons["Abort"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Abort"].firstMatch.waitForExistence(timeout: 30))
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "Job"
         shot.lifetime = .keepAlways
