@@ -67,6 +67,8 @@ struct ReplicationFields: View {
             if let problem { Text(problem).foregroundStyle(.red) }
             else if way != .local, connections.isEmpty { Text("Add an SSH connection first, under Credentials.") }
         }
+        .task { await load() }
+        .task(id: draft["ssh_credentials"]) { await readRemote() }
         Section {
             ForEach(draft.strings("source_datasets"), id: \.self) { Text($0) }
                 .onDelete { offsets in
@@ -115,8 +117,6 @@ struct ReplicationFields: View {
         retention
         encryption
         advanced
-            .task { await load() }
-            .task(id: draft["ssh_credentials"]) { await readRemote() }
     }
 
     @ViewBuilder private var snapshots: some View {

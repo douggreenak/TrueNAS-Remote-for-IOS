@@ -143,6 +143,7 @@ struct S3BucketFields: View {
             ValidatedField(key: "owner", errors: errors) { AccountPicker(title: "Owner", key: "owner", draft: $draft) }
             Toggle("Enabled", isOn: $draft.bool("enabled"))
         } footer: { Text("Names have 3 or more lowercase letters, digits, dots and dashes.") }
+        .task { datasets = Dataset.unlockedNames(in: (try? await TrueNASNetworkManager.shared.fetchDatasets()) ?? [], of: .filesystem) }
         Section {
             ValidatedField(key: "dataset", errors: errors) {
                 if exists {
@@ -191,7 +192,6 @@ struct S3BucketFields: View {
                                                                          set: { draft["permissions_model"] = .string($0 ? "MULTIPROTOCOL" : "S3") }))
             }
         } footer: { Text("For files that are also on an SMB or NFS share. Not possible with object lock.") }
-        .task { datasets = Dataset.unlockedNames(in: (try? await TrueNASNetworkManager.shared.fetchDatasets()) ?? [], of: .filesystem) }
     }
 }
 
@@ -262,6 +262,12 @@ private struct S3ServiceFields: View {
                 draft["listeners"] = .array(listeners + [.object(["address": .string(addresses.first ?? "0.0.0.0"), "port": .int(9000), "tls": .bool(false)])])
             }
         } footer: { if listeners.isEmpty { Text("Programs cannot connect until you add an address.") } }
+        .task {
+            let network = TrueNASNetworkManager.shared
+            addresses = (try? await network.fetchDraft("s3.bindip_choices"))?.values.keys.sorted() ?? []
+            certificates = (try? await network.fetchCertificates()) ?? []
+            datasets = Dataset.unlockedNames(in: (try? await network.fetchDatasets()) ?? [], of: .filesystem)
+        }
         Section {
             ValidatedField(key: "certificate", errors: errors) {
                 ReferencePicker(title: "Certificate", key: "certificate", draft: $draft, options: certificates.map { (Int64($0.id), $0.name) }, none: "Same as the web interface")
@@ -279,12 +285,6 @@ private struct S3ServiceFields: View {
             }
         }
         S3GrantsSection(title: "Access to Every Bucket", footer: "Adds to the access each bucket gives.", key: "global_grants", draft: $draft)
-        .task {
-            let network = TrueNASNetworkManager.shared
-            addresses = (try? await network.fetchDraft("s3.bindip_choices"))?.values.keys.sorted() ?? []
-            certificates = (try? await network.fetchCertificates()) ?? []
-            datasets = Dataset.unlockedNames(in: (try? await network.fetchDatasets()) ?? [], of: .filesystem)
-        }
     }
 
     private func listener(_ index: Int) -> Binding<Draft> {

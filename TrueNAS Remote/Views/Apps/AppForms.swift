@@ -6,9 +6,11 @@ struct AppQuestionFields: View {
     @Binding var answers: Draft
     /// False for a new app, whose settings that cannot be changed later are still open.
     let isEditing: Bool
+    /// The title already shown above, so that a group of the same name does not repeat it.
+    var heading = ""
 
     var body: some View {
-        ForEach(questions.filter { $0.applies(to: answers.values) }, id: \.variable) { AppQuestionField(question: $0, answers: $answers, isEditing: isEditing) }
+        ForEach(questions.filter { $0.applies(to: answers.values) }, id: \.variable) { AppQuestionField(question: $0, answers: $answers, isEditing: isEditing, heading: heading) }
     }
 }
 
@@ -16,11 +18,12 @@ private struct AppQuestionField: View {
     let question: AppQuestion
     @Binding var answers: Draft
     let isEditing: Bool
+    let heading: String
 
     var body: some View {
         if question.schema.type == "dict" {
             if let attrs = question.schema.attrs, !attrs.isEmpty, attrs.contains(where: { $0.schema.hidden != true }) {
-                Text(question.title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
+                if question.title != heading { Text(question.title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4) }
                 AppQuestionFields(questions: attrs, answers: $answers.object(question.variable), isEditing: isEditing)
             }
         } else {
@@ -72,7 +75,7 @@ private struct AppListItems: View {
             let list = answers[question.variable].array ?? []
             ForEach(Array(list.enumerated()), id: \.offset) { index, value in
                 NavigationLink {
-                    Form { AppQuestionFields(questions: [Self.renamed(item)], answers: binding(index), isEditing: false) }
+                    Form { AppQuestionFields(questions: [Self.renamed(item)], answers: binding(index), isEditing: false, heading: item.title) }
                         .tightTop().navigationTitle(item.title).toolbarTitleDisplayMode(.inline)
                 } label: {
                     HStack {
@@ -166,7 +169,7 @@ struct AppConfigForm: View {
             else if schema == nil { Section { ProgressView() } }
             ForEach(groups, id: \.name) { group in
                 Section {
-                    AppQuestionFields(questions: group.questions, answers: $answers, isEditing: isEditing)
+                    AppQuestionFields(questions: group.questions, answers: $answers, isEditing: isEditing, heading: group.name)
                 } header: { Text(group.name) } footer: { if let note = group.note, !note.isEmpty { Text(note) } }
             }
             if !missing.isEmpty { Section { Text("Still needed: \(missing.joined(separator: ", "))").font(.callout).foregroundStyle(.orange) } }

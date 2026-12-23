@@ -39,11 +39,13 @@ struct SSHServiceForm: View {
             } footer: { if draft.bool("passwordauth") { Text("SSH keys are safer than passwords, which can be guessed.") } }
             if draft.bool("passwordauth") {
                 Section {
-                    ValidatedField(key: "password_login_groups", errors: errors) { ChoiceToggles(choices: groups.map { ($0, $0) }, chosen: $draft.strings("password_login_groups")) }
+                    ChoiceToggles(choices: groups.map { ($0, $0) }, chosen: $draft.strings("password_login_groups"))
+                FieldErrorTexts(key: "password_login_groups", errors: errors)
                 } header: { Text("Groups That May Use a Password") } footer: { Text("Users can also be allowed one by one, in their own settings.") }
             }
             Section {
-                ValidatedField(key: "bindiface", errors: errors) { ChoiceToggles(choices: interfaces, chosen: $draft.strings("bindiface")) }
+                ChoiceToggles(choices: interfaces, chosen: $draft.strings("bindiface"))
+                FieldErrorTexts(key: "bindiface", errors: errors)
             } header: { Text("Listen on") } footer: { if draft.strings("bindiface").isEmpty { Text("Every interface.") } }
             Section("Logs and Old Clients") {
                 Picker("SFTP log level", selection: $draft.text("sftp_log_level")) { ForEach(Self.logLevels, id: \.self) { Text($0.isEmpty ? "Default" : $0.capitalized).tag($0) } }

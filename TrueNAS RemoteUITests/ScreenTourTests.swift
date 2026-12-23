@@ -1014,6 +1014,7 @@ final class ScreenTourTests: XCTestCase {
         let add = app.buttons["Add Device"]
         scroll(to: add, in: app)
         attach("VMDetail-below", app)
+        sleep(1)   // a tap while the page still moves only stops it
         add.tap()
         app.buttons["USB Device"].tap()
         XCTAssertTrue(app.navigationBars["New USB Device"].waitForExistence(timeout: 10), app.debugDescription)
@@ -1365,7 +1366,7 @@ final class ScreenTourTests: XCTestCase {
         attach("RoutesInUse", app)
         app.navigationBars.buttons.firstMatch.tap()
         hittable("IPMI", in: app)?.tap()
-        XCTAssertTrue(app.staticTexts["192.0.2.9"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Address, 192.0.2.9"].waitForExistence(timeout: 10), app.debugDescription)
         attach("IPMI", app)
         for _ in 0..<4 where !app.buttons["Read Events"].isHittable { app.swipeUp() }
         app.buttons["Read Events"].tap()
@@ -1602,7 +1603,10 @@ final class ScreenTourTests: XCTestCase {
     private func hittable(_ label: String, in app: XCUIApplication) -> XCUIElement? {
         let match = NSPredicate(format: "label == %@", label)
         for query in [app.buttons.matching(match), app.staticTexts.matching(match)] {
-            if let found = query.allElementsBoundByIndex.first(where: { $0.isHittable }) { return found }
+            // Asking whether something off screen can be tapped fails the test.
+            let screen = app.frame
+            let shown = query.allElementsBoundByIndex.filter { !$0.frame.isEmpty && screen.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+            if let found = shown.first(where: { $0.isHittable }) { return found }
         }
         return nil
     }

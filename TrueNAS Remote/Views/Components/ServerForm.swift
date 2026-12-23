@@ -31,12 +31,23 @@ struct ValidatedField<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             content
-            ForEach(errors.messages(for: key), id: \.self) { message in
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .accessibilityIdentifier("error.\(key)")
-            }
+            FieldErrorTexts(key: key, errors: errors)
+        }
+    }
+}
+
+/// The complaints about one input. On its own for inputs of several rows, which a
+/// `ValidatedField` would squeeze into one.
+struct FieldErrorTexts: View {
+    let key: String
+    let errors: FormErrors
+
+    var body: some View {
+        ForEach(errors.messages(for: key), id: \.self) { message in
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(.red)
+                .accessibilityIdentifier("error.\(key)")
         }
     }
 }

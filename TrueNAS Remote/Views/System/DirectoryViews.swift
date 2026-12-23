@@ -123,7 +123,7 @@ struct DirectoryServicesView: View {
             LabeledContent("Service", value: type.title)
             LabeledContent("Domain", value: domain)
             LabeledContent("Status") {
-                Label(["HEALTHY": "Working", "FAULTED": "Not working", "JOINING": "Joining", "LEAVING": "Leaving", "DISABLED": "Off"][state] ?? "Unknown",
+                InlineLabel(["HEALTHY": "Working", "FAULTED": "Not working", "JOINING": "Joining", "LEAVING": "Leaving", "DISABLED": "Off"][state] ?? "Unknown",
                       systemImage: state == "HEALTHY" ? "checkmark.circle.fill" : state == "FAULTED" ? "exclamationmark.triangle.fill" : "circle")
                     .foregroundStyle(state == "HEALTHY" ? .green : state == "FAULTED" ? .red : .secondary)
             }

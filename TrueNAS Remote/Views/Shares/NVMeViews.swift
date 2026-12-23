@@ -104,11 +104,11 @@ struct NVMeNamespaceFields: View {
             Text(isFixed ? "Disable the namespace and save before moving it elsewhere."
                  : draft.text("device_type") == "FILE" ? "Add a file name to the folder. A file can be enlarged but not shrunk." : "Create a zvol under Datasets first if none is listed.")
         }
+        .task { volumes = Dataset.unlockedNames(in: (try? await TrueNASNetworkManager.shared.fetchDatasets()) ?? [], of: .volume).map { "zvol/\($0)" } }
         Section {
             NumberSetting(title: "Number", key: "nsid", draft: $draft, errors: errors, prompt: "Automatic").disabled(isFixed)
             Toggle("Enabled", isOn: $draft.bool("enabled"))
         }
-        .task { volumes = Dataset.unlockedNames(in: (try? await TrueNASNetworkManager.shared.fetchDatasets()) ?? [], of: .volume).map { "zvol/\($0)" } }
     }
 
     private var gibibytes: Binding<Int?> {
@@ -147,12 +147,12 @@ struct NVMePortFields: View {
             }
             NumberSetting(title: "Port", key: "addr_trsvcid", draft: $draft, errors: errors, prompt: "4420")
         } footer: { Text(isFixed ? "Disable the port and save before changing its address." : "RDMA needs a suitable network card.") }
-        .disabled(isFixed || draft.text("addr_trtype") == "FC")
-        Section { Toggle("Enabled", isOn: $draft.bool("enabled")) }
         .task(id: draft.text("addr_trtype")) {
             let params = try? JSONSerialization.data(withJSONObject: [draft.text("addr_trtype")])
             addresses = (try? await TrueNASNetworkManager.shared.call(method: "nvmet.port.transport_address_choices", params: params, as: Draft.self))?.values.keys.sorted() ?? []
         }
+        .disabled(isFixed || draft.text("addr_trtype") == "FC")
+        Section { Toggle("Enabled", isOn: $draft.bool("enabled")) }
     }
 }
 

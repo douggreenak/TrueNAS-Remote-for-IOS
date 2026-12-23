@@ -202,6 +202,7 @@ struct RsyncFields: View {
             ValidatedField(key: "desc", errors: errors) { TextField("Description", text: $draft.text("desc")) }
             Toggle("Enabled", isOn: $draft.bool("enabled"))
         }
+        .task { connections = await SSHCredential.connections() }
         Section("Other Server") {
             Picker("Connect with", selection: Binding(get: { draft.text("mode") }, set: { mode in
                 draft["mode"] = .string(mode)
@@ -239,7 +240,6 @@ struct RsyncFields: View {
             }
         }
         StringListSection(title: "More Options", prompt: "--exclude=*.tmp", footer: "Passed to rsync as they are.", items: $draft.strings("extra"))
-            .task { connections = await SSHCredential.connections() }
     }
 }
 

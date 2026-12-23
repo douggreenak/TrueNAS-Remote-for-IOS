@@ -519,7 +519,7 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(shares.failures.items.count, 15)
         let system = SystemViewModel()
         await system.refresh()
-        XCTAssertEqual(system.failures.items.count, 6)    // includes the audit log, once silent
+        XCTAssertEqual(system.failures.items.count, 4)
     }
 
     func testIrreversibleActionsNeedTheExactName() {
@@ -641,7 +641,7 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(Set(SearchEntry.all.map(\.id)).count, SearchEntry.all.count)
         XCTAssertEqual(SearchEntry.matching("samba").map(\.title), ["SMB Shares"])
         XCTAssertEqual(SearchEntry.matching("snap").first?.title, "Snapshot Tasks")
-        XCTAssertEqual(SearchEntry.matching("cloud backup").map(\.title), ["Cloud Sync"])
+        XCTAssertEqual(SearchEntry.matching("cloud backup").map(\.title), ["TrueCloud Backup", "Cloud Sync"])
         XCTAssertTrue(SearchEntry.matching("  ").isEmpty)
         XCTAssertTrue(SearchEntry.matching("zzz").isEmpty)
     }

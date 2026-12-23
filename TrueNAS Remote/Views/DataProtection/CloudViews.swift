@@ -141,6 +141,10 @@ struct CloudCredentialFields: View {
                 ForEach(providers) { Text($0.title).tag($0.name) }
             }
         }
+        .task {
+            providers = (try? await TrueNASNetworkManager.shared.fetchCloudProviders()) ?? []
+            keys = ((try? await SSHCredential.all()) ?? []).filter(\.isKeyPair)
+        }
         Section {
             ForEach(fields, id: \.key) { field in input(field, provider) }
         } footer: {
@@ -153,10 +157,6 @@ struct CloudCredentialFields: View {
                 .disabled(isChecking || fields.contains { $0.isMissing(in: provider.wrappedValue) })
         } footer: { if let verdict { Text(verdict.text).foregroundStyle(verdict.isGood ? .green : .red) } }
         .onChange(of: draft["provider"]) { verdict = nil }
-        .task {
-            providers = (try? await TrueNASNetworkManager.shared.fetchCloudProviders()) ?? []
-            keys = ((try? await SSHCredential.all()) ?? []).filter(\.isKeyPair)
-        }
     }
 
     @ViewBuilder private func input(_ field: CloudField, _ provider: Binding<Draft>) -> some View {
@@ -228,6 +228,12 @@ struct CloudTaskFields: View {
                 }
             }
         }
+        .task {
+            let network = TrueNASNetworkManager.shared
+            providers = (try? await network.fetchCloudProviders()) ?? []
+            do { credentials = try await network.call(method: "cloudsync.credentials.query", as: [Draft].self) } catch { problem = error.localizedDescription }
+        }
+        .task(id: "\(draft.text("credentials")) \(provider?.name ?? "")") { await readBuckets() }
         Section {
             ValidatedField(key: "credentials", errors: errors) {
                 ReferencePicker(title: "Account", key: "credentials", draft: $draft,
@@ -287,12 +293,6 @@ struct CloudTaskFields: View {
                 Toggle("Create empty folders", isOn: $draft.bool("create_empty_src_dirs"))
             }
         }
-        .task {
-            let network = TrueNASNetworkManager.shared
-            providers = (try? await network.fetchCloudProviders()) ?? []
-            do { credentials = try await network.call(method: "cloudsync.credentials.query", as: [Draft].self) } catch { problem = error.localizedDescription }
-        }
-        .task(id: "\(draft.text("credentials")) \(provider?.name ?? "")") { await readBuckets() }
     }
 
     private func readBuckets() async {

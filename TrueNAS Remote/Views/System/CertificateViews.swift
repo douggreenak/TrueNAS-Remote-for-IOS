@@ -116,6 +116,7 @@ struct CertificateDetailView: View {
             } footer: { if entry["privatekey"].string != nil { Text("Anyone with the private key can pretend to be this server.") } }
             Section { DestructiveRow(isRequest ? "Delete Signing Request" : "Delete Certificate", systemImage: "trash") { confirmDeletion() }.requires("certificate.delete") }
         }
+        .tightTop()
         .navigationTitle(cert.name)
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
