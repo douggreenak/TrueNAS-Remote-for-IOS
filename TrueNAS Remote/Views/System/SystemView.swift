@@ -18,7 +18,7 @@ struct SystemView: View {
     @Environment(DashboardViewModel.self)  private var dashboard
     @Environment(SettingsViewModel.self)   private var settings
     @Environment(\.isCompactMode)          private var isCompactMode
-    @State private var segment       = 0  // 0=Alerts 1=Boot 2=Users 3=Certs 4=Audit 5=Update 6=Directory 7=SSH 8=Cloud
+    @State private var segment       = 0  // 0=Alerts 1=Boot 2=Users 3=Certs 4=Audit 5=Update 6=Directory 7=SSH 8=Cloud 9=Settings
     @State private var builtSegments : Set<Int> = [0]
 
     private let tabs: [(label: String, icon: String)] = [
@@ -31,6 +31,7 @@ struct SystemView: View {
         ("Directory", "person.2.badge.gearshape.fill"),
         ("SSH",       "terminal.fill"),
         ("Cloud",     "cloud.fill"),
+        ("Settings",  "gearshape.fill"),
     ]
 
     init(title: String = "System", shown: [Int] = Array(0..<6)) {
@@ -123,7 +124,7 @@ struct SystemView: View {
                 AlertsList().opacity(segment == 0 ? 1 : 0).allowsHitTesting(segment == 0)
             }
             if builtSegments.contains(1) {
-                bootEnvsView.opacity(segment == 1 ? 1 : 0).allowsHitTesting(segment == 1)
+                BootEnvironmentsView().opacity(segment == 1 ? 1 : 0).allowsHitTesting(segment == 1)
             }
             if builtSegments.contains(2) {
                 usersView.opacity(segment == 2 ? 1 : 0).allowsHitTesting(segment == 2)
@@ -135,7 +136,7 @@ struct SystemView: View {
                 auditView.opacity(segment == 4 ? 1 : 0).allowsHitTesting(segment == 4)
             }
             if builtSegments.contains(5) {
-                updateView.opacity(segment == 5 ? 1 : 0).allowsHitTesting(segment == 5)
+                UpdatePage().opacity(segment == 5 ? 1 : 0).allowsHitTesting(segment == 5)
             }
             if builtSegments.contains(6) {
                 DirectoryServicesView(lockout: lockout).opacity(segment == 6 ? 1 : 0).allowsHitTesting(segment == 6)
@@ -143,31 +144,13 @@ struct SystemView: View {
             if builtSegments.contains(7) {
                 SSHView().opacity(segment == 7 ? 1 : 0).allowsHitTesting(segment == 7)
             }
+            if builtSegments.contains(9) {
+                SystemSettingsView().opacity(segment == 9 ? 1 : 0).allowsHitTesting(segment == 9)
+            }
             if builtSegments.contains(8) {
                 ObjectPage(type: .cloudCredential, isAdding: $isAddingCloud) { CloudCredentialFields(draft: $0, errors: $1) }
                     .opacity(segment == 8 ? 1 : 0).allowsHitTesting(segment == 8)
             }
-        }
-    }
-
-    // MARK: - Boot Environments
-    private var bootEnvsView: some View {
-        ItemList(items: vm.bootEnvironments, failures: vm.failures, section: "boot environments",
-                 empty: EmptyText("No Boot Environments", icon: "externaldrive.badge.timemachine", detail: "No boot environments found."),
-                 searchText: { [$0.name] },
-                 sorts: [.newest("Newest") { $0.created },
-                         .text("Name") { $0.name },
-                         .largest("Size") { $0.size }],
-                 refresh: { await vm.refresh(force: true) }) { env in
-            BootEnvRow(env: env,
-                       isActivating: vm.activatingEnvID == env.id) {
-                pending = PendingAction(
-                    title: "Activate", target: env.name,
-                    effects: ["The system starts from this boot environment at the next reboot.",
-                              "Settings changed since it was created do not carry back."],
-                    button: "Activate at Next Boot") { Task { await vm.activateBootEnv(env) } }
-            }
-            .requires("boot.environment.activate")
         }
     }
 
@@ -266,104 +249,6 @@ struct SystemView: View {
     // MARK: - Audit Log
     private var auditView: some View {
         AuditLogView(entries: vm.auditLog, failures: vm.failures) { await vm.refresh(force: true) }
-    }
-
-    // MARK: - Update
-    private var updateView: some View {
-        List {
-            Section("Current Installation") {
-                LabeledContent("Version", value: dashboard.systemInfo.version)
-                LabeledContent("Hostname", value: dashboard.systemInfo.hostname)
-                LabeledContent("Platform", value: dashboard.systemInfo.platform)
-                LabeledContent("Serial", value: dashboard.systemInfo.serialNumber)
-            }
-
-            Section("Update Status") {
-                switch dashboard.update {
-                case .unknown:
-                    HStack(spacing: 10) {
-                        ProgressView().controlSize(.small)
-                        Text("Checking for updates…").foregroundStyle(.secondary)
-                    }
-                case .current:
-                    updateRow("checkmark.circle.fill", .green, "Up to date", "No updates available")
-                case .available(let version):
-                    updateRow("arrow.up.circle.fill", .blue, "Update Available", version)
-                    Text("Updates must be applied from the TrueNAS web interface.")
-                        .font(.caption).foregroundStyle(.secondary)
-                case .failed(let reason):
-                    updateRow("exclamationmark.triangle.fill", .orange, "Could not check for updates", reason)
-                    Button("Try Again") { Task { await dashboard.checkForUpdate(force: true) } }
-                }
-            }
-
-            Section("Release Notes") {
-                Text("Visit the TrueNAS documentation for full release notes and upgrade instructions.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .listStyle(.insetGrouped)
-        .task(id: segment) { if segment == 5 { await dashboard.checkForUpdate() } }
-        .refreshable { await dashboard.checkForUpdate(force: true) }
-    }
-
-    private func updateRow(_ icon: String, _ color: Color, _ title: String, _ detail: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).foregroundStyle(color).font(.title2)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline)
-                Text(detail).font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 4)
-    }
-}
-
-// MARK: - Boot Env Row
-private struct BootEnvRow: View {
-    let env: BootEnvironment
-    let isActivating: Bool
-    let onActivate: () -> Void
-    @Environment(\.isCompactMode) private var isCompactMode
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: env.active ? "star.fill" : "star")
-                .foregroundStyle(env.active ? .yellow : .secondary)
-                .frame(width: 20)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(env.name).font(.body.weight(.medium))
-                    if env.active {
-                        Text("Active").font(.caption2.bold())
-                            .foregroundStyle(.green)
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Color.green.opacity(0.12), in: Capsule())
-                    }
-                    if env.keepForever {
-                        Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.orange)
-                    }
-                }
-                HStack(spacing: 10) {
-                    InlineLabel(env.formattedDate, systemImage: "calendar")
-                        .font(.caption).foregroundStyle(.secondary)
-                    InlineLabel(env.formattedSize, systemImage: "internaldrive")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            if !env.active {
-                if isActivating {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Button("Activate") { onActivate() }
-                        .font(.caption.bold())
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                }
-            }
-        }
-        .padding(.vertical, isCompactMode ? 0 : 4)
     }
 }
 

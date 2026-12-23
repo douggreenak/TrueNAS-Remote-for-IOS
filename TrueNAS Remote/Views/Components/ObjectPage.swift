@@ -24,6 +24,17 @@ struct ObjectType {
     var secrets: (Draft) -> IssuedSecrets? = { _ in nil }
     /// Why these changes to an object must not be made, or with nil, why it must not be deleted.
     var refusal: (Draft, Draft?) -> String? = { _, _ in nil }
+    /// Something more that can be done with one, besides editing and deleting.
+    var action: ObjectAction?
+    /// Whether changes run as jobs, which have to be waited for.
+    var isJob = false
+}
+
+/// A job that takes the number of an object.
+struct ObjectAction {
+    let title: String
+    let icon: String
+    let method: String
 }
 
 private struct Refused: LocalizedError {
@@ -57,8 +68,14 @@ struct ObjectForm<Fields: View>: View {
                    shownFields: type.shownFields, canSubmit: !changes.isEmpty && type.isValid(draft), isLong: true) {
             if let object, let reason = type.refusal(object, changes) { throw Refused(reason: reason) }
             let network = TrueNASNetworkManager.shared
-            let answer = try await network.submit("\(type.service).\(object == nil ? "create" : "update")", id: object?["id"].int, type.prepare(changes))
-            if let secrets = type.secrets(answer) { issued(secrets) }
+            let method = "\(type.service).\(object == nil ? "create" : "update")"
+            if type.isJob {
+                let sent = type.prepare(changes).any
+                try await network.sendFollowing(method, object?["id"].int.map { [$0, sent] } ?? [sent], title: "Save \(type.name.lowercased())")
+            } else {
+                let answer = try await network.submit(method, id: object?["id"].int, type.prepare(changes))
+                if let secrets = type.secrets(answer) { issued(secrets) }
+            }
             Notices.shared.show(object == nil ? "\(type.name) created" : "Changes saved")
             await saved()
         } fields: { fields($draft, $0) }
@@ -99,7 +116,11 @@ struct ObjectPage<Fields: View>: View {
                                 Button("Delete", systemImage: "trash", role: .destructive) { confirmDeletion(of: object) }
                                     .requires("\(type.service).delete")
                             }
+                            .swipeActions(edge: .leading) {
+                                if let action = type.action { Button(action.title, systemImage: action.icon) { run(action, on: object) }.tint(.green).requires(action.method) }
+                            }
                             .contextMenu {
+                                if let action = type.action { Button(action.title, systemImage: action.icon) { run(action, on: object) }.requires(action.method) }
                                 Button("Delete", systemImage: "trash", role: .destructive) { confirmDeletion(of: object) }
                                     .requires("\(type.service).delete")
                             }
@@ -142,13 +163,23 @@ struct ObjectPage<Fields: View>: View {
         await changed()
     }
 
+    private func run(_ action: ObjectAction, on object: Draft) {
+        guard let id = object["id"].int else { return }
+        Task {
+            do { try await JobCenter.shared.launch(action.method, JSONSerialization.data(withJSONObject: [id]), title: "\(action.title): \(type.title(object))", then: load) }
+            catch { problem = error.localizedDescription }
+        }
+    }
+
     private func confirmDeletion(of object: Draft) {
         guard let id = object["id"].int else { return }
         if let reason = type.refusal(object, nil) { problem = reason; return }
         pending = PendingAction(title: "Delete \(type.name)", target: type.title(object), effects: type.deletionEffects(object), button: "Delete") {
             Task {
                 do {
-                    try await TrueNASNetworkManager.shared.remove("\(type.service).delete", id: Int(id))
+                    let network = TrueNASNetworkManager.shared
+                    if type.isJob { try await network.sendFollowing("\(type.service).delete", [id], title: "Delete \(type.name.lowercased())") }
+                    else { try await network.remove("\(type.service).delete", id: Int(id)) }
                     Notices.shared.show("\(type.name) deleted")
                 } catch { problem = error.localizedDescription }
                 await reload()

@@ -1081,6 +1081,84 @@ final class ScreenTourTests: XCTestCase {
     }
 
     @MainActor
+    func testSystemUpdateAndBoot() {
+        let app = launchDemo()
+        open("System", in: app)
+        hittable("Update", in: app)?.tap()
+        let install = app.buttons["Install 27.0.1"]
+        XCTAssertTrue(install.waitForExistence(timeout: 10), app.debugDescription)
+        attach("Update", app)
+        install.tap()
+        let form = app.navigationBars["Install 27.0.1"]
+        XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(form.buttons["Install"].isEnabled)
+        app.switches["I have a backup of the configuration"].switches.firstMatch.tap()
+        attach("InstallUpdate", app)
+        form.buttons["Install"].tap()
+        XCTAssertTrue(app.buttons["Restart Now"].waitForExistence(timeout: 25), app.debugDescription)
+        app.buttons["Restart Now"].tap()
+        XCTAssertTrue(app.navigationBars["Restart Server"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("Restart", app)
+        app.navigationBars["Restart Server"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Restart Server"].waitForNonExistence(timeout: 10))
+
+        hittable("Boot Envs", in: app)?.tap()
+        XCTAssertTrue(app.buttons["Actions for 25.10.3"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("BootEnvironments", app)
+        app.buttons["Actions for 25.10.3"].tap()
+        XCTAssertTrue(app.buttons["Use at Next Start"].waitForExistence(timeout: 5), app.debugDescription)
+        attach("BootEnvironmentMenu", app)
+        app.buttons["Clone"].tap()
+        XCTAssertTrue(app.navigationBars["Clone 25.10.3"].waitForExistence(timeout: 10), app.debugDescription)
+        app.navigationBars["Clone 25.10.3"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Clone 25.10.3"].waitForNonExistence(timeout: 10))
+        app.buttons["Boot Disks"].tap()
+        XCTAssertTrue(app.staticTexts["nvme0n1"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("BootDisks", app)
+    }
+
+    @MainActor
+    func testSystemSettings() {
+        let app = launchDemo()
+        open("System", in: app)
+        hittable("Settings", in: app)?.tap()
+        XCTAssertTrue(app.buttons["Web Interface"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("SystemSettings", app)
+        for (row, title) in [("Web Interface", "Web Interface"), ("Region and Usage Reports", "Region and Usage"), ("Console and Messages", "Console"), ("System Log", "System Log"),
+                             ("Kernel", "Kernel"), ("System Dataset", "System Dataset"), ("Self-Encrypting Disks", "Self-Encrypting Disks"), ("Key Server (KMIP)", "Key Server (KMIP)"),
+                             ("Isolated GPUs", "Isolated GPUs"), ("Shut Down", "Shut Down Server")] {
+            for _ in 0..<5 where !app.buttons[row].isHittable { app.swipeUp() }
+            app.buttons[row].tap()
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), app.debugDescription)
+            sleep(1)
+            attach("Settings-\(row)", app)
+            app.navigationBars[title].buttons["Cancel"].tap()
+            XCTAssertTrue(app.navigationBars[title].waitForNonExistence(timeout: 10))
+        }
+        for _ in 0..<5 where !app.buttons["Time Servers"].isHittable { app.swipeDown() }
+        for (page, item) in [("Time Servers", "0.pool.ntp.org"), ("Cron Jobs", "Clean up downloads"), ("Startup and Shutdown Scripts", "Say hello"), ("Tunables", "net.core.somaxconn")] {
+            app.buttons[page].tap()
+            XCTAssertTrue(app.staticTexts[item].waitForExistence(timeout: 10), app.debugDescription)
+            attach("Settings-\(page)", app)
+            app.staticTexts[item].tap()
+            let cancel = app.buttons["Cancel"].firstMatch
+            XCTAssertTrue(cancel.waitForExistence(timeout: 10), app.debugDescription)
+            sleep(1)
+            attach("Settings-\(page)-Form", app)
+            cancel.tap()
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 10))
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(app.buttons[page].waitForExistence(timeout: 10))
+        }
+        app.buttons["Configuration File"].tap()
+        XCTAssertTrue(app.buttons["Save to Files"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("ConfigurationFile", app)
+        app.buttons["Reset to Defaults"].tap()
+        XCTAssertTrue(app.staticTexts["Reset Configuration"].waitForExistence(timeout: 10) || app.navigationBars["Reset Configuration"].exists, app.debugDescription)
+        attach("ConfigurationReset", app)
+    }
+
+    @MainActor
     func testNetworkChanges() {
         let app = launchDemo()
         open("Network", in: app)
@@ -1310,7 +1388,7 @@ final class ScreenTourTests: XCTestCase {
         pages("Credentials", tabs: ["Users", "Certs"], in: app)
         pages("Services", in: app)
         pages("Reporting", in: app)
-        pages("System", tabs: ["Alerts", "Boot Envs", "Audit", "Update"], in: app)
+        pages("System", tabs: ["Alerts", "Boot Envs", "Audit", "Update", "Settings"], in: app)
         pages("App Settings", in: app)
     }
 

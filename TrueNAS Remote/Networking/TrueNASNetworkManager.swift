@@ -374,6 +374,54 @@ actor TrueNASNetworkManager {
         return data
     }
 
+    /// Like `download`, for files too large to hold in memory. The caller owns the file.
+    func downloadFile(_ method: String, _ arguments: [Any], filename: String) async throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let target = folder.appending(path: filename)
+        let params = try JSONSerialization.data(withJSONObject: [method, arguments, filename] as [Any])
+        let answer = try await call(method: "core.download", params: params, as: [JSONValue].self)
+        if DemoServer.isEnabled { try Data("Demo file \(filename)\n".utf8).write(to: target); return target }
+        guard let path = answer.last?.string, path.hasPrefix("/"), let url = URL(string: "https://\(serverAddress)\(path)") else {
+            throw NetworkError.connectionFailed("The server gave no address for the file")
+        }
+        // The first byte comes only once the server has made the file.
+        let (file, response) = try await session.download(for: URLRequest(url: url, timeoutInterval: 900))
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw NetworkError.connectionFailed("The server did not send the file") }
+        try FileManager.default.moveItem(at: file, to: target)
+        return target
+    }
+
+    /// Hands a file to a method that reads one. Returns the number of the job.
+    func upload(_ method: String, _ arguments: [Any] = [], file: Data, filename: String) async throws -> Int {
+        let description = try JSONSerialization.data(withJSONObject: ["method": method, "params": arguments] as [String: Any])
+        if DemoServer.isEnabled { return try await call(method: method, params: Data("[]".utf8), as: Int.self) }
+        let token = try await call(method: "auth.generate_token", params: Data("[60]".utf8), as: String.self)
+        guard let url = URL(string: "https://\(serverAddress)/_upload") else { throw NetworkError.notConfigured }
+        let boundary = UUID().uuidString
+        var request = URLRequest(url: url, timeoutInterval: 300)
+        request.httpMethod = "POST"
+        request.setValue("Token \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        let (data, response) = try await session.upload(for: request, from: Self.multipart(description, file: file, filename: filename, boundary: boundary))
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw NetworkError.connectionFailed(String(data: data.prefix(300), encoding: .utf8).flatMap { $0.isEmpty ? nil : $0 } ?? "The server did not take the file")
+        }
+        struct Answer: Decodable { let job_id: Int }
+        return try JSONDecoder().decode(Answer.self, from: data).job_id
+    }
+
+    /// The server wants the description first and the file second.
+    static func multipart(_ description: Data, file: Data, filename: String, boundary: String) -> Data {
+        let safeName = filename.filter { $0 != "\"" && !$0.isNewline }
+        var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"data\"\r\n\r\n".utf8)
+        body += description
+        body += Data("\r\n--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(safeName)\"\r\nContent-Type: application/octet-stream\r\n\r\n".utf8)
+        body += file
+        body += Data("\r\n--\(boundary)--\r\n".utf8)
+        return body
+    }
+
     private func _open(_ host: String) throws -> URLSessionWebSocketTask {
         // Always use WSS — TrueNAS revokes API keys used over plain (unencrypted) ws://.
         // Strip any existing scheme and re-prefix with wss://.

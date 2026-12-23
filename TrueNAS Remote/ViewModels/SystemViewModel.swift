@@ -12,8 +12,6 @@ class SystemViewModel {
     var isLoading        = false
     var errorMessage     : String?
     var failures = LoadFailures()
-    /// ID of the boot environment currently being activated — row shows spinner during wait.
-    var activatingEnvID  : String?
 
     var activeAlerts: [TrueNASAlert] { alerts.filter { !$0.dismissed }.sorted { $0.level.sortPriority < $1.level.sortPriority } }
     var criticalCount: Int { activeAlerts.filter { $0.level == .critical || $0.level == .error }.count }
@@ -62,20 +60,4 @@ class SystemViewModel {
         if let i = alerts.firstIndex(where: { $0.id == alert.id }) { alerts[i].dismissed = dismissed }
         Notices.shared.show(dismissed ? "Alert dismissed" : "Alert restored")
     }
-
-    func activateBootEnv(_ env: BootEnvironment) async {
-        activatingEnvID = env.id
-        defer { activatingEnvID = nil }
-        do {
-            try await network.activateBootEnvironment(id: env.id)
-            Notices.shared.show("\(env.name) will be used at the next boot")
-            for i in bootEnvironments.indices {
-                let e = bootEnvironments[i]
-                bootEnvironments[i] = BootEnvironment(id: e.id, name: e.name, created: e.created,
-                                                       size: e.size, active: e.id == env.id,
-                                                       keepForever: e.keepForever)
-            }
-        } catch { errorMessage = error.localizedDescription }
-    }
-
 }

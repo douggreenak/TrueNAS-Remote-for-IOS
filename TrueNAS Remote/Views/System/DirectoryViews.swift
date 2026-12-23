@@ -205,6 +205,12 @@ extension TrueNASNetworkManager {
         let id = try await call(method: method, params: params, as: Int.self)
         try await JobCenter.shared.follow(id, title: title)
     }
+
+    /// For methods that are jobs on some versions: waits if the answer is a job's number.
+    @MainActor func sendFollowing(_ method: String, _ params: [Any], title: String) async throws {
+        let answer = try await call(method: method, params: JSONSerialization.data(withJSONObject: params))
+        if let id = try? JSONDecoder().decode(Int.self, from: answer) { try await JobCenter.shared.follow(id, title: title) }
+    }
 }
 
 enum DirectoryType: String, CaseIterable {

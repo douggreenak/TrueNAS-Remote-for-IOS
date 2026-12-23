@@ -120,6 +120,7 @@ extension TrueNASNetworkManager {
             let created: DateBox
             let usedBytes: Int64?   // snake_case → usedBytes via convertFromSnakeCase
             let keep: Bool?
+            let canActivate: Bool?
         }
         let raws = try await call(method: "boot.environment.query", as: [Raw].self)
         return raws.map { r in
@@ -128,7 +129,9 @@ extension TrueNASNetworkManager {
                 name:        r.id,           // id is the human-readable version string
                 created:     r.created.date ?? Date(),
                 size:        r.usedBytes ?? 0,
-                active:      r.activated || (r.active ?? false),
+                isRunning:   r.active ?? false,
+                isNext:      r.activated,
+                canActivate: r.canActivate ?? true,
                 keepForever: r.keep ?? false
             )
         }
