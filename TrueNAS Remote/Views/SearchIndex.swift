@@ -14,7 +14,7 @@ struct SearchEntry: Identifiable, Hashable {
     static let all: [SearchEntry] = [
         .init(title: "Dashboard", section: .dashboard, keywords: "home overview cpu memory ram uptime temperature"),
         .init(title: "Pools", section: .storage, tab: 0, keywords: "zfs vdev raid scrub capacity"),
-        .init(title: "Disks", section: .storage, tab: 1, keywords: "drives hdd ssd nvme smart temperature serial"),
+        .init(title: "Disks", section: .storage, tab: 1, keywords: "drives hdd ssd nvme smart temperature serial wipe erase standby spin down"),
         .init(title: "Datasets", section: .datasets, keywords: "zvol snapshots quota encryption folders"),
         .init(title: "SMB Shares", section: .shares, tab: 0, keywords: "windows cifs samba"),
         .init(title: "NFS Exports", section: .shares, tab: 1, keywords: "unix linux shares"),
@@ -23,7 +23,7 @@ struct SearchEntry: Identifiable, Hashable {
         .init(title: "Replication", section: .dataProtection, tab: 1, keywords: "backup remote ssh tasks"),
         .init(title: "Cloud Sync", section: .dataProtection, tab: 2, keywords: "backup s3 b2 google drive tasks"),
         .init(title: "Rsync", section: .dataProtection, tab: 3, keywords: "backup copy tasks"),
-        .init(title: "Scrub Schedules", section: .dataProtection, tab: 4, keywords: "pool tasks"),
+        .init(title: "Scrub Schedules", section: .dataProtection, tab: 4, keywords: "pool tasks resilver priority"),
         .init(title: "Interfaces", section: .network, tab: 0, keywords: "ip address ethernet vlan bridge lag mac mtu dhcp traffic"),
         .init(title: "Network Configuration", section: .network, tab: 1, keywords: "hostname domain dns nameservers gateway proxy"),
         .init(title: "Static Routes", section: .network, tab: 2, keywords: "gateway routing"),

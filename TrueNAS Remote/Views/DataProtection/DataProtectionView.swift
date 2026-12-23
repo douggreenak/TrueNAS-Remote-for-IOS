@@ -9,6 +9,20 @@ struct DataProtectionView: View {
     @Environment(\.isCompactMode)              private var isCompactMode
     @State private var segment       = 0  // 0=Snapshots 1=Replication 2=Cloud 3=Rsync 4=Scrub
     @State private var builtSegments : Set<Int> = [0]
+    @Environment(StorageViewModel.self)        private var storage
+    @State private var scrubForm     : ScrubSheet?
+    @State private var pending       : PendingAction?
+
+    private enum ScrubSheet: Identifiable {
+        case new, edit(ScrubTask), resilver(ResilverSettings)
+        var id: String {
+            switch self {
+            case .new: "new"
+            case .edit(let task): "edit\(task.id)"
+            case .resilver: "resilver"
+            }
+        }
+    }
 
     private let tabs: [(label: String, icon: String)] = [
         ("Snapshots",   "camera.badge.clock"),
@@ -56,8 +70,27 @@ struct DataProtectionView: View {
                 ToolbarItem(placement: .primaryAction) {
                     if vm.isLoading { ProgressView().controlSize(.small) }
                 }
+                if segment == 4 {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu("Scrub Options", systemImage: "ellipsis") {
+                            Button("Add Schedule", systemImage: "plus") { scrubForm = .new }.requires("pool.scrub.create")
+                            Button("Resilver Priority", systemImage: "gauge.with.dots.needle.67percent") { Task { await openResilver() } }
+                                .requires("pool.resilver.update")
+                        }
+                    }
+                }
             }
             .task { await vm.refresh() }
+            .task(id: segment) { if segment == 4 { await storage.refresh() } }
+            .confirmation($pending)
+            .sheet(item: $scrubForm) { sheet in
+                switch sheet {
+                case .new:
+                    ScrubForm(task: nil, pools: storage.pools.filter { pool in !vm.scrubTasks.contains { $0.poolID == pool.id } }, vm: vm)
+                case .edit(let task):         ScrubForm(task: task, pools: [], vm: vm)
+                case .resilver(let settings): ResilverForm(settings: settings)
+                }
+            }
             .errorAlert(Bindable(vm).errorMessage)
     }
 
@@ -167,8 +200,23 @@ struct DataProtectionView: View {
                  sorts: [.text("Pool") { $0.poolName },
                          .newest("Last Run") { $0.lastRun }],
                  refresh: { await vm.refresh(force: true) }) { task in
-            ScrubRow(task: task)
+            Button { scrubForm = .edit(task) } label: { ScrubRow(task: task).contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .requires("pool.scrub.update")
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button("Delete", systemImage: "trash", role: .destructive) {
+                        pending = PendingAction(title: "Delete Schedule", target: "Scrub of \(task.poolName)",
+                                                effects: ["\(task.poolName) is no longer checked for damaged data unless you start a scrub yourself."],
+                                                button: "Delete Schedule") { Task { await vm.deleteScrub(task) } }
+                    }
+                    .requires("pool.scrub.delete")
+                }
         }
+    }
+
+    private func openResilver() async {
+        do { scrubForm = .resilver(try await TrueNASNetworkManager.shared.fetchResilver()) }
+        catch { vm.errorMessage = error.localizedDescription }
     }
 }
 

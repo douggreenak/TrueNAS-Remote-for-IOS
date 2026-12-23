@@ -382,6 +382,64 @@ final class ScreenTourTests: XCTestCase {
         app.navigationBars["Unlock Dataset"].buttons["Cancel"].tap()
     }
 
+    @MainActor
+    func testScrubControlsAndWipe() {
+        let app = launchDemo()
+        open("Storage", in: app)
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'tank'")).firstMatch.tap()
+        scroll(to: app.buttons["Start Scrub"], in: app)
+        app.buttons["Start Scrub"].tap()
+        app.alerts.buttons["Scrub"].tap()
+        let pause = app.buttons["Pause Scrub"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 15), app.debugDescription)
+        attach("ScrubRunning", app)
+        pause.tap()
+        XCTAssertTrue(app.buttons["Resume Scrub"].waitForExistence(timeout: 15), app.debugDescription)
+        attach("ScrubPaused", app)
+        app.buttons["Stop Scrub"].tap()
+        XCTAssertTrue(app.buttons["Start Scrub"].waitForExistence(timeout: 15), app.debugDescription)
+        app.navigationBars.buttons.firstMatch.tap()
+
+        hittable("Disks", in: app)?.tap()
+        let disk = app.staticTexts["sdg"]
+        scroll(to: disk, in: app)
+        disk.tap()
+        let wipe = app.buttons["Wipe"]
+        scroll(to: wipe, in: app)
+        attach("Disk", app)
+        app.buttons["Edit"].tap()
+        XCTAssertTrue(app.navigationBars["Edit sdg"].waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)
+        attach("DiskForm", app)
+        app.buttons["Cancel"].tap()
+        wipe.tap()
+        app.buttons["Quick"].tap()
+        XCTAssertTrue(app.textFields["confirmName"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.buttons["Wipe Disk"].isEnabled)
+        attach("WipeDisk", app)
+    }
+
+    @MainActor
+    func testScrubScheduleForm() {
+        let app = launchDemo()
+        open("Data Protection", in: app)
+        hittable("Scrub", in: app)?.tap()
+        let row = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Sun at'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+        row.tap()
+        XCTAssertTrue(app.navigationBars["Scrub Schedule"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Sunday"].isSelected)
+        app.buttons["Wednesday"].tap()
+        XCTAssertTrue(app.buttons["Wednesday"].isSelected)
+        attach("ScrubForm", app)
+        app.buttons["Cancel"].tap()
+        app.buttons["Scrub Options"].tap()
+        app.buttons["Resilver Priority"].tap()
+        XCTAssertTrue(app.navigationBars["Resilver Priority"].waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)
+        attach("ResilverForm", app)
+    }
+
     // MARK: - Every page, for looking at
 
     @MainActor
