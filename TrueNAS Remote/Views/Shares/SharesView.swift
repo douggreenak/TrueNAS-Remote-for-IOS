@@ -9,24 +9,29 @@ struct SharesView: View {
     @State private var openedShare: Int?
     @State private var iscsiSheet: ISCSISheet?
     @State private var iscsiPage: ISCSIPage?
+    @State private var nvmeSheet: NVMeSheet?
+    @State private var nvmePage: NVMePage?
 
     private enum ISCSISheet: Int, Identifiable { case setup, target, extent, settings; var id: Int { rawValue } }
+    private enum NVMeSheet: Int, Identifiable { case subsystem, settings; var id: Int { rawValue } }
+    private enum NVMePage { case ports, hosts, sessions }
     private enum ISCSIPage { case portals, initiators, auths, sessions }
     @State private var isConfiguring = false
     @State private var showsSessions = false
     @Environment(SharesViewModel.self)   private var vm
     @Environment(SettingsViewModel.self) private var settings
     @Environment(\.isCompactMode)        private var isCompactMode
-    @State private var segment       = 0   // 0=SMB 1=NFS 2=iSCSI
+    @State private var segment       = 0   // 0=SMB 1=NFS 2=iSCSI 3=NVMe-oF
     @State private var builtSegments : Set<Int> = [0]
 
     private let tabs: [(label: String, icon: String)] = [
         ("SMB",   "pc"),
         ("NFS",   "server.rack"),
         ("iSCSI", "externaldrive.connected.to.line.below.fill"),
+        ("NVMe-oF", "memorychip"),
     ]
 
-    init(title: String = "Shares", shown: [Int] = Array(0..<3)) {
+    init(title: String = "Shares", shown: [Int] = Array(0..<4)) {
         self.title = title
         self.shown = shown
         _segment = State(initialValue: shown[0])
@@ -65,6 +70,16 @@ struct SharesView: View {
                     if vm.isLoading { ProgressView().controlSize(.small) }
                 }
                 ToolbarItem(placement: .primaryAction) {
+                    if segment == 3 {
+                        Menu("Manage NVMe-oF", systemImage: "ellipsis") {
+                            Button("Add Subsystem", systemImage: "plus") { nvmeSheet = .subsystem }.requires("nvmet.subsys.create")
+                            Divider()
+                            Button("Ports", systemImage: "network") { nvmePage = .ports }
+                            Button("Hosts", systemImage: "desktopcomputer") { nvmePage = .hosts }
+                            Button("Sessions", systemImage: "person.2") { nvmePage = .sessions }
+                            Button("NVMe-oF Settings", systemImage: "gearshape") { nvmeSheet = .settings }.requires("nvmet.global.update")
+                        }
+                    }
                     if segment == 2 {
                         Menu("Manage iSCSI", systemImage: "ellipsis") {
                             Button("Guided Setup", systemImage: "wand.and.stars") { iscsiSheet = .setup }.requires("iscsi.target.create")
@@ -106,6 +121,20 @@ struct SharesView: View {
                 case .settings: ISCSIServiceForm()
                 }
             }
+            .sheet(item: $nvmeSheet) { sheet in
+                switch sheet {
+                case .subsystem: ObjectForm(type: .nvmeSubsystem, object: nil, saved: { await vm.refresh(force: true) }) { NVMeSubsystemFields(draft: $0, errors: $1) }
+                case .settings:  NVMeServiceForm()
+                }
+            }
+            .navigationDestination(item: $nvmePage) { page in
+                let refresh: () async -> Void = { await vm.refresh(force: true) }
+                switch page {
+                case .ports:    ObjectPage(type: .nvmePort, changed: refresh) { NVMePortFields(draft: $0, errors: $1) }
+                case .hosts:    ObjectPage(type: .nvmeHost, changed: refresh) { NVMeHostFields(draft: $0, errors: $1) }
+                case .sessions: NVMeSessionsView(subsystems: vm.nvmeSubsystems)
+                }
+            }
             .navigationDestination(item: $iscsiPage) { page in
                 let refresh: () async -> Void = { await vm.refresh(force: true) }
                 switch page {
@@ -130,6 +159,9 @@ struct SharesView: View {
             }
             if builtSegments.contains(2) {
                 iscsiList.opacity(segment == 2 ? 1 : 0).allowsHitTesting(segment == 2)
+            }
+            if builtSegments.contains(3) {
+                nvmeList.opacity(segment == 3 ? 1 : 0).allowsHitTesting(segment == 3)
             }
         }
     }
@@ -167,6 +199,29 @@ struct SharesView: View {
                  sorts: [.text("Path") { $0.path }],
                  refresh: { await vm.refresh(force: true) }) { share in
             NavigationLink { NFSShareDetailView(id: share.id) } label: { NFSShareRow(share: share) }
+        }
+    }
+
+    // MARK: - NVMe-oF
+    private var nvmeList: some View {
+        ListState(isEmpty: vm.nvmeSubsystems.isEmpty, failures: vm.failures, sections: ["NVMe-oF subsystems"],
+                  empty: EmptyText("No NVMe-oF Subsystems", icon: "memorychip", detail: "Subsystems offer zvols and files to other computers as NVMe disks."),
+                  refresh: { await vm.refresh(force: true) }) {
+            List(vm.nvmeSubsystems, id: \.["id"].int) { subsystem in
+                let id = subsystem["id"].int ?? 0
+                let disks = vm.nvmeNamespaces.filter { $0["subsys"].object?["id"]?.int == id }.count
+                NavigationLink { NVMeSubsystemDetailView(id: id) } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "memorychip").foregroundStyle(.blue).frame(width: 24)
+                        Text(subsystem.text("name")).font(.body.weight(.medium))
+                        Spacer()
+                        Text("\(disks) namespace\(disks == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, isCompactMode ? 0 : 4)
+                }
+                .compactListRow(isCompactMode)
+            }
+            .tightTop()
         }
     }
 
@@ -294,16 +349,16 @@ private struct ISCSITargetRow: View {
     @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Image(systemName: "externaldrive.connected.to.line.below").foregroundStyle(.blue)
+        HStack(spacing: 12) {
+            Image(systemName: "externaldrive.connected.to.line.below").foregroundStyle(.blue).frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(target.name).font(.body.weight(.medium))
-                Spacer()
-                Text("\(disks) disk\(disks == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
+                if !target.alias.isEmpty {
+                    Text(target.alias).font(.caption).foregroundStyle(.secondary)
+                }
             }
-            if !target.alias.isEmpty {
-                Text(target.alias).font(.caption).foregroundStyle(.secondary)
-            }
+            Spacer()
+            Text("\(disks) disk\(disks == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
         }
         .padding(.vertical, isCompactMode ? 0 : 2)
     }
@@ -319,7 +374,7 @@ private struct ISCSIExtentRow: View {
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(extent.name).font(.body.weight(.medium))
-                Text(extent.path).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+                Text(extent.path.replacingOccurrences(of: "zvol/", with: "")).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
             if extent.size > 0 { Text(formatBytes(extent.size)).font(.caption).foregroundStyle(.secondary) }

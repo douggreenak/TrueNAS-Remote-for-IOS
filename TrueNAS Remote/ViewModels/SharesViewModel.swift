@@ -12,6 +12,13 @@ class SharesViewModel {
     var iscsiAuths   : [Draft] = []
     /// Which target offers which extent.
     var iscsiLinks   : [Draft] = []
+    var nvmeSubsystems: [Draft] = []
+    var nvmeNamespaces: [Draft] = []
+    var nvmePorts    : [Draft] = []
+    var nvmeHosts    : [Draft] = []
+    /// Which subsystem is reachable at which port, and by which host.
+    var nvmePortLinks: [Draft] = []
+    var nvmeHostLinks: [Draft] = []
     var iscsiBaseName = "iqn.2005-10.org.freenas.ctl"
     var isLoading    = false
     var errorMessage : String?
@@ -50,6 +57,11 @@ class SharesViewModel {
         if let value = failures.value("iSCSI accounts", await a) { iscsiAuths = value }
         if let value = failures.value("iSCSI disks", await l) { iscsiLinks = value }
         if let value = failures.value("iSCSI settings", await g), let name = value["basename"].string { iscsiBaseName = name }
+        for (service, label, list) in [("subsys", "NVMe-oF subsystems", \SharesViewModel.nvmeSubsystems), ("namespace", "NVMe-oF namespaces", \.nvmeNamespaces),
+                                       ("port", "NVMe-oF ports", \.nvmePorts), ("host", "NVMe-oF hosts", \.nvmeHosts),
+                                       ("port_subsys", "NVMe-oF port links", \.nvmePortLinks), ("host_subsys", "NVMe-oF host links", \.nvmeHostLinks)] {
+            if let value = failures.value(label, await attempt { try await network.call(method: "nvmet.\(service).query", as: [Draft].self) }) { self[keyPath: list] = value }
+        }
         if failures.isComplete { lastLoaded = Date() }
     }
 

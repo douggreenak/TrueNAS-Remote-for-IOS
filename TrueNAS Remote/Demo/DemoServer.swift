@@ -24,6 +24,13 @@ nonisolated enum DemoServer {
 
     /// Params of the last call to each method, so tests can check what was sent.
     nonisolated(unsafe) static var sentParams: [String: String] = [:]
+    private static var nvmeSubsystem: [String: Any] { ["id": 1, "name": "fast-vms", "subnqn": "nqn.2011-06.com.truenas:fast-vms", "serial": "8f1d2c3b4a59",
+                                                       "allow_any_host": false] }
+    private static var nvmeHost: [String: Any] { ["id": 1, "hostnqn": "nqn.2014-08.org.nvmexpress:uuid:demo-host", "description": "Hypervisor", "dhchap_key": NSNull(),
+                                                  "dhchap_ctrl_key": NSNull(), "dhchap_dhgroup": NSNull(), "dhchap_hash": "SHA-256"] }
+    private static func nvmePort(_ id: Int, _ address: String) -> [String: Any] {
+        ["id": id, "index": id, "addr_trtype": "TCP", "addr_trsvcid": 4420, "addr_traddr": address, "addr_adrfam": "IPV4", "enabled": true]
+    }
 
     // MARK: - Jobs
 
@@ -351,6 +358,20 @@ nonisolated enum DemoServer {
         case "iscsi.global.config":
             return ["id": 1, "basename": "iqn.2005-10.org.freenas.ctl", "isns_servers": [String](), "listen_port": 3260,
                     "pool_avail_threshold": NSNull(), "alua": false, "iser": false] as [String: Any]
+        case "nvmet.subsys.query": return [Self.nvmeSubsystem]
+        case "nvmet.namespace.query":
+            return [["id": 1, "nsid": 1, "subsys": Self.nvmeSubsystem, "device_type": "ZVOL", "device_path": "zvol/tank/vm-disks", "filesize": NSNull(),
+                     "enabled": true, "locked": false] as [String: Any]]
+        case "nvmet.port.query": return [Self.nvmePort(1, "0.0.0.0"), Self.nvmePort(2, "192.0.2.10")]
+        case "nvmet.port_subsys.query": return [["id": 1, "port": Self.nvmePort(1, "0.0.0.0"), "subsys": Self.nvmeSubsystem] as [String: Any]]
+        case "nvmet.host.query": return [Self.nvmeHost]
+        case "nvmet.host_subsys.query": return [["id": 1, "host": Self.nvmeHost, "subsys": Self.nvmeSubsystem] as [String: Any]]
+        case "nvmet.host.generate_key": return "DHHC-1:01:ZGVtby1vbmx5LW5vdC1hLXJlYWwta2V5LTAwMDAwMDAwMDAwMA==:"
+        case "nvmet.port.transport_address_choices": return ["0.0.0.0": "0.0.0.0", "192.0.2.10": "192.0.2.10"]
+        case "nvmet.global.config":
+            return ["id": 1, "basenqn": "nqn.2011-06.com.truenas", "kernel": true, "ana": false, "rdma": false, "xport_referral": true] as [String: Any]
+        case "nvmet.global.sessions":
+            return [["host_traddr": "192.0.2.80", "hostnqn": "nqn.2014-08.org.nvmexpress:uuid:demo-host", "subsys_id": 1, "port_id": 1, "ctrl": 1] as [String: Any]]
         case "iscsi.global.sessions":
             return [["initiator": "iqn.1993-08.org.example:host1", "initiator_addr": "192.0.2.70", "initiator_alias": "host1",
                      "target": "iqn.2005-10.org.freenas.ctl:vmstore"]]

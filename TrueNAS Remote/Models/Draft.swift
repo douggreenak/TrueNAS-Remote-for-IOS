@@ -111,4 +111,5 @@ extension TrueNASNetworkManager {
     func update(_ method: String, id: Int, _ changes: Draft) async throws { try await send(method, [id, changes.any]) }
     func updateConfig(_ method: String, _ changes: Draft) async throws { try await send(method, [changes.any]) }
     func remove(_ method: String, id: Int) async throws { try await send(method, [id]) }
+    func removeForced(_ method: String, id: Int) async throws { try await send(method, [id, ["force": true]]) }
 }
