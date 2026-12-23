@@ -118,6 +118,7 @@ extension TrueNASNetworkManager {
             let query: [String: Any] = ["path": folder, "recursive": true, "query-filters": [["name", "rin", name]], "query-options": ["limit": 100]]
             found += try await call(method: "truesearch.query", params: JSONSerialization.data(withJSONObject: [query]), as: [Draft].self)
         }
-        return Array(found.prefix(100))
+        var seen = Set<String>()
+        return Array(found.filter { seen.insert($0.text("path")).inserted }.prefix(100))
     }
 }
