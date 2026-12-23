@@ -29,7 +29,6 @@ final class DemoDecodingTests: XCTestCase {
         counts.append(try await network.fetchDatasets().count)
         counts.append(try await network.fetchSnapshots(dataset: "tank/media").count)
         counts.append(try await network.fetchInterfaces().count)
-        counts.append(try await network.fetchStaticRoutes().count)
         counts.append(try await network.fetchSMBShares().count)
         counts.append(try await network.fetchNFSShares().count)
         counts.append(try await network.fetchISCSITargets().count)
@@ -50,6 +49,47 @@ final class DemoDecodingTests: XCTestCase {
         counts.append(try await network.fetchReporting(graph: .cpu).count)
         XCTAssertFalse(counts.contains(0), "A decoder returned nothing: \(counts)")
         _ = try await network.fetchNetworkConfig()
+    }
+
+    @MainActor
+    func testInterfacePayloads() {
+        var bridge = InterfaceForm.blank
+        bridge["bridge_members"] = .array([.string("enp2s0")])
+        let new = InterfaceForm.payload(bridge, addresses: ["192.0.2.20/24", "2001:db8::1/64"], from: nil)
+        XCTAssertEqual(new.text("type"), "BRIDGE")
+        XCTAssertFalse(new.has("name"), "The server picks the name")
+        XCTAssertFalse(new.has("vlan_tag"))
+        XCTAssertFalse(new.has("lag_protocol"))
+        XCTAssertEqual(new["aliases"].array?.count, 2)
+
+        let old = Draft(["id": .string("enp1s0"), "name": .string("enp1s0"), "type": .string("PHYSICAL"), "ipv4_dhcp": .bool(true),
+                         "aliases": .array([]), "state": .object([:])])
+        XCTAssertTrue(InterfaceForm.payload(old, addresses: [], from: old).isEmpty)
+        var edited = old
+        edited["ipv4_dhcp"] = .bool(false)
+        XCTAssertEqual(InterfaceForm.payload(edited, addresses: ["192.0.2.20/24"], from: old).values.keys.sorted(), ["aliases", "ipv4_dhcp"])
+
+        for wrong in ["192.0.2.20", "192.0.2.20/33", "192.0.2/24", "192.0.2.300/24", "x/24", "/24"] { XCTAssertNil(InterfaceForm.alias(wrong), wrong) }
+    }
+
+    @MainActor
+    func testInterfaceChangesAreTestedThenKept() async throws {
+        let changes = InterfaceChanges()
+        await changes.refresh()
+        XCTAssertEqual(changes.stage, .none)
+        try await network.send("interface.update", ["enp1s0", ["mtu": 9000]])
+        await changes.refresh()
+        XCTAssertEqual(changes.stage, .waiting)
+        await changes.test()
+        XCTAssertEqual(changes.losses?.fields, ["ipv4gateway", "nameserver1"], "Asks before it drops the gateway")
+        XCTAssertEqual(changes.stage, .waiting)
+        try await changes.commit()
+        guard case .testing(let until) = changes.stage else { return XCTFail("Not testing") }
+        XCTAssertEqual(until.timeIntervalSinceNow, 60, accuracy: 5)
+        let sent = DemoServer.sentParams["interface.commit"] ?? ""
+        XCTAssertTrue(sent.contains("\"rollback\":true"), sent)
+        await changes.keep()
+        XCTAssertEqual(changes.stage, .none)
     }
 
     func testSnakeCaseFieldsAreDecoded() async throws {

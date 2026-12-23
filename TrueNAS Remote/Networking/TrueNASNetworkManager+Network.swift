@@ -104,14 +104,4 @@ extension TrueNASNetworkManager {
             outboundInterface: r.outboundInterface ?? "—"
         )
     }
-
-    // MARK: - Static Routes
-    func fetchStaticRoutes() async throws -> [StaticRoute] {
-        struct Raw: Decodable {
-            let id: Int; let destination: String; let gateway: String; let description: String
-        }
-        return try await call(method: "staticroute.query", as: [Raw].self)
-            .map { StaticRoute(id: $0.id, destination: $0.destination,
-                               gateway: $0.gateway, description: $0.description) }
-    }
 }

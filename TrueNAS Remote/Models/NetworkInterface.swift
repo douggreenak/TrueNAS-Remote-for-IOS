@@ -90,11 +90,3 @@ struct NetworkConfig {
     var httpProxy: String
     var outboundInterface: String
 }
-
-// MARK: - Static Route
-struct StaticRoute: Identifiable {
-    let id: Int
-    let destination: String
-    let gateway: String
-    let description: String
-}
