@@ -204,6 +204,14 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(system.failures.items.count, 6)    // includes the audit log, once silent
     }
 
+    func testIrreversibleActionsNeedTheExactName() {
+        let action = PendingAction(title: "Delete", target: "auto-1", requiresName: true,
+                                   effects: [], button: "Delete") {}
+        XCTAssertFalse(action.isConfirmed(by: ""))
+        XCTAssertFalse(action.isConfirmed(by: "auto-2"))
+        XCTAssertTrue(action.isConfirmed(by: "auto-1 "))
+    }
+
     private func sent(_ method: String) throws -> [Any] {
         let text = try XCTUnwrap(DemoServer.sentParams[method], "\(method) was not called")
         return try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Any])

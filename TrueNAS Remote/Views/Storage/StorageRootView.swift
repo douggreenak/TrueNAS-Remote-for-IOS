@@ -566,10 +566,7 @@ struct DatasetDetailView: View {
     let vm: StorageViewModel
     @State private var showSnapshot = false
     @State private var snapshotName = ""
-    @State private var snapshotToDelete: Snapshot?
-    @State private var snapshotToRollback: Snapshot?
-    @State private var showDeleteConfirm = false
-    @State private var showRollbackConfirm = false
+    @State private var pending: PendingAction?
 
     private var mySnapshots: [Snapshot] {
         vm.snapshots.filter { $0.dataset == dataset.id }
@@ -629,11 +626,11 @@ struct DatasetDetailView: View {
                         SnapshotRow(snapshot: snap)
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 Button(role: .destructive) {
-                                    snapshotToDelete = snap; showDeleteConfirm = true
+                                    pending = deletion(of: snap)
                                 } label: { Label("Delete", systemImage: "trash") }
                                 .disabled(vm.isActing)
                                 Button {
-                                    snapshotToRollback = snap; showRollbackConfirm = true
+                                    pending = rollback(to: snap)
                                 } label: { Label("Rollback", systemImage: "arrow.uturn.backward.circle") }
                                 .tint(.orange)
                                 .disabled(vm.isActing)
@@ -659,20 +656,22 @@ struct DatasetDetailView: View {
             }
             Button("Cancel", role: .cancel) { }
         }
-        .alert("Delete Snapshot?", isPresented: $showDeleteConfirm) {
-            Button("Delete", role: .destructive) {
-                if let snap = snapshotToDelete { Task { await vm.deleteSnapshot(snap) } }
-            }
-            Button("Cancel", role: .cancel) { }
-        } message: { Text("This will permanently delete \"\(snapshotToDelete?.name ?? "")\".")  }
-        .alert("Rollback to Snapshot?", isPresented: $showRollbackConfirm) {
-            Button("Rollback", role: .destructive) {
-                if let snap = snapshotToRollback { Task { await vm.rollbackSnapshot(snap) } }
-            }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("Rolling back to \"\(snapshotToRollback?.name ?? "")\" will discard all data written after that snapshot.")
-        }
+        .confirmation($pending)
+    }
+
+    private func deletion(of snap: Snapshot) -> PendingAction {
+        PendingAction(title: "Delete Snapshot", target: snap.name, requiresName: true,
+                      effects: ["The snapshot of \(snap.dataset) taken \(snap.created.formatted()) is destroyed.",
+                                "Files that only this snapshot still holds are lost."],
+                      button: "Delete Snapshot") { Task { await vm.deleteSnapshot(snap) } }
+    }
+
+    private func rollback(to snap: Snapshot) -> PendingAction {
+        PendingAction(title: "Roll Back", target: snap.name, requiresName: true,
+                      effects: ["\(snap.dataset) returns to how it was \(snap.created.formatted()).",
+                                "Everything written to it since then is lost.",
+                                "The server refuses if newer snapshots exist."],
+                      button: "Roll Back") { Task { await vm.rollbackSnapshot(snap) } }
     }
 
     private func formatBytes(_ b: Int64) -> String {

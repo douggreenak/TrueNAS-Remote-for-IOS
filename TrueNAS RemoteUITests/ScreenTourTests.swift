@@ -74,6 +74,22 @@ final class ScreenTourTests: XCTestCase {
         add(shot)
     }
 
+    @MainActor
+    func testDisablingAShareAsksFirst() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demoMode", "YES"]
+        app.launch()
+        open("Shares", in: app)
+        let toggle = app.switches.firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), app.debugDescription)
+        toggle.tap()
+        XCTAssertTrue(app.buttons["Disable Share"].waitForExistence(timeout: 5))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Confirm"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     /// Tabs that don't fit in the iPhone tab bar are listed under "More".
     @MainActor
     private func open(_ screen: String, in app: XCUIApplication) {

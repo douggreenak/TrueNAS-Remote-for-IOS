@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SharesView: View {
+    @State private var pending: PendingAction?
     @Environment(SharesViewModel.self)   private var vm
     @Environment(SettingsViewModel.self) private var settings
     @Environment(\.isCompactMode)        private var isCompactMode
@@ -33,6 +34,7 @@ struct SharesView: View {
             }
             .navigationTitle("Shares")
             .loadFailures(vm.failures)
+            .confirmation($pending)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -111,7 +113,15 @@ struct SharesView: View {
                     SMBShareRow(share: share,
                                 isToggling: vm.togglingShareIDs.contains(share.id)) {
                         Haptics.impact(.light)
-                        Task { await vm.toggleSMB(share: share) }
+                        if share.enabled {
+                            pending = PendingAction(
+                                title: "Disable Share", target: share.name,
+                                effects: ["\(share.path) stops being shared over SMB.",
+                                          "Anyone connected to it is disconnected."],
+                                button: "Disable Share") { Task { await vm.toggleSMB(share: share) } }
+                        } else {
+                            Task { await vm.toggleSMB(share: share) }
+                        }
                     }
                     .compactListRow(isCompactMode)
                 }
