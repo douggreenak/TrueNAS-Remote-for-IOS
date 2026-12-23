@@ -25,7 +25,6 @@ struct NetworkView: View {
                 guard segment < tabs.count - 1 else { return .ignored }
                 segment += 1; return .handled
             }
-            .pageLoading(vm.isLoading && vm.interfaces.isEmpty)
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     tabBar
@@ -33,7 +32,7 @@ struct NetworkView: View {
                 }
             }
             .navigationTitle("Network")
-            .loadFailures(vm.failures)
+            .loadFailures(vm.failures, shownInPlace: ["interfaces", "static routes"])
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -103,22 +102,14 @@ struct NetworkView: View {
 
     // MARK: - Interfaces
     private var interfacesList: some View {
-        Group {
-            if vm.isLoading && vm.interfaces.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if vm.interfaces.isEmpty {
-                ContentUnavailableView("No Interfaces",
-                    systemImage: "network.slash",
-                    description: Text("No network interfaces found."))
-            } else {
-                List(vm.interfaces) { iface in
-                    NavigationLink(destination: InterfaceDetailView(interface: iface)) {
-                        InterfaceRow(interface: iface)
-                    }
-                    .compactListRow(isCompactMode)
-                }
-                .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh(force: true) }
+        ItemList(items: vm.interfaces, failures: vm.failures, section: "interfaces",
+                 empty: EmptyText("No Interfaces", icon: "network.slash", detail: "No network interfaces found."),
+                 searchText: { [$0.name, $0.macAddress] + $0.ipv4Addresses + $0.ipv6Addresses },
+                 sorts: [.text("Name") { $0.name },
+                         SortOption(name: "Connected First") { $0.linkState && !$1.linkState }],
+                 refresh: { await vm.refresh(force: true) }) { iface in
+            NavigationLink(destination: InterfaceDetailView(interface: iface)) {
+                InterfaceRow(interface: iface)
             }
         }
     }
@@ -202,29 +193,23 @@ struct NetworkView: View {
 
     // MARK: - Static Routes
     private var routesList: some View {
-        Group {
-            if vm.isLoading && vm.staticRoutes.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if vm.staticRoutes.isEmpty {
-                ContentUnavailableView("No Static Routes",
-                    systemImage: "arrow.triangle.branch",
-                    description: Text("No static routes configured."))
-            } else {
-                List(vm.staticRoutes) { route in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(route.destination).font(.body.monospaced())
-                            Spacer()
-                            Text("via \(route.gateway)").font(.caption.monospaced()).foregroundStyle(.secondary)
-                        }
-                        if !route.description.isEmpty {
-                            Text(route.description).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 2)
+        ItemList(items: vm.staticRoutes, failures: vm.failures, section: "static routes",
+                 empty: EmptyText("No Static Routes", icon: "arrow.triangle.branch", detail: "No static routes configured."),
+                 searchText: { [$0.destination, $0.gateway, $0.description] },
+                 sorts: [.text("Destination") { $0.destination },
+                         .text("Gateway") { $0.gateway }],
+                 refresh: { await vm.refresh(force: true) }) { route in
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(route.destination).font(.body.monospaced())
+                    Spacer()
+                    Text("via \(route.gateway)").font(.caption.monospaced()).foregroundStyle(.secondary)
                 }
-                .listStyle(.insetGrouped)
+                if !route.description.isEmpty {
+                    Text(route.description).font(.caption).foregroundStyle(.secondary)
+                }
             }
+            .padding(.vertical, 2)
         }
     }
 }

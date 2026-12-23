@@ -5,7 +5,6 @@ struct StorageRootView: View {
     @Environment(SettingsViewModel.self) private var settings
     @Environment(\.isCompactMode)        private var isCompactMode
     @State private var segment           = 0   // 0=Pools 1=Disks 2=Datasets
-    @State private var diskSearch        = ""
     @State private var collapsedDatasets : Set<String> = []
     @State private var builtSegments     : Set<Int>    = [0]
 
@@ -35,19 +34,14 @@ struct StorageRootView: View {
                 guard segment < tabs.count - 1 else { return .ignored }
                 segment += 1; return .handled
             }
-            .pageLoading(vm.isLoading && vm.pools.isEmpty && vm.disks.isEmpty)
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     tabBar
-                    // Search bar only for Disks tab — pinned below tab bar (no layout jump)
-                    if segment == 1 {
-                        DiskSearchBar(text: $diskSearch)
-                    }
                     Divider()
                 }
             }
             .navigationTitle("Storage")
-            .loadFailures(vm.failures)
+            .loadFailures(vm.failures, shownInPlace: ["pools", "disks", "datasets"])
             .reload(on: "pool.query") { await vm.refresh(force: true) }
             .accessNotice("pool.scrub.scrub", "pool.snapshot.create", "pool.snapshot.delete")
             .toolbarTitleDisplayMode(.inline)
@@ -63,7 +57,6 @@ struct StorageRootView: View {
             .alert("Error", isPresented: .constant(vm.errorMessage != nil)) {
                 Button("OK") { vm.errorMessage = nil }
             } message: { Text(vm.errorMessage ?? "") }
-            .onChange(of: segment) { _, _ in diskSearch = "" }
     }
 
     @ViewBuilder private var tabContent: some View {
@@ -127,115 +120,54 @@ struct StorageRootView: View {
 
     // MARK: - Pools
     private var poolsList: some View {
-        Group {
-            if vm.isLoading && vm.pools.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if vm.pools.isEmpty {
-                ContentUnavailableView("No Pools",
-                    systemImage: "externaldrive.badge.questionmark",
-                    description: Text("Configure your server in Settings."))
-            } else {
-                List(vm.pools) { pool in
-                    NavigationLink(destination: PoolDetailView(pool: pool)) {
-                        PoolRow(pool: pool)
-                    }
-                    .compactListRow(isCompactMode)
-                }
-                .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh(force: true) }
+        ItemList(items: vm.pools, failures: vm.failures, section: "pools",
+                 empty: EmptyText("No Pools", icon: "externaldrive.badge.questionmark", detail: "No storage pools found."),
+                 searchText: { [$0.name] },
+                 sorts: [.text("Name") { $0.name },
+                         .largest("Fullest") { $0.usedFraction }],
+                 refresh: { await vm.refresh(force: true) }) { pool in
+            NavigationLink(destination: PoolDetailView(pool: pool)) {
+                PoolRow(pool: pool)
             }
         }
     }
 
     // MARK: - Disks
-    private var filteredDisks: [Disk] {
-        diskSearch.isEmpty ? vm.disks :
-        vm.disks.filter { $0.id.localizedCaseInsensitiveContains(diskSearch) ||
-                          $0.model.localizedCaseInsensitiveContains(diskSearch) ||
-                          $0.serial.localizedCaseInsensitiveContains(diskSearch) ||
-                          ($0.poolName ?? "").localizedCaseInsensitiveContains(diskSearch) }
-    }
-
     private var disksList: some View {
-        Group {
-            if vm.isLoading && vm.disks.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if vm.disks.isEmpty {
-                ContentUnavailableView("No Disks",
-                    systemImage: "internaldrive",
-                    description: Text("No disk data available."))
-            } else {
-                List {
-                    if filteredDisks.isEmpty && !diskSearch.isEmpty {
-                        ContentUnavailableView.search(text: diskSearch)
-                    } else {
-                        ForEach(filteredDisks) { disk in
-                            NavigationLink(destination: DiskDetailView(disk: disk)) {
-                                DiskListRow(disk: disk)
-                            }
-                            .compactListRow(isCompactMode)
-                        }
-                    }
-                }
-                .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh(force: true) }
+        ItemList(items: vm.disks, failures: vm.failures, section: "disks",
+                 empty: EmptyText("No Disks", icon: "internaldrive", detail: "No disk data available."),
+                 searchText: { [$0.id, $0.model, $0.serial, $0.poolName ?? ""] },
+                 sorts: [.text("Name") { $0.id },
+                         .text("Pool") { $0.poolName ?? "\u{10FFFF}" },
+                         .largest("Hottest") { $0.temperature ?? .min },
+                         .largest("Size") { $0.size }],
+                 refresh: { await vm.refresh(force: true) }) { disk in
+            NavigationLink(destination: DiskDetailView(disk: disk)) {
+                DiskListRow(disk: disk)
             }
         }
     }
 
     // MARK: - Datasets (with collapse/expand)
     private var datasetsList: some View {
-        Group {
-            if (vm.isLoading || vm.isLoadingDatasets) && vm.datasets.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if vm.datasets.isEmpty {
-                ContentUnavailableView("No Datasets", systemImage: "cylinder",
-                    description: Text("No dataset data available."))
-            } else {
-                List {
-                    ForEach(vm.datasets) { ds in
-                        DatasetTreeRow(dataset: ds, depth: 0, vm: vm,
-                                       collapsed: $collapsedDatasets)
-                            .compactListRow(isCompactMode)
-                    }
+        ListState(isEmpty: vm.datasets.isEmpty, failures: vm.failures, sections: ["datasets"],
+                  empty: EmptyText("No Datasets", icon: "cylinder", detail: "No dataset data available."),
+                  refresh: { await vm.refreshDatasets(force: true) }) {
+            List {
+                ForEach(vm.datasets) { ds in
+                    DatasetTreeRow(dataset: ds, depth: 0, vm: vm,
+                                   collapsed: $collapsedDatasets)
+                        .compactListRow(isCompactMode)
                 }
-                .listStyle(.insetGrouped)
-                .refreshable { await vm.refreshDatasets(force: true) }
-                .onChange(of: vm.datasets.count) { _, newCount in
-                    guard newCount > 0 else { return }
-                    let currentIDs = allDatasetIDs(in: vm.datasets)
-                    if collapsedDatasets.isEmpty || collapsedDatasets.isDisjoint(with: currentIDs) {
-                        collapsedDatasets = currentIDs
-                    }
+            }
+            .onChange(of: vm.datasets.count) { _, newCount in
+                guard newCount > 0 else { return }
+                let currentIDs = allDatasetIDs(in: vm.datasets)
+                if collapsedDatasets.isEmpty || collapsedDatasets.isDisjoint(with: currentIDs) {
+                    collapsedDatasets = currentIDs
                 }
             }
         }
-    }
-}
-
-// MARK: - Disk Search Bar
-private struct DiskSearchBar: View {
-    @Binding var text: String
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary).font(.subheadline)
-            TextField("Search by device, model, serial, pool…", text: $text)
-                .autocorrectionDisabled()
-                #if os(iOS)
-                .textInputAutocapitalization(.never)
-                #endif
-            if !text.isEmpty {
-                Button { text = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                }.buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
-        .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(.bar)
     }
 }
 

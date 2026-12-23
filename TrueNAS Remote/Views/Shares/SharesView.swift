@@ -25,7 +25,6 @@ struct SharesView: View {
                 guard segment < tabs.count - 1 else { return .ignored }
                 segment += 1; return .handled
             }
-            .pageLoading(vm.isLoading && vm.smbShares.isEmpty && vm.nfsShares.isEmpty)
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     tabBar
@@ -33,7 +32,7 @@ struct SharesView: View {
                 }
             }
             .navigationTitle("Shares")
-            .loadFailures(vm.failures)
+            .loadFailures(vm.failures, shownInPlace: ["SMB shares", "NFS exports"])
             .accessNotice("sharing.smb.update")
             .confirmation($pending)
             .toolbarTitleDisplayMode(.inline)
@@ -102,87 +101,63 @@ struct SharesView: View {
 
     // MARK: - SMB
     private var smbList: some View {
-        Group {
-            if vm.isLoading && vm.smbShares.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if vm.smbShares.isEmpty {
-                ContentUnavailableView("No SMB Shares",
-                    systemImage: "folder.fill.badge.person.crop",
-                    description: Text("No Windows shares configured."))
-            } else {
-                List(vm.smbShares) { share in
-                    SMBShareRow(share: share,
-                                isToggling: vm.togglingShareIDs.contains(share.id)) {
-                        Haptics.impact(.light)
-                        if share.enabled {
-                            pending = PendingAction(
-                                title: "Disable Share", target: share.name,
-                                effects: ["\(share.path) stops being shared over SMB.",
-                                          "Anyone connected to it is disconnected."],
-                                button: "Disable Share") { Task { await vm.toggleSMB(share: share) } }
-                        } else {
-                            Task { await vm.toggleSMB(share: share) }
-                        }
-                    }
-                    .requires("sharing.smb.update")
-                    .compactListRow(isCompactMode)
+        ItemList(items: vm.smbShares, failures: vm.failures, section: "SMB shares",
+                 empty: EmptyText("No SMB Shares", icon: "folder.fill.badge.person.crop", detail: "No Windows shares configured."),
+                 searchText: { [$0.name, $0.path, $0.comment] },
+                 sorts: [.text("Name") { $0.name },
+                         .text("Path") { $0.path }],
+                 refresh: { await vm.refresh(force: true) }) { share in
+            SMBShareRow(share: share,
+                        isToggling: vm.togglingShareIDs.contains(share.id)) {
+                Haptics.impact(.light)
+                if share.enabled {
+                    pending = PendingAction(
+                        title: "Disable Share", target: share.name,
+                        effects: ["\(share.path) stops being shared over SMB.",
+                                  "Anyone connected to it is disconnected."],
+                        button: "Disable Share") { Task { await vm.toggleSMB(share: share) } }
+                } else {
+                    Task { await vm.toggleSMB(share: share) }
                 }
-                .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh(force: true) }
             }
+            .requires("sharing.smb.update")
         }
     }
 
     // MARK: - NFS
     private var nfsList: some View {
-        Group {
-            if vm.isLoading && vm.nfsShares.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if vm.nfsShares.isEmpty {
-                ContentUnavailableView("No NFS Exports",
-                    systemImage: "folder.fill.badge.gearshape",
-                    description: Text("No NFS exports configured."))
-            } else {
-                List(vm.nfsShares) { share in
-                    NFSShareRow(share: share)
-                        .compactListRow(isCompactMode)
-                }
-                .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh(force: true) }
-            }
+        ItemList(items: vm.nfsShares, failures: vm.failures, section: "NFS exports",
+                 empty: EmptyText("No NFS Exports", icon: "folder.fill.badge.gearshape", detail: "No NFS exports configured."),
+                 searchText: { [$0.path, $0.comment, $0.networksDisplay] },
+                 sorts: [.text("Path") { $0.path }],
+                 refresh: { await vm.refresh(force: true) }) { share in
+            NFSShareRow(share: share)
         }
     }
 
     // MARK: - iSCSI
     private var iscsiList: some View {
-        Group {
-            if vm.isLoading && vm.iscsiTargets.isEmpty && vm.iscsiExtents.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if vm.iscsiTargets.isEmpty && vm.iscsiExtents.isEmpty {
-                ContentUnavailableView("No iSCSI Config",
-                    systemImage: "externaldrive.connected.to.line.below",
-                    description: Text("No iSCSI targets or extents."))
-            } else {
-                List {
-                    if !vm.iscsiTargets.isEmpty {
-                        Section("Targets") {
-                            ForEach(vm.iscsiTargets) { target in
-                                ISCSITargetRow(target: target)
-                                    .compactListRow(isCompactMode)
-                            }
-                        }
-                    }
-                    if !vm.iscsiExtents.isEmpty {
-                        Section("Extents") {
-                            ForEach(vm.iscsiExtents) { extent in
-                                ISCSIExtentRow(extent: extent)
-                                    .compactListRow(isCompactMode)
-                            }
+        ListState(isEmpty: vm.iscsiTargets.isEmpty && vm.iscsiExtents.isEmpty, failures: vm.failures,
+                  sections: ["iSCSI targets", "iSCSI extents"],
+                  empty: EmptyText("No iSCSI Config", icon: "externaldrive.connected.to.line.below", detail: "No iSCSI targets or extents."),
+                  refresh: { await vm.refresh(force: true) }) {
+            List {
+                if !vm.iscsiTargets.isEmpty {
+                    Section("Targets") {
+                        ForEach(vm.iscsiTargets) { target in
+                            ISCSITargetRow(target: target)
+                                .compactListRow(isCompactMode)
                         }
                     }
                 }
-                .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh(force: true) }
+                if !vm.iscsiExtents.isEmpty {
+                    Section("Extents") {
+                        ForEach(vm.iscsiExtents) { extent in
+                            ISCSIExtentRow(extent: extent)
+                                .compactListRow(isCompactMode)
+                        }
+                    }
+                }
             }
         }
     }

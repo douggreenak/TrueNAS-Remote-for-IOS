@@ -1,12 +1,12 @@
 import SwiftUI
 
 private struct LoadFailureList: View {
-    let failures: LoadFailures
+    let items: [LoadFailures.Item]
 
     var body: some View {
-        if !failures.items.isEmpty {
+        if !items.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                ForEach(failures.items.prefix(3)) { item in
+                ForEach(items.prefix(3)) { item in
                     Label {
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Could not load \(item.section)").font(.caption.weight(.semibold))
@@ -16,8 +16,8 @@ private struct LoadFailureList: View {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     }
                 }
-                if failures.items.count > 3 {
-                    Text("and \(failures.items.count - 3) more").font(.caption2).foregroundStyle(.secondary)
+                if items.count > 3 {
+                    Text("and \(items.count - 3) more").font(.caption2).foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -42,8 +42,13 @@ private struct NoticeBar: View {
 }
 
 extension View {
-    func loadFailures(_ failures: LoadFailures) -> some View {
-        safeAreaInset(edge: .bottom, spacing: 0) { LoadFailureList(failures: failures) }
+    /// Says what could not be loaded. Lists named in `shownInPlace` say so themselves
+    /// until they have loaded once, so they are only repeated here after that.
+    func loadFailures(_ failures: LoadFailures, shownInPlace: Set<String> = []) -> some View {
+        let items = failures.items.filter {
+            !shownInPlace.contains($0.section) || failures.loaded.contains($0.section)
+        }
+        return safeAreaInset(edge: .bottom, spacing: 0) { LoadFailureList(items: items) }
     }
 
     func notices() -> some View {

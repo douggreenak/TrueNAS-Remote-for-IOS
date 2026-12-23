@@ -16,15 +16,25 @@ struct LoadFailures: Equatable {
     }
 
     private(set) var items: [Item] = []
+    /// Sections that have loaded at least once, so an empty one really is empty.
+    private(set) var loaded: Set<String> = []
+    private var cancelled: Set<String> = []
+
+    /// False while something failed or was cancelled, and so still needs loading.
+    var isComplete: Bool { items.isEmpty && cancelled.isEmpty }
 
     /// The loaded value, or `nil` after noting what went wrong.
     mutating func value<T>(_ section: String, _ result: Result<T, any Error>) -> T? {
         items.removeAll { $0.section == section }
+        cancelled.remove(section)
         switch result {
         case .success(let value):
+            loaded.insert(section)
             return value
         case .failure(let error):
-            if !(error is CancellationError) {
+            if error is CancellationError {
+                cancelled.insert(section)
+            } else {
                 items.append(Item(section: section, message: error.localizedDescription))
             }
             return nil

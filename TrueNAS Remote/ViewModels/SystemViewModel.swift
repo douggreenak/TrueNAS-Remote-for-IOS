@@ -44,7 +44,7 @@ class SystemViewModel {
         if let value = failures.value("certificates", await c) { certificates = value }
         if let value = failures.value("boot environments", await b) { bootEnvironments = value }
         if let value = failures.value("the audit log", await l) { auditLog = value }
-        if failures.items.isEmpty { lastLoaded = Date() }
+        if failures.isComplete { lastLoaded = Date() }
     }
 
     /// Clears the staleness timestamp so the next tab visit re-fetches from the server.

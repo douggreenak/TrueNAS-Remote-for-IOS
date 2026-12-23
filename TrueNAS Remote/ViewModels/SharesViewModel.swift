@@ -34,7 +34,7 @@ class SharesViewModel {
         if let value = failures.value("NFS exports", await n) { nfsShares = value }
         if let value = failures.value("iSCSI targets", await t) { iscsiTargets = value }
         if let value = failures.value("iSCSI extents", await e) { iscsiExtents = value }
-        if failures.items.isEmpty { lastLoaded = Date() }
+        if failures.isComplete { lastLoaded = Date() }
     }
 
     /// Clears the staleness timestamp so the next tab visit re-fetches from the server.
