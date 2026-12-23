@@ -40,7 +40,7 @@ jobs:
                   break')
           xcodebuild test -project "TrueNAS Remote.xcodeproj" -scheme "TrueNAS Remote" \
             -destination "platform=iOS Simulator,id=$device" \
-            -resultBundlePath TestResults.xcresult CODE_SIGNING_ALLOWED=NO
+            -resultBundlePath TestResults.xcresult
 
       - name: Release build
         run: |
