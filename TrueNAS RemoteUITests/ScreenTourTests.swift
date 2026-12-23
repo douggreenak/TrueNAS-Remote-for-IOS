@@ -1420,6 +1420,7 @@ final class ScreenTourTests: XCTestCase {
         app.buttons["Leave Domain"].tap()
         XCTAssertTrue(app.navigationBars["Leave Domain"].waitForExistence(timeout: 10), app.debugDescription)
         attach("DirectoryLeave", app)
+        app.buttons["Sheet Grabber"].tap()   // Cancel cannot be tapped at half height
         app.navigationBars["Leave Domain"].buttons["Cancel"].tap()
         XCTAssertTrue(app.navigationBars["Leave Domain"].waitForNonExistence(timeout: 10))
         app.buttons["Realms"].tap()

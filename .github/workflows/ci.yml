@@ -47,6 +47,11 @@ jobs:
           xcodebuild build -project "TrueNAS Remote.xcodeproj" -scheme "TrueNAS Remote" \
             -configuration Release -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
 
+      - name: Mac build
+        run: |
+          xcodebuild build -project "TrueNAS Remote.xcodeproj" -scheme "TrueNAS Remote" \
+            -destination 'generic/platform=macOS,variant=Mac Catalyst' CODE_SIGNING_ALLOWED=NO
+
       - name: Keep results when something fails
         if: failure()
         uses: actions/upload-artifact@v4
