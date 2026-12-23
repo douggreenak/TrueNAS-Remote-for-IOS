@@ -10,6 +10,7 @@ class NetworkViewModel {
     var staticRoutes : [StaticRoute] = []
     var isLoading    = false
     var errorMessage : String?
+    var failures = LoadFailures()
 
     // Internal tracking vars — not observed by any view
     @ObservationIgnored private var previousInterfaceBytes: [String: (rx: Int64, tx: Int64)] = [:]
@@ -32,14 +33,13 @@ class NetworkViewModel {
         guard !isLoading else { return }
         isLoading = true; errorMessage = nil
         defer { isLoading = false }
-        do {
-            async let i = network.fetchInterfaces()
-            async let c = network.fetchNetworkConfig()
-            async let r = network.fetchStaticRoutes()
-            let rawIfaces = try await i
-            networkConfig = try await c
-            staticRoutes  = try await r
+        async let i = attempt { try await network.fetchInterfaces() }
+        async let c = attempt { try await network.fetchNetworkConfig() }
+        async let r = attempt { try await network.fetchStaticRoutes() }
+        if let value = failures.value("the configuration", await c) { networkConfig = value }
+        if let value = failures.value("static routes", await r) { staticRoutes = value }
 
+        if let rawIfaces = failures.value("interfaces", await i) {
             let now = Date()
             let dt  = lastFetchTime.map { now.timeIntervalSince($0) } ?? 0
 
@@ -97,7 +97,7 @@ class NetworkViewModel {
             )
             lastFetchTime = now
 
-        } catch { errorMessage = error.localizedDescription }
+        }
     }
 
     /// Clears the staleness timestamp and the delta baseline so the next tab

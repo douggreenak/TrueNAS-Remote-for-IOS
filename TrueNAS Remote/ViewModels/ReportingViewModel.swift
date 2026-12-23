@@ -22,6 +22,7 @@ class ReportingViewModel {
     var loadSeries        : [ReportingSeries] = []
     var isLoading         = false
     var errorMessage      : String?
+    var failures = LoadFailures()
     // Populated on first refresh from the server's interface list
     var selectedInterface = ""
 
@@ -45,26 +46,25 @@ class ReportingViewModel {
         defer { isLoading = false }
 
         // ── Core graphs (always present) ──────────────────────────────────
-        do {
-            let unit = selectedRange.rawValue
-            async let cpu  = network.fetchReporting(graph: .cpu,     unit: unit)
-            async let mem  = network.fetchReporting(graph: .memory,  unit: unit)
-            async let arc  = network.fetchReporting(graph: .arcsize, unit: unit)
-            async let temp = network.fetchReporting(graph: .cputemp, unit: unit)
-            async let load = network.fetchReporting(graph: .load,    unit: unit)
-            cpuSeries    = try await cpu
-            memorySeries = try await mem
-            arcSeries    = try await arc
-            tempSeries   = try await temp
-            loadSeries   = try await load
-            lastLoaded     = Date()
+        let unit = selectedRange.rawValue
+        async let cpu = attempt { try await network.fetchReporting(graph: .cpu, unit: unit) }
+        async let mem = attempt { try await network.fetchReporting(graph: .memory, unit: unit) }
+        async let arc = attempt { try await network.fetchReporting(graph: .arcsize, unit: unit) }
+        async let temp = attempt { try await network.fetchReporting(graph: .cputemp, unit: unit) }
+        async let load = attempt { try await network.fetchReporting(graph: .load, unit: unit) }
+        if let value = failures.value("CPU usage", await cpu) { cpuSeries = value }
+        if let value = failures.value("memory", await mem) { memorySeries = value }
+        if let value = failures.value("ARC size", await arc) { arcSeries = value }
+        if let value = failures.value("CPU temperature", await temp) { tempSeries = value }
+        if let value = failures.value("system load", await load) { loadSeries = value }
+        if failures.items.isEmpty {
+            lastLoaded      = Date()
             lastLoadedRange = selectedRange
-        } catch {
-            errorMessage = error.localizedDescription
         }
 
         // ── Network graph — discover interface if not yet set ─────────────
         do {
+            _ = failures.value("network traffic", Result<Void, any Error>.success(()))
             if selectedInterface.isEmpty {
                 let ifaces = try await network.fetchInterfaces()
                 selectedInterface = ifaces.first(where: { $0.linkState })?.name
@@ -78,6 +78,7 @@ class ReportingViewModel {
             }
         } catch {
             networkSeries = []
+            _ = failures.value("network traffic", Result<Void, any Error>.failure(error))
         }
     }
 

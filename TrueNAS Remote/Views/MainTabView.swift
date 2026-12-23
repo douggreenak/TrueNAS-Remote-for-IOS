@@ -12,7 +12,7 @@ struct MainTabView: View {
             Tab("Dashboard", systemImage: "gauge.with.dots.needle.bottom.50percent") {
                 NavigationStack { DashboardView() }
                     .toolbarTitleDisplayMode(.inline)
-                    .jobsBar().offlineBanner()
+                    .notices().jobsBar().offlineBanner()
             }
             .customizationID("tab.dashboard")
 
@@ -20,28 +20,28 @@ struct MainTabView: View {
                 Tab("Storage", systemImage: "externaldrive.fill") {
                     NavigationStack { StorageRootView() }
                         .toolbarTitleDisplayMode(.inline)
-                        .jobsBar().offlineBanner()
+                        .notices().jobsBar().offlineBanner()
                 }
                 .customizationID("tab.storage")
 
                 Tab("Network", systemImage: "network") {
                     NavigationStack { NetworkView() }
                         .toolbarTitleDisplayMode(.inline)
-                        .jobsBar().offlineBanner()
+                        .notices().jobsBar().offlineBanner()
                 }
                 .customizationID("tab.network")
 
                 Tab("Shares", systemImage: "folder.fill.badge.person.crop") {
                     NavigationStack { SharesView() }
                         .toolbarTitleDisplayMode(.inline)
-                        .jobsBar().offlineBanner()
+                        .notices().jobsBar().offlineBanner()
                 }
                 .customizationID("tab.shares")
 
                 Tab("Data Protection", systemImage: "shield.checkered") {
                     NavigationStack { DataProtectionView() }
                         .toolbarTitleDisplayMode(.inline)
-                        .jobsBar().offlineBanner()
+                        .notices().jobsBar().offlineBanner()
                 }
                 .customizationID("tab.dataprotection")
             }
@@ -50,14 +50,14 @@ struct MainTabView: View {
                 Tab("Services", systemImage: "server.rack") {
                     NavigationStack { ServicesView() }
                         .toolbarTitleDisplayMode(.inline)
-                        .jobsBar().offlineBanner()
+                        .notices().jobsBar().offlineBanner()
                 }
                 .customizationID("tab.services")
 
                 Tab("Reporting", systemImage: "chart.xyaxis.line") {
                     NavigationStack { ReportingView() }
                         .toolbarTitleDisplayMode(.inline)
-                        .jobsBar().offlineBanner()
+                        .notices().jobsBar().offlineBanner()
                 }
                 .customizationID("tab.reporting")
             }
@@ -66,7 +66,7 @@ struct MainTabView: View {
                 Tab("System", systemImage: "gearshape.2.fill") {
                     NavigationStack { SystemView() }
                         .toolbarTitleDisplayMode(.inline)
-                        .jobsBar().offlineBanner()
+                        .notices().jobsBar().offlineBanner()
                 }
                 .badge(system.criticalCount > 0 ? system.criticalCount : 0)
                 .customizationID("tab.system")
@@ -74,7 +74,7 @@ struct MainTabView: View {
                 Tab("Settings", systemImage: "wrench.and.screwdriver.fill") {
                     NavigationStack { SettingsView() }
                         .toolbarTitleDisplayMode(.inline)
-                        .jobsBar().offlineBanner()
+                        .notices().jobsBar().offlineBanner()
                 }
                 .customizationID("tab.settings")
             }

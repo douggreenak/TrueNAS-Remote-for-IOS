@@ -36,6 +36,7 @@ struct SystemView: View {
                 }
             }
             .navigationTitle("System")
+            .loadFailures(vm.failures)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -43,6 +44,9 @@ struct SystemView: View {
                 }
             }
             .task { await vm.refresh() }
+            .alert("Error", isPresented: .constant(vm.errorMessage != nil)) {
+                Button("OK") { vm.errorMessage = nil }
+            } message: { Text(vm.errorMessage ?? "") }
     }
 
     @ViewBuilder private var tabContent: some View {

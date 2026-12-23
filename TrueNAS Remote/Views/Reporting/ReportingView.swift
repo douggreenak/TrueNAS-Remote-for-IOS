@@ -70,6 +70,7 @@ struct ReportingView: View {
             .background(.bar)
         }
         .navigationTitle("Reporting")
+        .loadFailures(vm.failures)
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

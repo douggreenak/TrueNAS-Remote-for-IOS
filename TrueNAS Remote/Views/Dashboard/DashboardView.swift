@@ -36,6 +36,7 @@ struct DashboardView: View {
             await vm.refreshCharts()
         }
         .navigationTitle("Dashboard")
+        .loadFailures(vm.failures)
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
             // Server switcher — always visible so users know it exists

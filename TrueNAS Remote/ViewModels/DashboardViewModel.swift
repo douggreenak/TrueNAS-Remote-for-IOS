@@ -13,6 +13,7 @@ class DashboardViewModel {
     var isLoadingCharts = false   // true while background reporting fetch is running
     var hasLoadedChartsOnce = false   // false until refreshCharts() completes once — gates ring/gauge placeholders
     var errorMessage    : String?
+    var failures = LoadFailures()
 
     @ObservationIgnored private let network = TrueNASNetworkManager.shared
     /// Cached after first discovery so subsequent polls skip the extra interface fetch.
@@ -39,7 +40,9 @@ class DashboardViewModel {
             newInfo.memoryZFSCache = systemInfo.memoryZFSCache
             newInfo.memoryServices = systemInfo.memoryServices
             systemInfo = newInfo
+            _ = failures.value("system information", Result<Void, any Error>.success(()))
         } catch {
+            _ = failures.value("system information", Result<Void, any Error>.failure(error))
             errorMessage = error.localizedDescription
             return
         }
@@ -63,15 +66,15 @@ class DashboardViewModel {
         // Snapshot total memory so the Task body doesn't race with a concurrent refresh()
         let memTotal = systemInfo.memoryTotal
 
-        async let cpuFetch   = network.fetchReporting(graph: .cpu,     unit: "HOUR")
-        async let memFetch   = network.fetchReporting(graph: .memory,  unit: "HOUR")
-        async let tempFetch  = network.fetchReporting(graph: .cputemp, unit: "HOUR")
-        async let arcFetch   = network.fetchReporting(graph: .arcsize, unit: "HOUR")
+        async let cpuFetch   = attempt { try await network.fetchReporting(graph: .cpu,     unit: "HOUR") }
+        async let memFetch   = attempt { try await network.fetchReporting(graph: .memory,  unit: "HOUR") }
+        async let tempFetch  = attempt { try await network.fetchReporting(graph: .cputemp, unit: "HOUR") }
+        async let arcFetch   = attempt { try await network.fetchReporting(graph: .arcsize, unit: "HOUR") }
 
-        let cpuData  = (try? await cpuFetch)  ?? []
-        let memData  = (try? await memFetch)  ?? []
-        let tempData = (try? await tempFetch) ?? []
-        let arcData  = (try? await arcFetch)  ?? []
+        let cpuData  = failures.value("CPU usage", await cpuFetch) ?? []
+        let memData  = failures.value("memory", await memFetch) ?? []
+        let tempData = failures.value("CPU temperature", await tempFetch) ?? []
+        let arcData  = failures.value("ARC size", await arcFetch) ?? []
 
         // --- Pre-compute all new values into locals (no @Observable mutations yet) ---
         let cpuSeries   = cpuData.first(where: { $0.name == "cpu" }) ?? cpuData.first
@@ -102,7 +105,10 @@ class DashboardViewModel {
                     graph: .interface, identifier: name, unit: "HOUR"
                 )
             }
-        } catch { }
+            _ = failures.value("network traffic", Result<Void, any Error>.success(()))
+        } catch {
+            _ = failures.value("network traffic", Result<Void, any Error>.failure(error))
+        }
 
         // --- Commit ALL changes in ONE synchronous block → ONE SwiftUI render ---
         // Previously, each individual assignment (cpuHistory, systemInfo.cpuUsage,

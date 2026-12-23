@@ -8,6 +8,7 @@ class ServicesViewModel {
     var apps        : [InstalledApp]   = []
     var isLoading   = false
     var errorMessage: String?
+    var failures = LoadFailures()
     var actionError : String?
 
     /// IDs of entities that have an in-flight control action (start/stop/restart).
@@ -30,15 +31,13 @@ class ServicesViewModel {
         guard !isLoading else { return }
         isLoading = true; errorMessage = nil
         defer { isLoading = false }
-        do {
-            async let s = network.fetchServices()
-            async let v = network.fetchVMs()
-            async let a = network.fetchApps()
-            services = try await s
-            vms      = try await v
-            apps     = try await a
-            lastLoaded = Date()
-        } catch { errorMessage = error.localizedDescription }
+        async let s = attempt { try await network.fetchServices() }
+        async let v = attempt { try await network.fetchVMs() }
+        async let a = attempt { try await network.fetchApps() }
+        if let value = failures.value("services", await s) { services = value }
+        if let value = failures.value("virtual machines", await v) { vms = value }
+        if let value = failures.value("apps", await a) { apps = value }
+        if failures.items.isEmpty { lastLoaded = Date() }
     }
 
     /// Clears the staleness timestamp so the next tab visit re-fetches from the server.
@@ -52,6 +51,7 @@ class ServicesViewModel {
         do {
             let job = try await network.controlService(name: service.name, action: action)
             try await JobCenter.shared.follow(job, title: "\(action.capitalized) \(service.displayName)")
+            Notices.shared.show("\(action.capitalized) \(service.displayName): done")
             let newState: ServiceState = action == "stop" ? .stopped : .running
             if let i = services.firstIndex(where: { $0.id == service.id }) {
                 services[i] = SystemService(id: service.id, name: service.name,
@@ -69,6 +69,7 @@ class ServicesViewModel {
             if let job = try await network.controlVM(id: vm.id, action: action) {
                 try await JobCenter.shared.follow(job, title: "\(action.capitalized) \(vm.name)")
             }
+            Notices.shared.show("\(action.capitalized) \(vm.name): done")
             let newState: VMState = action == "stop" ? .stopped : .running
             if let i = vms.firstIndex(where: { $0.id == vm.id }) {
                 vms[i] = VirtualMachine(id: vm.id, name: vm.name, status: newState,
@@ -87,6 +88,7 @@ class ServicesViewModel {
         do {
             let job = try await network.controlApp(id: app.id, action: action)
             try await JobCenter.shared.follow(job, title: "\(action.capitalized) \(app.name)")
+            Notices.shared.show("\(action.capitalized) \(app.name): done")
             let newStatus: AppStatus = action == "stop" ? .stopped : .running
             if let i = apps.firstIndex(where: { $0.id == app.id }) {
                 apps[i] = InstalledApp(id: app.id, name: app.name, version: app.version,
