@@ -7,6 +7,7 @@ enum NetworkError: Error, LocalizedError {
     case authFailed
     case untrustedCertificate(CertificateTrust.Rejection)
     case rpcError(Int, String)
+    case invalid([FieldError])
     case decodingError(String)
 
     var errorDescription: String? {
@@ -17,7 +18,29 @@ enum NetworkError: Error, LocalizedError {
         case .untrustedCertificate(let r):
             return r.changed ? "The server's certificate has changed." : "The server's certificate has not been approved."
         case .rpcError(let c, let m):  return "Server error \(c): \(m)"
+        case .invalid(let errors):     return errors.map { "\($0.field): \($0.message)" }.joined(separator: "\n")
         case .decodingError(let m):    return "Decode error: \(m)"
+        }
+    }
+}
+
+/// The server's objection to one value it was sent.
+nonisolated struct FieldError: Equatable, Sendable {
+    /// The attribute's own name, without the method prefix the server puts on it.
+    let field: String
+    let message: String
+
+    /// Reads a JSON-RPC error object. Validation failures carry
+    /// `data.extra` as `[attribute, message, errno]` rows.
+    static func list(from error: [String: Any]) -> [FieldError] {
+        guard error["code"] as? Int == -32602,
+              let data = error["data"] as? [String: Any],
+              let rows = data["extra"] as? [[Any]] else { return [] }
+        return rows.compactMap { row in
+            guard row.count >= 2, let attribute = row[0] as? String, let message = row[1] as? String
+            else { return nil }
+            return FieldError(field: attribute.split(separator: ".").last.map(String.init) ?? attribute,
+                              message: message)
         }
     }
 }
@@ -317,6 +340,7 @@ actor TrueNASNetworkManager {
             case result(Data)
             case parseFailure          // malformed message — drop silently
             case event(Data)           // a notification, not a reply
+            case invalid([FieldError])
         }
         let id: String
         let outcome: Outcome
@@ -358,6 +382,8 @@ actor TrueNASNetworkManager {
             // "message" is generic ("Method call error"); data.reason says what went wrong.
             let msg  = (err["data"] as? [String: Any])?["reason"] as? String
                     ?? err["message"] as? String ?? "RPC error"
+            let fields = FieldError.list(from: err)
+            if !fields.isEmpty { return ParsedMessage(id: msgId, outcome: .invalid(fields)) }
             return ParsedMessage(id: msgId, outcome: .rpcError(code, msg))
         }
 
@@ -404,6 +430,7 @@ actor TrueNASNetworkManager {
                 case .authFailure:            cont.resume(throwing: NetworkError.authFailed)
                 case .rpcError(let c, let m): cont.resume(throwing: NetworkError.rpcError(c, m))
                 case .result(let data):       cont.resume(returning: data)
+                case .invalid(let fields):    cont.resume(throwing: NetworkError.invalid(fields))
                 case .parseFailure, .event:   break   // unreachable — handled above
                 }
 

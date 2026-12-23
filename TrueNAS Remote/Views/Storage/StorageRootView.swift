@@ -562,12 +562,43 @@ private extension SmartStatus {
     }
 }
 
+// MARK: - Create Snapshot
+private struct CreateSnapshotForm: View {
+    let dataset: String
+    let vm: StorageViewModel
+    @State private var name = "manual-" + Date.now.formatted(.verbatim(
+        "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits)_\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))-\(minute: .twoDigits)",
+        locale: Locale(identifier: "en_US_POSIX"), timeZone: .current, calendar: Calendar(identifier: .gregorian)))
+    @State private var recursive = false
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
+
+    var body: some View {
+        ServerForm(title: "Create Snapshot", submitLabel: "Create",
+                   shownFields: ["name", "recursive"], canSubmit: !trimmed.isEmpty) {
+            try await vm.createSnapshot(dataset: dataset, name: trimmed, recursive: recursive)
+        } fields: { errors in
+            LabeledContent("Dataset", value: dataset)
+            ValidatedField(key: "name", errors: errors) {
+                TextField("Name", text: $name)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                    .accessibilityIdentifier("snapshotName")
+            }
+            ValidatedField(key: "recursive", errors: errors) {
+                Toggle("Include child datasets", isOn: $recursive)
+            }
+        }
+    }
+}
+
 // MARK: - Dataset Detail View
 struct DatasetDetailView: View {
     let dataset: Dataset
     let vm: StorageViewModel
     @State private var showSnapshot = false
-    @State private var snapshotName = ""
     @State private var pending: PendingAction?
 
     private var mySnapshots: [Snapshot] {
@@ -606,7 +637,7 @@ struct DatasetDetailView: View {
 
             Section("Actions") {
                 Button {
-                    snapshotName = ""; showSnapshot = true
+                    showSnapshot = true
                 } label: {
                     Label("Create Snapshot", systemImage: "camera")
                 }
@@ -653,13 +684,8 @@ struct DatasetDetailView: View {
         .listStyle(.insetGrouped)
         .refreshable { await vm.refreshSnapshots(dataset: dataset.id) }
         .task { await vm.refreshSnapshots(dataset: dataset.id) }
-        .alert("Create Snapshot", isPresented: $showSnapshot) {
-            TextField("Snapshot name (e.g. auto-\(Date().formatted(.dateTime.month().day())))", text: $snapshotName)
-            Button("Create") {
-                let name = snapshotName.trimmingCharacters(in: .whitespaces)
-                if !name.isEmpty { Task { await vm.createSnapshot(dataset: dataset.id, name: name) } }
-            }
-            Button("Cancel", role: .cancel) { }
+        .sheet(isPresented: $showSnapshot) {
+            CreateSnapshotForm(dataset: dataset.id, vm: vm)
         }
         .confirmation($pending)
     }
