@@ -507,8 +507,34 @@ nonisolated enum DemoServer {
                     ["id": 2, "name": "build-box", "description": "", "memory": NSNull(), "autostart": false,
                      "status": ["state": "STOPPED", "pid": NSNull(), "domain_state": NSNull()]]]
         case "app.query":
+            if wantsOne(params) { return app("jellyfin", "RUNNING", update: true).merging(["version_details": ["schema": appSchema]]) { $1 } }
             return [app("jellyfin", "RUNNING", update: true), app("nextcloud", "STOPPED"), app("immich", "DEPLOYING"),
                     app("paperless", "CRASHED")]
+        case "app.config":
+            return ["TZ": "Etc/UTC", "player": ["title": "Living room", "password": "", "secret": "kept"], "network": ["mode": "published", "port": 30013],
+                    "storage": [["path": "/mnt/tank/media", "read_only": true] as [String: Any]], "ix_context": ["app_name": "jellyfin"]] as [String: Any]
+        case "app.available":
+            func item(_ name: String, _ title: String, _ about: String, _ category: String, _ rank: Int, installed: Bool = false) -> [String: Any] {
+                ["name": name, "title": title, "description": about, "train": "community", "icon_url": NSNull(), "categories": [category], "tags": [category], "latest_app_version": "1.5.0",
+                 "installed": installed, "recommended": false, "popularity_rank": rank, "home": "https://example.test", "healthy": true]
+            }
+            return [item("jellyfin", "Jellyfin", "Streams your films and music.", "media", 1, installed: true), item("nextcloud", "Nextcloud", "Files, calendars and contacts.", "productivity", 2, installed: true),
+                    item("home-assistant", "Home Assistant", "Runs a smart home.", "home-automation", 3), item("syncthing", "Syncthing", "Keeps folders in step between devices.", "storage", 4)]
+        case "catalog.get_app_details":
+            return ["versions": ["1.9.0": ["version": "1.9.0", "human_version": "1.4.0_1.9.0", "healthy": true, "supported": true, "schema": appSchema] as [String: Any],
+                                 "1.10.0": ["version": "1.10.0", "human_version": "1.5.0_1.10.0", "healthy": true, "supported": true, "schema": appSchema] as [String: Any]]]
+        case "app.upgrade_summary":
+            return ["latest_version": "1.10.0", "latest_human_version": "1.5.0_1.10.0", "upgrade_version": "1.10.0", "upgrade_human_version": "1.5.0_1.10.0",
+                    "changelog": "**1.5.0**\n- Faster scanning\n- Fixes for subtitles", "available_versions_for_upgrade": [["version": "1.10.0", "human_version": "1.5.0_1.10.0"]]] as [String: Any]
+        case "app.rollback_versions": return ["1.9.0", "1.8.2"]
+        case "app.create", "app.update", "app.upgrade", "app.rollback", "app.delete", "app.convert_to_custom", "app.image.pull", "catalog.sync", "docker.update": return startJob(seconds: 1)
+        case "app.image.query":
+            return [["id": "sha256:1", "repo_tags": ["jellyfin/jellyfin:1.4.2"], "size": 1_200_000_000, "dangling": false, "update_available": true] as [String: Any],
+                    ["id": "sha256:2", "repo_tags": [String](), "size": 340_000_000, "dangling": true, "update_available": false] as [String: Any]]
+        case "app.registry.query":
+            return [["id": 1, "name": "Docker Hub", "description": NSNull(), "username": "demo", "password": "demo", "uri": "https://index.docker.io/v1/"] as [String: Any]]
+        case "docker.config": return ["id": 1, "enable_image_updates": true, "pool": "tank", "dataset": "tank/ix-apps", "nvidia": false, "address_pools": [Any](), "cidr_v6": "fdd0::/64"] as [String: Any]
+        case "docker.status": return ["status": "RUNNING", "description": "Application(s) are currently running"]
 
         case "user.query":
             func user(_ id: Int, _ uid: Int, _ name: String, _ full: String, group: Int, groups: [Int], roles: [String], more: [String: Any] = [:]) -> [String: Any] {
@@ -758,9 +784,47 @@ nonisolated enum DemoServer {
                           "media_subtype": "2500Mb/s Twisted Pair", "aliases": aliases]]
     }
 
-    private static func app(_ name: String, _ state: String, update: Bool = false) -> [String: Any] {
-        ["id": name, "name": name, "state": state, "human_version": "1.4.2", "upgrade_available": update,
+    private static func app(_ name: String, _ state: String, update: Bool = false, custom: Bool = false) -> [String: Any] {
+        ["id": name, "name": name, "state": state, "human_version": "1.4.2", "upgrade_available": update, "custom_app": custom, "notes": "Open the **web page** to finish setting up.",
+         "active_workloads": ["container_details": [["id": "\(name)-1", "service_name": name, "image": "\(name)/\(name):1.4.2", "state": state == "RUNNING" ? "running" : "exited"]]],
          "metadata": ["description": "Demo \(name) app", "train": "community"], "portals": [:]]
+    }
+
+    /// What a stream sends next, or nil for one the demo does not have.
+    static func streamEvent(_ stream: String) -> Data? {
+        let fields: Any
+        switch stream {
+        case "app.stats":
+            fields = [["app_name": "jellyfin", "cpu_usage": 12, "memory": 420 * 1_048_576, "networks": [["interface_name": "eth0", "rx_bytes": 125_000, "tx_bytes": 2_400_000]],
+                       "blkio": ["read": 0, "write": 0]] as [String: Any]]
+        case "app.container_log_follow":
+            fields = ["data": "[\(Date().formatted(date: .omitted, time: .standard))] Playback started for a demo film", "timestamp": NSNull()] as [String: Any]
+        default: return nil
+        }
+        return try? JSONSerialization.data(withJSONObject: ["msg": "added", "collection": "\(stream):{}", "fields": fields] as [String: Any])
+    }
+
+    /// Questions of every kind the app draws.
+    private static var appSchema: [String: Any] {
+        func question(_ variable: String, _ label: String, _ group: String? = nil, _ schema: [String: Any]) -> [String: Any] {
+            var q: [String: Any] = ["variable": variable, "label": label, "schema": schema]
+            q["group"] = group
+            return q
+        }
+        return ["groups": [["name": "Player", "description": "How the player works"], ["name": "Network", "description": ""], ["name": "Storage", "description": ""]],
+                "questions": [
+                    question("TZ", "Timezone", "Player", ["type": "string", "default": "Etc/UTC", "enum": [["value": "Etc/UTC", "description": "UTC"], ["value": "America/Anchorage", "description": "Anchorage"]]]),
+                    question("player", "", "Player", ["type": "dict", "attrs": [
+                        question("title", "Server name", nil, ["type": "string", "required": true]),
+                        question("password", "Password", nil, ["type": "string", "private": true, "default": ""]),
+                        question("secret", "Hidden", nil, ["type": "string", "hidden": true, "default": "kept"])]]),
+                    question("network", "", "Network", ["type": "dict", "attrs": [
+                        question("mode", "Port", nil, ["type": "string", "default": "published", "enum": [["value": "published", "description": "Open"], ["value": "none", "description": "Closed"]]]),
+                        question("port", "Port number", nil, ["type": "int", "default": 30013, "min": 1, "max": 65535, "required": true, "show_if": [["mode", "=", "published"]]])]]),
+                    question("storage", "Folders", "Storage", ["type": "list", "default": [Any](), "items": [
+                        question("folder", "Folder", nil, ["type": "dict", "attrs": [
+                            question("path", "Folder on the server", nil, ["type": "hostpath", "required": true]),
+                            question("read_only", "Read-only", nil, ["type": "boolean", "default": false])]])]])]] as [String: Any]
     }
 
     private static func reporting(_ params: Data?) -> [[String: Any]] {

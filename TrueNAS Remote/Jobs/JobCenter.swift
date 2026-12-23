@@ -27,6 +27,25 @@ final class JobCenter {
 
     @ObservationIgnored private let network = TrueNASNetworkManager.shared
 
+    /// Starts work that may take minutes. Returns once it is done or well under way, so that a form
+    /// can close; throws if it fails at once, so that the form can say why.
+    func launch(_ method: String, _ params: Data, title: String, patience: Duration = .seconds(6), then done: @escaping () async -> Void) async throws {
+        let id = try await network.call(method: method, params: params, as: Int.self)
+        final class Progress { var outcome: Result<Void, any Error>?; var isLate = false }
+        let progress = Progress()
+        Task {
+            let result = await attempt { try await follow(id, title: title) }
+            progress.outcome = result
+            if case .success = result { Notices.shared.show("\(title): done") }
+            else if progress.isLate { Notices.shared.show("\(title) failed. Activity shows why.") }
+            await done()
+        }
+        let deadline = ContinuousClock.now + patience
+        while progress.outcome == nil, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(200)) }
+        progress.isLate = true
+        try progress.outcome?.get()
+    }
+
     /// Returns when the job succeeds and throws the server's reason when it does not.
     /// There is no overall time limit: a replication can run for hours.
     func follow(_ id: Int, title: String, every interval: Duration = .seconds(1)) async throws {

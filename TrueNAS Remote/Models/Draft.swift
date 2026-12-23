@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Any JSON value. Keys inside keep the server's spelling.
-nonisolated enum JSONValue: Codable, Equatable, Sendable {
+nonisolated enum JSONValue: Codable, Hashable, Sendable {
     case null, bool(Bool), int(Int64), double(Double), string(String), array([JSONValue]), object([String: JSONValue])
 
     init(from decoder: Decoder) throws {

@@ -39,7 +39,7 @@ struct SearchEntry: Identifiable, Hashable {
         .init(title: "Directory Services", section: .credentials, tab: 6, keywords: "active directory ad ldap ipa freeipa kerberos domain join realm keytab idmap"),
         .init(title: "SSH Connections", section: .credentials, tab: 7, keywords: "ssh keypair key pair public private host replication keychain"),
         .init(title: "Cloud Credentials", section: .credentials, tab: 8, keywords: "s3 b2 storj dropbox google drive onedrive azure backblaze account"),
-        .init(title: "Apps", section: .apps, keywords: "docker applications catalog plex update"),
+        .init(title: "Apps", section: .apps, keywords: "docker applications catalog plex update install custom compose yaml images registry logs"),
         .init(title: "Virtual Machines", section: .vms, keywords: "vm kvm guest"),
         .init(title: "Containers", section: .containers, keywords: "lxc instances incus jail"),
         .init(title: "Services", section: .services, keywords: "ssh ftp ups snmp smb nfs start on boot daemon"),

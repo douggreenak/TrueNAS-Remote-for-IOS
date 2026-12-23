@@ -98,6 +98,8 @@ extension TrueNASNetworkManager {
             let id: String; let name: String; let state: String?
             let humanVersion: String?; let upgradeAvailable: Bool?
             let metadata: MetaRaw?
+            let customApp: Bool?; let notes: String?; let activeWorkloads: Workloads?
+            struct Workloads: Decodable { let containerDetails: [AppContainer]? }
             let portals: [String: String]?   // portal name → URL, e.g. {"Web UI": "http://…"}
             struct MetaRaw: Decodable {
                 let description: String?
@@ -116,7 +118,8 @@ extension TrueNASNetworkManager {
                          catalog: r.metadata?.train ?? "TRUENAS",
                          iconURL: r.metadata?.icon,
                          metadata: nil,
-                         portals: r.portals ?? [:])
+                         portals: r.portals ?? [:], isCustom: r.customApp ?? false, notes: r.notes,
+                         containers: r.activeWorkloads?.containerDetails ?? [])
         }
     }
 

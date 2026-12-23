@@ -13,6 +13,27 @@ struct ServicesView: View {
     /// opacity=0) so switching back to it is instant — no rebuild cost.
     @State private var builtSegments: Set<Int> = [0]
 
+    @State private var appPage: AppPage?
+    @State private var isEditingApps = false
+    @State private var pending: PendingAction?
+    private enum AppPage { case catalog, images, registries }
+
+    /// One after another, so that a failure stops only its own app.
+    private func confirmUpgrade(of apps: [InstalledApp]) {
+        pending = PendingAction(title: "Upgrade Apps", target: apps.map(\.name).joined(separator: ", "),
+                                effects: ["Each app stops for a short while.", "To read what changed first, upgrade them one at a time."], button: "Upgrade") {
+            Task {
+                var failed: [String] = []
+                for app in apps {
+                    do { try await TrueNASNetworkManager.shared.runJob("app.upgrade", JSONSerialization.data(withJSONObject: [app.id]), title: "Upgrade \(app.name)") }
+                    catch { failed.append("\(app.name): \(error.localizedDescription)") }
+                }
+                if failed.isEmpty { Notices.shared.show("Apps upgraded") } else { vm.actionError = failed.joined(separator: "\n") }
+                await vm.refresh(force: true)
+            }
+        }
+    }
+
     // Apps tab is first (most commonly used feature in TrueNAS)
     private let tabs: [(label: String, icon: String)] = [
         ("Apps",     "square.grid.2x2.fill"),
@@ -60,10 +81,34 @@ struct ServicesView: View {
             .toolbarTitleDisplayMode(.inline)
             .activityButton()
             .toolbar {
+                if segment == 0 {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu("Manage Apps", systemImage: "ellipsis") {
+                            Button("Install Apps", systemImage: "square.and.arrow.down") { appPage = .catalog }
+                            let updates = vm.apps.filter(\.updateAvailable)
+                            if !updates.isEmpty {
+                                Button("Upgrade All (\(updates.count))", systemImage: "arrow.up.circle") { confirmUpgrade(of: updates) }.requires("app.upgrade")
+                            }
+                            Divider()
+                            Button("Images", systemImage: "square.stack.3d.down.right") { appPage = .images }
+                            Button("Registries", systemImage: "tray.full") { appPage = .registries }
+                            Button("Settings", systemImage: "gearshape") { isEditingApps = true }.requires("docker.update")
+                        }
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     if vm.isLoading { ProgressView().controlSize(.small) }
                 }
             }
+            .navigationDestination(item: $appPage) { page in
+                switch page {
+                case .catalog:    AppCatalogView { await vm.refresh(force: true) }
+                case .images:     AppImagesView()
+                case .registries: ObjectPage(type: .appRegistry) { AppRegistryFields(draft: $0, errors: $1) }
+                }
+            }
+            .confirmation($pending)
+            .sheet(isPresented: $isEditingApps) { AppSettingsForm { await vm.refresh(force: true) } }
             .task { await vm.refresh() }
             .errorAlert(Bindable(vm).actionError)
             .onChange(of: segment) { _, _ in searchText = "" }
@@ -255,6 +300,22 @@ struct AppDetailView: View {
     let vm: ServicesViewModel
     @State private var pendingAction: String?
     @State private var showConfirm = false
+    @State private var sheet: Sheet?
+    @Environment(\.dismiss) private var dismiss
+    private enum Sheet: Int, Identifiable { case edit, upgrade, rollback, delete; var id: Int { rawValue } }
+
+    @State private var pending: PendingAction?
+
+    private func confirmConversion() {
+        pending = PendingAction(title: "Convert to Custom App", target: app.name,
+                                effects: ["You can then edit its Compose file.", "The catalog no longer offers upgrades for it.", "This cannot be undone."], button: "Convert") {
+            Task {
+                do { try await TrueNASNetworkManager.shared.runJob("app.convert_to_custom", JSONSerialization.data(withJSONObject: [app.id]), title: "Convert \(app.name)") }
+                catch { vm.actionError = error.localizedDescription }
+                await vm.refresh(force: true)
+            }
+        }
+    }
 
     var body: some View {
         List {
@@ -311,10 +372,9 @@ struct AppDetailView: View {
                     }
                     if app.updateAvailable {
                         Button {
-                            Haptics.impact()
-                            Task { await vm.controlApp(app, action: "upgrade") }
+                            sheet = .upgrade
                         } label: {
-                            Label("Upgrade Available", systemImage: "arrow.up.circle.fill")
+                            Label("Upgrade", systemImage: "arrow.up.circle.fill")
                                 .foregroundStyle(.blue)
                         }
                     }
@@ -337,6 +397,29 @@ struct AppDetailView: View {
                             }
                         }
                     }
+                }
+            }
+
+            if app.status == .running { AppStatsSection(appID: app.id) }
+
+            if !app.containers.isEmpty {
+                Section("Containers") {
+                    ForEach(app.containers) { container in
+                        NavigationLink { AppLogView(appID: app.id, container: container) } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(container.serviceName)
+                                Text("\(container.state.replacingOccurrences(of: "_", with: " ").capitalized), \(container.image)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                        .accessibilityHint("Shows its log")
+                    }
+                }
+            }
+
+            if let notes = app.notes, !notes.isEmpty {
+                Section("Notes") {
+                    Text((try? AttributedString(markdown: notes, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(notes))
+                        .font(.callout).textSelection(.enabled)
                 }
             }
 
@@ -364,6 +447,30 @@ struct AppDetailView: View {
         .navigationTitle(app.name)
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu("App Actions", systemImage: "ellipsis") {
+                    Button("Settings", systemImage: "gearshape") { sheet = .edit }
+                    if !app.isCustom {
+                        Button("Roll Back", systemImage: "arrow.uturn.backward") { sheet = .rollback }
+                        Button("Convert to Custom App", systemImage: "doc.text") { confirmConversion() }
+                    }
+                    Button("Delete", systemImage: "trash", role: .destructive) { sheet = .delete }
+                }
+                .requires("app.update")
+            }
+        }
+        .confirmation($pending)
+        .sheet(item: $sheet) { sheet in
+            let done: () async -> Void = { await vm.refresh(force: true) }
+            switch sheet {
+            case .edit where app.isCustom: CustomAppForm(app: app, done: done)
+            case .edit:     AppConfigForm(subject: .edit(app), done: done)
+            case .upgrade:  AppUpgradeForm(app: app, done: done)
+            case .rollback: AppRollbackForm(app: app, done: done)
+            case .delete:   AppDeleteForm(app: app) { await done(); if !vm.apps.contains(where: { $0.id == app.id }) { dismiss() } }
+            }
+        }
         .errorAlert(Bindable(vm).actionError)
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)

@@ -55,6 +55,18 @@ struct InstalledApp: Identifiable {
     var iconURL: String?     // from metadata.icon
     var metadata: AppMetadata?
     var portals: [String: String]   // portal name → full URL
+    /// Made from a Compose file rather than the catalog.
+    var isCustom = false
+    var notes: String?
+    var containers: [AppContainer] = []
+}
+
+/// One of the containers an app runs.
+nonisolated struct AppContainer: Decodable, Identifiable, Sendable {
+    let id: String
+    let serviceName: String
+    let image: String
+    let state: String
 }
 
 struct AppMetadata {

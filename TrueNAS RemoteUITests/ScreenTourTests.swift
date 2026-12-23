@@ -939,6 +939,68 @@ final class ScreenTourTests: XCTestCase {
     }
 
     @MainActor
+    func testInstallAndManageApps() {
+        let app = launchDemo()
+        open("Apps", in: app)
+        app.buttons["Manage Apps"].tap()
+        app.buttons["Install Apps"].tap()
+        XCTAssertTrue(app.staticTexts["Home Assistant"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("AppCatalog", app)
+        app.staticTexts["Home Assistant"].tap()
+        app.buttons["Install"].firstMatch.tap()
+        let form = app.navigationBars["Install"]
+        XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+        let title = app.textFields["Server name"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(form.buttons["Install"].isEnabled)
+        attach("AppInstall", app)
+        title.tap()
+        title.typeText("Den\n")
+        XCTAssertTrue(form.buttons["Install"].isEnabled, app.debugDescription)
+        app.swipeUp()
+        app.buttons["Add Folder"].tap()
+        attach("AppInstall-below", app)
+        XCTAssertFalse(form.buttons["Install"].isEnabled, "The new folder has no path yet")
+        app.staticTexts["New Folder"].tap()
+        XCTAssertTrue(app.textFields["folder"].waitForExistence(timeout: 10), app.debugDescription)
+        app.textFields["folder"].tap()
+        app.textFields["folder"].typeText("/mnt/tank/media")
+        attach("AppFolder", app)
+        app.navigationBars["Folder"].buttons.firstMatch.tap()
+        form.buttons["Install"].tap()
+        XCTAssertTrue(form.waitForNonExistence(timeout: 20), app.debugDescription)
+    }
+
+    @MainActor
+    func testAppUpgradeLogsAndDeletion() {
+        let app = launchDemo()
+        open("Apps", in: app)
+        app.staticTexts["jellyfin"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["12%"].waitForExistence(timeout: 15), app.debugDescription)
+        attach("AppDetail", app)
+        app.buttons["Upgrade"].tap()
+        XCTAssertTrue(app.navigationBars["Upgrade jellyfin"].waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)
+        attach("AppUpgrade", app)
+        app.navigationBars["Upgrade jellyfin"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Upgrade jellyfin"].waitForNonExistence(timeout: 10))
+        app.buttons["App Actions"].tap()
+        app.buttons["Delete"].tap()
+        let form = app.navigationBars["Delete jellyfin"]
+        XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+        app.switches["Delete its data"].firstMatch.switches.firstMatch.tap()
+        XCTAssertFalse(form.buttons["Delete"].isEnabled, "Destroying data needs the name typed")
+        attach("AppDelete", app)
+        form.buttons["Cancel"].tap()
+        XCTAssertTrue(form.waitForNonExistence(timeout: 10))
+        let container = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Running, jellyfin/'")).firstMatch
+        scroll(to: container, in: app)
+        container.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Playback started'")).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        attach("AppLog", app)
+    }
+
+    @MainActor
     func testSSHConnections() {
         let app = launchDemo()
         open("Credentials", in: app)

@@ -1184,6 +1184,54 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(CloudBackupRestoreForm.pattern("a[1]*.txt"), "/a\\[1\\]\\*.txt")
     }
 
+    func testAppSchemaDecidesWhatIsAskedAndSent() async throws {
+        let params = try JSONSerialization.data(withJSONObject: ["home-assistant", ["train": "community"]] as [Any])
+        let found = try await network.call(method: "catalog.get_app_details", params: params, as: CatalogVersions.self)
+        XCTAssertEqual(found.sorted.map(\.name), ["1.10.0", "1.9.0"], "1.10 is newer than 1.9")
+        let questions = try XCTUnwrap(found.sorted.first?.details.schema).questions
+        var answers = AppQuestion.initial(of: questions)
+        XCTAssertEqual(AppQuestion.problems(in: answers, for: questions), ["Server name"])
+
+        answers["player"] = .object(["title": .string("Den"), "password": .string(""), "secret": .string("kept")])
+        XCTAssertEqual(AppQuestion.problems(in: answers, for: questions), [])
+        var sent = AppQuestion.payload(answers, for: questions)
+        XCTAssertEqual(sent["player"]?.object?["secret"], .string("kept"), "Hidden settings keep their value")
+        XCTAssertEqual(sent["network"], .object(["mode": .string("published"), "port": .int(30013)]))
+
+        // A question that no longer applies is neither checked nor sent.
+        answers["network"] = .object(["mode": .string("none"), "port": .int(0)])
+        XCTAssertEqual(AppQuestion.problems(in: answers, for: questions), [])
+        sent = AppQuestion.payload(answers, for: questions)
+        XCTAssertEqual(sent["network"], .object(["mode": .string("none")]))
+        answers["network"] = .object(["mode": .string("published"), "port": .int(70000)])
+        XCTAssertEqual(AppQuestion.problems(in: answers, for: questions), ["Port number"])
+
+        answers["storage"] = .array([.object(["read_only": .bool(false)])])
+        XCTAssertTrue(AppQuestion.problems(in: answers, for: questions).contains("Folder on the server"))
+
+        // The installed app's own bookkeeping is not sent back.
+        let config = try await network.call(method: "app.config", params: JSONSerialization.data(withJSONObject: ["jellyfin"]), as: Draft.self)
+        XCTAssertNil(AppQuestion.payload(config.values, for: questions)["ix_context"])
+    }
+
+    func testComposeFileIsWrittenAsYAML() {
+        let config = JSONValue.object(["services": .object(["web": .object([
+            "image": .string("nginx:latest"), "ports": .array([.string("80:80")]), "restart": .string("no"), "command": .array([]),
+            "volumes": .array([.object(["source": .string("/mnt/tank"), "read_only": .bool(true)])])])])])
+        XCTAssertEqual(YAML.text(config), """
+        services:
+          web:
+            command: []
+            image: "nginx:latest"
+            ports:
+              - "80:80"
+            restart: "no"
+            volumes:
+              - read_only: true
+                source: /mnt/tank
+        """)
+    }
+
     func testS3KeySecretAndGrants() async throws {
         let answer = try await network.submit("s3.accesskey.create", id: nil, Draft(["name": .string("a")]))
         let secrets = try XCTUnwrap(ObjectType.s3Key.secrets(answer))
