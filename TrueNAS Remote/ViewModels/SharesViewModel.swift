@@ -9,6 +9,7 @@ class SharesViewModel {
     var iscsiExtents : [ISCSIExtent]  = []
     var isLoading    = false
     var errorMessage : String?
+    var failures = LoadFailures()
     /// IDs of SMB shares whose enable/disable toggle is in-flight.
     var togglingShareIDs: Set<Int> = []
 
@@ -25,17 +26,15 @@ class SharesViewModel {
         guard !isLoading else { return }
         isLoading = true; errorMessage = nil
         defer { isLoading = false }
-        do {
-            async let s = network.fetchSMBShares()
-            async let n = network.fetchNFSShares()
-            async let t = network.fetchISCSITargets()
-            async let e = network.fetchISCSIExtents()
-            smbShares    = try await s
-            nfsShares    = try await n
-            iscsiTargets = try await t
-            iscsiExtents = try await e
-            lastLoaded = Date()
-        } catch { errorMessage = error.localizedDescription }
+        async let s = attempt { try await network.fetchSMBShares() }
+        async let n = attempt { try await network.fetchNFSShares() }
+        async let t = attempt { try await network.fetchISCSITargets() }
+        async let e = attempt { try await network.fetchISCSIExtents() }
+        if let value = failures.value("SMB shares", await s) { smbShares = value }
+        if let value = failures.value("NFS exports", await n) { nfsShares = value }
+        if let value = failures.value("iSCSI targets", await t) { iscsiTargets = value }
+        if let value = failures.value("iSCSI extents", await e) { iscsiExtents = value }
+        if failures.items.isEmpty { lastLoaded = Date() }
     }
 
     /// Clears the staleness timestamp so the next tab visit re-fetches from the server.
@@ -46,6 +45,7 @@ class SharesViewModel {
         defer { togglingShareIDs.remove(share.id) }
         do {
             try await network.toggleSMBShare(id: share.id, enabled: !share.enabled)
+            Notices.shared.show("\(share.name) \(share.enabled ? "disabled" : "enabled")")
             if let i = smbShares.firstIndex(where: { $0.id == share.id }) {
                 smbShares[i] = SMBShare(id: share.id, name: share.name, path: share.path,
                                         enabled: !share.enabled, comment: share.comment,

@@ -11,6 +11,7 @@ class SystemViewModel {
     var auditLog        : [AuditEntry]       = []
     var isLoading        = false
     var errorMessage     : String?
+    var failures = LoadFailures()
     /// ID of the boot environment currently being activated — row shows spinner during wait.
     var activatingEnvID  : String?
 
@@ -31,22 +32,19 @@ class SystemViewModel {
         isLoading = true; errorMessage = nil
         defer { isLoading = false }
 
-        // Core data — failure shows an error banner
-        do {
-            async let a = network.fetchAlerts()
-            async let u = network.fetchUsers()
-            async let g = network.fetchGroups()
-            async let c = network.fetchCertificates()
-            alerts        = try await a
-            users         = try await u
-            groups        = try await g
-            certificates  = try await c
-        } catch { errorMessage = error.localizedDescription; return }
-
-        // Best-effort — silently empty on failure (bootenv 404 on 25.x; audit may vary)
-        bootEnvironments = (try? await network.fetchBootEnvironments()) ?? []
-        auditLog         = (try? await network.fetchAuditLog())         ?? []
-        lastLoaded = Date()
+        async let a = attempt { try await network.fetchAlerts() }
+        async let u = attempt { try await network.fetchUsers() }
+        async let g = attempt { try await network.fetchGroups() }
+        async let c = attempt { try await network.fetchCertificates() }
+        async let b = attempt { try await network.fetchBootEnvironments() }
+        async let l = attempt { try await network.fetchAuditLog() }
+        if let value = failures.value("alerts", await a) { alerts = value }
+        if let value = failures.value("users", await u) { users = value }
+        if let value = failures.value("groups", await g) { groups = value }
+        if let value = failures.value("certificates", await c) { certificates = value }
+        if let value = failures.value("boot environments", await b) { bootEnvironments = value }
+        if let value = failures.value("the audit log", await l) { auditLog = value }
+        if failures.items.isEmpty { lastLoaded = Date() }
     }
 
     /// Clears the staleness timestamp so the next tab visit re-fetches from the server.
@@ -55,6 +53,7 @@ class SystemViewModel {
     func dismissAlert(_ alert: TrueNASAlert) async {
         do {
             try await network.dismissAlert(uuid: alert.id)
+            Notices.shared.show("Alert dismissed")
             if let i = alerts.firstIndex(where: { $0.id == alert.id }) {
                 alerts[i] = TrueNASAlert(id: alert.id, level: alert.level, message: alert.message,
                                           source: alert.source, timestamp: alert.timestamp, dismissed: true)
@@ -67,6 +66,7 @@ class SystemViewModel {
         defer { activatingEnvID = nil }
         do {
             try await network.activateBootEnvironment(id: env.id)
+            Notices.shared.show("\(env.name) will be used at the next boot")
             for i in bootEnvironments.indices {
                 let e = bootEnvironments[i]
                 bootEnvironments[i] = BootEnvironment(id: e.id, name: e.name, created: e.created,

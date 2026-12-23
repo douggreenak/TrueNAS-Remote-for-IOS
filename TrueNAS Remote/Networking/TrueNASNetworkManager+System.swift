@@ -86,7 +86,6 @@ extension TrueNASNetworkManager {
     }
 
     // MARK: - Boot Environments
-    /// Returns [] gracefully on any error.
     /// Method: boot.environment.query (NOT bootenv.query — renamed in TrueNAS 25.x)
     func fetchBootEnvironments() async throws -> [BootEnvironment] {
         struct DateBox: Decodable {
@@ -101,20 +100,16 @@ extension TrueNASNetworkManager {
             let usedBytes: Int64?   // snake_case → usedBytes via convertFromSnakeCase
             let keep: Bool?
         }
-        do {
-            let raws = try await call(method: "boot.environment.query", as: [Raw].self)
-            return raws.map { r in
-                BootEnvironment(
-                    id:          r.id,
-                    name:        r.id,           // id is the human-readable version string
-                    created:     r.created.date ?? Date(),
-                    size:        r.usedBytes ?? 0,
-                    active:      r.activated || (r.active ?? false),
-                    keepForever: r.keep ?? false
-                )
-            }
-        } catch {
-            return []
+        let raws = try await call(method: "boot.environment.query", as: [Raw].self)
+        return raws.map { r in
+            BootEnvironment(
+                id:          r.id,
+                name:        r.id,           // id is the human-readable version string
+                created:     r.created.date ?? Date(),
+                size:        r.usedBytes ?? 0,
+                active:      r.activated || (r.active ?? false),
+                keepForever: r.keep ?? false
+            )
         }
     }
 
@@ -190,7 +185,6 @@ extension TrueNASNetworkManager {
     }
 
     // MARK: - Audit Log
-    /// Falls back to empty list on any error so other System tab data still loads.
     func fetchAuditLog(limit: Int = 100) async throws -> [AuditEntry] {
         struct AuditDate: Decodable {
             let date: Date?
@@ -205,26 +199,22 @@ extension TrueNASNetworkManager {
             let success: Bool?
             let address: String?
         }
-        do {
-            // params: [{"query-options": {...}}]  — NOT [filters, options] (that format is rejected)
-            let params = try JSONSerialization.data(withJSONObject: [
-                ["query-options": ["limit": limit, "order_by": ["-message_timestamp"]]] as [String: Any]
-            ])
-            let raws = try await call(method: "audit.query", params: params, as: [Raw].self)
-            return raws.map { r in
-                AuditEntry(
-                    id:        r.auditId ?? UUID().uuidString,
-                    timestamp: r.timestamp?.date ?? Date(),
-                    username:  r.username ?? "—",
-                    service:   r.service  ?? "—",
-                    event:     r.event    ?? "—",
-                    success:   r.success  ?? true,
-                    address:   r.address  ?? "—",
-                    detail:    [:]
-                )
-            }
-        } catch {
-            return []
+        // params: [{"query-options": {...}}]  — NOT [filters, options] (that format is rejected)
+        let params = try JSONSerialization.data(withJSONObject: [
+            ["query-options": ["limit": limit, "order_by": ["-message_timestamp"]]] as [String: Any]
+        ])
+        let raws = try await call(method: "audit.query", params: params, as: [Raw].self)
+        return raws.map { r in
+            AuditEntry(
+                id:        r.auditId ?? UUID().uuidString,
+                timestamp: r.timestamp?.date ?? Date(),
+                username:  r.username ?? "—",
+                service:   r.service  ?? "—",
+                event:     r.event    ?? "—",
+                success:   r.success  ?? true,
+                address:   r.address  ?? "—",
+                detail:    [:]
+            )
         }
     }
 }

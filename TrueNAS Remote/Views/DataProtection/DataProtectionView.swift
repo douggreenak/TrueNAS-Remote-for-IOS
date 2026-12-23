@@ -34,6 +34,7 @@ struct DataProtectionView: View {
                 }
             }
             .navigationTitle("Data Protection")
+            .loadFailures(vm.failures)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {

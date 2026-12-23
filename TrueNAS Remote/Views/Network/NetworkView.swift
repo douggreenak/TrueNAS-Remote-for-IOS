@@ -33,6 +33,7 @@ struct NetworkView: View {
                 }
             }
             .navigationTitle("Network")
+            .loadFailures(vm.failures)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {

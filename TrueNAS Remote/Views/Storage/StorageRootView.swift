@@ -47,6 +47,7 @@ struct StorageRootView: View {
                 }
             }
             .navigationTitle("Storage")
+            .loadFailures(vm.failures)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {

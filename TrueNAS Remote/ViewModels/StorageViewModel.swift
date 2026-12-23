@@ -13,6 +13,7 @@ class StorageViewModel {
     var isLoadingSnapshots = false   // true while refreshSnapshots() is fetching
     var isActing           = false   // true during createSnapshot/deleteSnapshot/rollback
     var errorMessage       : String?
+    var failures = LoadFailures()
 
     /// Pool IDs whose scrub is currently in-flight — PoolDetailView shows spinner.
     var scrubbingPoolIDs    : Set<Int>    = []
@@ -39,19 +40,22 @@ class StorageViewModel {
         guard !isLoading else { return }
         isLoading = true; errorMessage = nil
         defer { isLoading = false }
-        do {
-            // Fetch pools, raw disk list, temperatures, and pool map in parallel.
-            // disk.details gives the authoritative pool-per-disk mapping including
-            // the boot-pool (sda/sdf) and single-disk VDEVs that pool.query misses.
-            async let p    = network.fetchPools()
-            async let d    = network.fetchDisks()
-            async let t    = network.fetchDiskTemperatures()
-            async let pmap = network.fetchDiskPoolMap()
+        // Fetch pools, raw disk list, temperatures, and pool map in parallel.
+        // disk.details gives the authoritative pool-per-disk mapping including
+        // the boot-pool (sda/sdf) and single-disk VDEVs that pool.query misses.
+        async let p    = attempt { try await network.fetchPools() }
+        async let d    = attempt { try await network.fetchDisks() }
+        async let t    = attempt { try await network.fetchDiskTemperatures() }
+        async let pmap = attempt { try await network.fetchDiskPoolMap() }
 
-            var fetchedPools = try await p
-            let fetchedDisks = try await d
-            let temperatures = (try? await t)    ?? [:]
-            let poolByDisk   = (try? await pmap) ?? [:]
+        let loadedPools  = failures.value("pools", await p)
+        let loadedDisks  = failures.value("disks", await d)
+        let temperatures = failures.value("disk temperatures", await t) ?? [:]
+        let poolByDisk   = failures.value("disk pool membership", await pmap) ?? [:]
+
+        do {
+            var fetchedPools = loadedPools ?? pools
+            let fetchedDisks = loadedDisks ?? disks
 
             // Enrich each pool's disk stubs with real metadata + temperatures.
             let diskMap = Dictionary(uniqueKeysWithValues: fetchedDisks.map { ($0.id, $0) })
@@ -79,8 +83,8 @@ class StorageViewModel {
                             readErrors: disk.readErrors, writeErrors: disk.writeErrors,
                             checksumErrors: disk.checksumErrors, smartResults: disk.smartResults)
             }
-            lastLoaded = Date()
-        } catch { errorMessage = error.localizedDescription }
+            if failures.items.isEmpty { lastLoaded = Date() }
+        }
     }
 
     /// Merge real disk metadata into a topology stub, preserving ZFS error counts.
@@ -115,8 +119,9 @@ class StorageViewModel {
     /// without triggering the full disk + temperature fetch.
     func refreshPoolsOnly() async {
         guard pools.isEmpty else { return }  // already have data, skip
-        do { pools = try await network.fetchPools() }
-        catch { /* silent — dashboard shows "Loading" until full refresh */ }
+        if let value = failures.value("pools", await attempt { try await network.fetchPools() }) {
+            pools = value
+        }
     }
 
     /// Fetches datasets. Skips the network call if data was loaded within the last
@@ -149,6 +154,7 @@ class StorageViewModel {
         do {
             let job = try await network.scrubPool(name: pool.name)
             try await JobCenter.shared.follow(job, title: "Scrub of \(pool.name)")
+            Notices.shared.show("Scrub of \(pool.name) finished")
         }
         catch { errorMessage = error.localizedDescription }
     }
@@ -158,6 +164,7 @@ class StorageViewModel {
         defer { isActing = false }
         do {
             try await network.createSnapshot(dataset: dataset, name: name)
+            Notices.shared.show("Snapshot created")
             await refreshSnapshots(dataset: dataset)
         } catch { errorMessage = error.localizedDescription }
     }
@@ -167,6 +174,7 @@ class StorageViewModel {
         defer { isActing = false }
         do {
             try await network.deleteSnapshot(id: snap.id)
+            Notices.shared.show("Snapshot deleted")
             snapshots.removeAll { $0.id == snap.id }
         } catch { errorMessage = error.localizedDescription }
     }
@@ -174,7 +182,10 @@ class StorageViewModel {
     func rollbackSnapshot(_ snap: Snapshot) async {
         isActing = true
         defer { isActing = false }
-        do { try await network.rollbackSnapshot(id: snap.id) }
+        do {
+            try await network.rollbackSnapshot(id: snap.id)
+            Notices.shared.show("Rolled back to \(snap.name)")
+        }
         catch { errorMessage = error.localizedDescription }
     }
 

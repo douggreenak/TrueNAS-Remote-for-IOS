@@ -183,6 +183,27 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(CertificateTrust.pin(for: "test-host:443"), "AA:BB")
     }
 
+    func testOneFailedPartDoesNotHideTheOthers() async {
+        var failures = LoadFailures()
+        let good = await attempt { 1 }
+        let bad = await attempt { () throws -> Int in throw NetworkError.rpcError(1, "no permission") }
+        XCTAssertEqual(failures.value("apps", good), 1)
+        XCTAssertNil(failures.value("services", bad))
+        XCTAssertEqual(failures.items.map(\.section), ["services"])
+        XCTAssertEqual(failures.value("services", good), 1)
+        XCTAssertTrue(failures.items.isEmpty)
+    }
+
+    func testFailuresReachTheScreens() async {
+        UserDefaults.standard.set("error", forKey: "demoScenario")
+        let shares = SharesViewModel()
+        await shares.refresh()
+        XCTAssertEqual(shares.failures.items.count, 4)
+        let system = SystemViewModel()
+        await system.refresh()
+        XCTAssertEqual(system.failures.items.count, 6)    // includes the audit log, once silent
+    }
+
     private func sent(_ method: String) throws -> [Any] {
         let text = try XCTUnwrap(DemoServer.sentParams[method], "\(method) was not called")
         return try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Any])

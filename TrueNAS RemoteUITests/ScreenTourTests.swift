@@ -70,6 +70,19 @@ final class ScreenTourTests: XCTestCase {
         add(shot)
     }
 
+    @MainActor
+    func testFailedLoadsAreShown() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demoMode", "YES", "-demoScenario", "error"]
+        app.launch()
+        open("Shares", in: app)
+        XCTAssertTrue(app.staticTexts["Could not load SMB shares"].waitForExistence(timeout: 5))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Failures"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     /// Tabs that don't fit in the iPhone tab bar are listed under "More".
     @MainActor
     private func open(_ screen: String, in app: XCUIApplication) {

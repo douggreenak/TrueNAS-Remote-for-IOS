@@ -32,6 +32,7 @@ struct SharesView: View {
                 }
             }
             .navigationTitle("Shares")
+            .loadFailures(vm.failures)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {

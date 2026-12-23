@@ -40,6 +40,7 @@ struct ServicesView: View {
                 }
             }
             .navigationTitle("Services")
+            .loadFailures(vm.failures)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
