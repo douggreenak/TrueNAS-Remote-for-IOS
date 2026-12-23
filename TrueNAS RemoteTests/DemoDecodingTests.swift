@@ -1214,6 +1214,40 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertNil(AppQuestion.payload(config.values, for: questions)["ix_context"])
     }
 
+    func testDeviceDraftsSendOnlyWhatTheServerTakes() throws {
+        let type = ObjectType.device(.disk, of: .vm, id: 7)
+        var device = type.blank
+        XCTAssertFalse(type.isValid(device), "A new zvol needs a name")
+        var attributes = Draft(device["attributes"].object ?? [:])
+        attributes["zvol_name"] = .string("tank/")
+        XCTAssertFalse(DeviceKind.disk.isValid(attributes))
+        attributes["zvol_name"] = .string("tank/web")
+        device["attributes"] = .object(attributes.values)
+        XCTAssertTrue(type.isValid(device))
+        var sent = Draft(type.prepare(device)["attributes"].object ?? [:])
+        XCTAssertEqual(sent["path"], .null)
+        XCTAssertEqual(sent["dtype"], .string("DISK"))
+        XCTAssertEqual(type.prepare(device)["vm"], .int(7))
+
+        attributes["create_zvol"] = .bool(false)
+        attributes["path"] = .string("/dev/zvol/tank/old")
+        device["attributes"] = .object(attributes.values)
+        sent = Draft(type.prepare(device)["attributes"].object ?? [:])
+        XCTAssertFalse(sent.has("zvol_name") || sent.has("zvol_volsize") || sent.has("create_zvol"), "The server refuses these with an existing zvol")
+        XCTAssertFalse(DeviceKind.filesystem.isValid(Draft(["source": .string("/mnt/tank/a"), "target": .string("/")])), "Must not cover the container's own files")
+    }
+
+    func testContainerFiguresAndImages() async throws {
+        let event = try XCTUnwrap(DemoServer.streamEvent("container.metrics"))
+        let use = try XCTUnwrap(ContainerUse(event: event, container: 1))
+        XCTAssertEqual(use.cpu, 4)
+        XCTAssertEqual(use.memory, 96 * 1_048_576)
+        XCTAssertNil(ContainerUse(event: event, container: 2))
+        let images = try await network.call(method: "container.image.query_registry", as: [ContainerImage].self)
+        XCTAssertEqual(images.map(\.title), ["Alpine 3.22", "Debian trixie", "Debian trixie", "Ubuntu noble (cloud)"])
+        XCTAssertEqual(images.first?.latest, "20261221_05:24")
+    }
+
     func testComposeFileIsWrittenAsYAML() {
         let config = JSONValue.object(["services": .object(["web": .object([
             "image": .string("nginx:latest"), "ports": .array([.string("80:80")]), "restart": .string("no"), "command": .array([]),

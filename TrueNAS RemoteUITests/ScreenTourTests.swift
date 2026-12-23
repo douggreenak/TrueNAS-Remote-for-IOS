@@ -1001,6 +1001,86 @@ final class ScreenTourTests: XCTestCase {
     }
 
     @MainActor
+    func testVirtualMachines() {
+        let app = launchDemo()
+        open("Virtual Machines", in: app)
+        app.staticTexts["homeassistant"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Open Display"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("VMDetail", app)
+        app.buttons["Force Power Off"].tap()
+        XCTAssertTrue(app.navigationBars["Force Power Off"].waitForExistence(timeout: 10), app.debugDescription)
+        app.navigationBars["Force Power Off"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Force Power Off"].waitForNonExistence(timeout: 10))
+        let add = app.buttons["Add Device"]
+        scroll(to: add, in: app)
+        attach("VMDetail-below", app)
+        add.tap()
+        app.buttons["USB Device"].tap()
+        XCTAssertTrue(app.navigationBars["New USB Device"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("VMDevice", app)
+        app.navigationBars["New USB Device"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["New USB Device"].waitForNonExistence(timeout: 10))
+        app.buttons["VM Actions"].tap()
+        app.buttons["Log"].tap()
+        XCTAssertTrue(app.navigationBars["homeassistant Log"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["homeassistant Log"].waitForNonExistence(timeout: 10))
+        app.buttons["VM Actions"].tap()
+        app.buttons["Delete"].tap()
+        let form = app.navigationBars["Delete homeassistant"]
+        XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+        app.textFields["confirmName"].tap()
+        app.textFields["confirmName"].typeText("homeassistant")
+        XCTAssertFalse(form.buttons["Delete"].isEnabled, "It is still running")
+        attach("VMDelete", app)
+    }
+
+    @MainActor
+    func testNewVirtualMachine() {
+        let app = launchDemo()
+        open("Virtual Machines", in: app)
+        app.buttons["New Virtual Machine"].tap()
+        let form = app.navigationBars["New Virtual Machine"]
+        XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+        app.textFields["Name"].tap()
+        app.textFields["Name"].typeText("web\n")
+        attach("NewVM", app)
+        XCTAssertFalse(form.buttons["Create"].isEnabled, "The display needs a password")
+        let password = app.secureTextFields["displayPassword"]
+        scroll(to: password, in: app)
+        attach("NewVM-below", app)
+        password.tap()
+        password.typeText("demo-only")
+        XCTAssertTrue(form.buttons["Create"].isEnabled, app.debugDescription)
+        form.buttons["Create"].tap()
+        XCTAssertTrue(form.waitForNonExistence(timeout: 20), app.debugDescription)
+    }
+
+    @MainActor
+    func testContainers() {
+        let app = launchDemo()
+        open("Containers", in: app)
+        app.staticTexts["pihole"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["4%"].waitForExistence(timeout: 15), app.debugDescription)
+        attach("ContainerDetail", app)
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Manage Containers"].tap()
+        app.buttons["New Container"].tap()
+        let form = app.navigationBars["New Container"]
+        XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+        app.staticTexts["Image"].tap()
+        XCTAssertTrue(app.staticTexts["Debian trixie"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("ContainerImages", app)
+        app.staticTexts["Debian trixie"].tap()
+        XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+        app.textFields["Name"].tap()
+        app.textFields["Name"].typeText("web")
+        attach("NewContainer", app)
+        form.buttons["Create"].tap()
+        XCTAssertTrue(form.waitForNonExistence(timeout: 20), app.debugDescription)
+    }
+
+    @MainActor
     func testSSHConnections() {
         let app = launchDemo()
         open("Credentials", in: app)

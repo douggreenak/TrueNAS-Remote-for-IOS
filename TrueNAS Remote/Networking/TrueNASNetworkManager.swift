@@ -355,6 +355,25 @@ actor TrueNASNetworkManager {
         }
     }
 
+    /// The server's name or address, with its port if it has one.
+    var serverAddress: String {
+        for prefix in ["wss://", "ws://", "https://", "http://"] where hostURL.lowercased().hasPrefix(prefix) { return String(hostURL.dropFirst(prefix.count)) }
+        return hostURL
+    }
+
+    /// The file a method writes. The server hands these out over HTTPS, at an address it gives once.
+    func download(_ method: String, _ arguments: [Any], filename: String) async throws -> Data {
+        let params = try JSONSerialization.data(withJSONObject: [method, arguments, filename] as [Any])
+        let answer = try await call(method: "core.download", params: params, as: [JSONValue].self)
+        if DemoServer.isEnabled { return Data("Demo log of \(filename)\n".utf8) }
+        guard let path = answer.last?.string, path.hasPrefix("/"), let url = URL(string: "https://\(serverAddress)\(path)") else {
+            throw NetworkError.connectionFailed("The server gave no address for the file")
+        }
+        let (data, response) = try await session.data(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw NetworkError.connectionFailed("The server did not send the file") }
+        return data
+    }
+
     private func _open(_ host: String) throws -> URLSessionWebSocketTask {
         // Always use WSS — TrueNAS revokes API keys used over plain (unencrypted) ws://.
         // Strip any existing scheme and re-prefix with wss://.

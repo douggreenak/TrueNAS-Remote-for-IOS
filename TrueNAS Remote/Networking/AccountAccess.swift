@@ -64,6 +64,11 @@ final class AccountAccess {
         if method == "user.renew_2fa_secret" { return ["FULL_ADMIN"] }
         if method.hasPrefix("user.") || method.hasPrefix("group.") { return ["ACCOUNT_WRITE"] }
         if method.hasPrefix("directoryservices.") || method.hasPrefix("kerberos.") || method.hasPrefix("idmap.") { return ["DIRECTORY_SERVICE_WRITE"] }
+        if method.hasPrefix("vm.device.") { return ["VM_DEVICE_WRITE"] }
+        if method.hasPrefix("vm.") { return ["VM_WRITE"] }
+        if method.hasPrefix("container.device.") { return ["CONTAINER_DEVICE_WRITE"] }
+        if method.hasPrefix("container.") { return ["CONTAINER_WRITE"] }
+        if method.hasPrefix("lxc.") { return ["LXC_CONFIG_WRITE"] }
         if method.hasPrefix("app.") { return ["APPS_WRITE"] }
         if method.hasPrefix("docker.") { return ["DOCKER_WRITE"] }
         if method.hasPrefix("catalog.") { return ["CATALOG_WRITE"] }
@@ -79,7 +84,6 @@ final class AccountAccess {
                            "iscsitarget": "SHARING_ISCSI_WRITE", "ftp": "SHARING_FTP_WRITE",
                            "nvmet": "SHARING_NVME_TARGET_WRITE", "s3": "SHARING_S3_WRITE", "webshare": "SHARING_WEBSHARE_WRITE"]
             return Set(["SERVICE_WRITE", service.flatMap { sharing[$0] }].compactMap { $0 })
-        case "vm.start":                  return ["VM_WRITE"]
         case "sharing.smb.create", "sharing.smb.update", "sharing.smb.delete", "sharing.smb.setacl",
              "smb.update":                return ["SHARING_SMB_WRITE"]
         case "sharing.nfs.create", "sharing.nfs.update", "sharing.nfs.delete",

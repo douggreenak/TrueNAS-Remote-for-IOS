@@ -16,6 +16,23 @@ struct ServicesView: View {
     @State private var appPage: AppPage?
     @State private var isEditingApps = false
     @State private var pending: PendingAction?
+    @State private var isAddingVM = false
+    @State private var containerSheet: ContainerSheet?
+    private enum ContainerSheet: Int, Identifiable { case new, settings; var id: Int { rawValue } }
+
+    private func confirmMigration() {
+        pending = PendingAction(title: "Bring Over Containers", target: "Containers made before TrueNAS 27",
+                                effects: ["The server moves their data to its new kind of container.", "They stay stopped until you start them."], button: "Bring Over") {
+            Task {
+                do {
+                    try await TrueNASNetworkManager.shared.runJob("container.migrate", Data("[]".utf8), title: "Bring over containers")
+                    Notices.shared.show("Containers brought over")
+                } catch { vm.actionError = error.localizedDescription }
+                await vm.refresh(force: true)
+            }
+        }
+    }
+
     private enum AppPage { case catalog, images, registries }
 
     /// One after another, so that a failure stops only its own app.
@@ -96,6 +113,21 @@ struct ServicesView: View {
                         }
                     }
                 }
+                if segment == 2 {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("New Virtual Machine", systemImage: "plus") { isAddingVM = true }.requires("vm.create")
+                    }
+                }
+                // Older servers have containers of another kind, which the app only lists.
+                if segment == 3, !vm.containers.contains(where: { Int($0.id) == nil }) {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu("Manage Containers", systemImage: "ellipsis") {
+                            Button("New Container", systemImage: "plus") { containerSheet = .new }.requires("container.create")
+                            Button("Settings", systemImage: "gearshape") { containerSheet = .settings }.requires("lxc.update")
+                            Button("Bring Over From 25.10", systemImage: "arrow.right.doc.on.clipboard") { confirmMigration() }.requires("container.migrate")
+                        }
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     if vm.isLoading { ProgressView().controlSize(.small) }
                 }
@@ -108,6 +140,15 @@ struct ServicesView: View {
                 }
             }
             .confirmation($pending)
+            .background { Color.clear.sheet(isPresented: $isAddingVM) { VMWizard { await vm.refresh(force: true) } } }
+            .background {
+                Color.clear.sheet(item: $containerSheet) { sheet in
+                    switch sheet {
+                    case .new:      ContainerForm { await vm.refresh(force: true) }
+                    case .settings: ContainerDefaultsForm()
+                    }
+                }
+            }
             .sheet(isPresented: $isEditingApps) { AppSettingsForm { await vm.refresh(force: true) } }
             .task { await vm.refresh() }
             .errorAlert(Bindable(vm).actionError)
@@ -204,23 +245,29 @@ struct ServicesView: View {
                  sorts: [.text("Name") { $0.name },
                          .text("Status") { $0.status.label }],
                  refresh: { await vm.refresh(force: true) }) { container in
-            HStack(spacing: 12) {
-                Image(systemName: "shippingbox.fill")
-                    .foregroundStyle(container.status.color)
-                    .frame(width: 24)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(container.name).font(.body.weight(.medium))
-                    if !container.description.isEmpty {
-                        Text(container.description).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Text(container.formattedMemory + (container.autostart ? " · Starts on boot" : ""))
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Text(container.status.label).font(.caption).foregroundStyle(container.status.color)
-            }
-            .accessibilityElement(children: .combine)
+            if let id = Int(container.id) {
+                NavigationLink { ContainerDetailView(container: container, id: id, servicesVM: vm) } label: { containerRow(container) }
+            } else { containerRow(container) }
         }
+    }
+
+    private func containerRow(_ container: Container) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "shippingbox.fill")
+                .foregroundStyle(container.status.color)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(container.name).font(.body.weight(.medium))
+                if !container.description.isEmpty {
+                    Text(container.description).font(.caption).foregroundStyle(.secondary)
+                }
+                Text(container.formattedMemory + (container.autostart ? " · Starts on boot" : ""))
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(container.status.label).font(.caption).foregroundStyle(container.status.color)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - VMs List
@@ -673,122 +720,6 @@ private struct VMRow: View {
                 }
                 .requires("vm.start")
             }
-        }
-    }
-}
-
-// MARK: - VM Detail View
-struct VMDetailView: View {
-    let virtualMachine: VirtualMachine
-    let servicesVM: ServicesViewModel
-    @State private var pendingAction: String?
-    @State private var showConfirm = false
-
-    var body: some View {
-        List {
-            // Header
-            Section {
-                HStack(spacing: 16) {
-                    ZStack {
-                        Circle()
-                            .fill(virtualMachine.status.color.opacity(0.15))
-                            .frame(width: 60, height: 60)
-                        Image(systemName: virtualMachine.status.icon)
-                            .foregroundStyle(virtualMachine.status.color)
-                            .font(.system(size: 28))
-                    }
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(virtualMachine.name).font(.title2.bold())
-                        HStack(spacing: 6) {
-                            Circle().fill(virtualMachine.status.color).frame(width: 8, height: 8)
-                            Text(virtualMachine.status.label)
-                                .font(.subheadline).foregroundStyle(virtualMachine.status.color)
-                        }
-                        if virtualMachine.status.isRunning, virtualMachine.uptime != nil {
-                            Text("Up \(virtualMachine.formattedUptime)")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                }
-                .padding(.vertical, 4)
-            }
-
-            // Controls
-            Section("Controls") {
-                let isActing = servicesVM.actingVMIDs.contains(virtualMachine.id)
-                if isActing {
-                    HStack { Spacer(); ProgressView().controlSize(.regular); Spacer() }
-                        .padding(.vertical, 4)
-                } else {
-                    if !virtualMachine.status.isRunning {
-                        Button {
-                            Haptics.impact()
-                            Task { await servicesVM.controlVM(virtualMachine, action: "start") }
-                        } label: {
-                            Label("Start VM", systemImage: "play.fill").foregroundStyle(.green)
-                        }
-                    }
-                    if virtualMachine.status.isRunning {
-                        Button { pendingAction = "stop"; showConfirm = true } label: {
-                            Label("Stop VM", systemImage: "stop.fill").foregroundStyle(.red)
-                        }
-                        Button { pendingAction = "restart"; showConfirm = true } label: {
-                            Label("Restart VM", systemImage: "arrow.clockwise").foregroundStyle(.orange)
-                        }
-                    }
-                }
-            }
-            .requires("vm.start")
-
-            // Resources
-            Section("Resources") {
-                LabeledContent("vCPUs", value: "\(virtualMachine.cpuCount)")
-                LabeledContent("Memory", value: virtualMachine.formattedMemory)
-                if let pid = virtualMachine.pid {
-                    LabeledContent("PID", value: "\(pid)")
-                }
-            }
-
-            // Configuration
-            Section("Configuration") {
-                LabeledContent("Bootloader", value: virtualMachine.bootloader)
-                LabeledContent("Auto-start", value: virtualMachine.autostart ? "Yes" : "No")
-            }
-
-            // Description
-            if !virtualMachine.description.isEmpty {
-                Section("Description") {
-                    Text(virtualMachine.description)
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .navigationTitle(virtualMachine.name)
-        .toolbarTitleDisplayMode(.inline)
-        .activityButton()
-        .errorAlert(Bindable(servicesVM).actionError)
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(.compact)
-        .tightTop()
-        .confirmationDialog(
-            pendingAction == "stop" ? "Stop \(virtualMachine.name)?" : "Restart \(virtualMachine.name)?",
-            isPresented: $showConfirm,
-            titleVisibility: .visible
-        ) {
-            if let a = pendingAction {
-                Button(a == "stop" ? "Stop VM" : "Restart VM",
-                       role: a == "stop" ? .destructive : .none) {
-                    Haptics.warning()
-                    Task { await servicesVM.controlVM(virtualMachine, action: a) }
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(pendingAction == "stop"
-                 ? "Stopping \(virtualMachine.name) will terminate all running processes."
-                 : "Restarting \(virtualMachine.name) will briefly interrupt all running processes.")
         }
     }
 }

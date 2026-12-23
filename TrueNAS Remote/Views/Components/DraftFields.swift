@@ -37,6 +37,8 @@ struct StringListSection: View {
 struct FolderField: View {
     let title: String
     @Binding var path: String
+    /// Lets a file be chosen rather than a folder.
+    var showsFiles = false
     @State private var isBrowsing = false
 
     var body: some View {
@@ -50,12 +52,14 @@ struct FolderField: View {
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
         }
-        .sheet(isPresented: $isBrowsing) { FolderPicker(path: $path) }
+        .sheet(isPresented: $isBrowsing) { FolderPicker(path: $path, showsFiles: showsFiles) }
     }
 }
 
 private struct FolderPicker: View {
     @Binding var path: String
+    let showsFiles: Bool
+    @State private var files: [String] = []
     @Environment(\.dismiss) private var dismiss
     @State private var here = "/mnt"
     @State private var folders: [String]?
@@ -76,9 +80,12 @@ private struct FolderPicker: View {
                         }
                     }
                 }
+                ForEach(files, id: \.self) { name in
+                    Button { path = here + "/" + name; dismiss() } label: { Label { Text(name).foregroundStyle(Color.primary) } icon: { Image(systemName: "doc") } }
+                }
                 if let problem { Text(problem).foregroundStyle(.red) }
                 else if folders == nil { ProgressView() }
-                else if folders?.isEmpty == true { Text("No folders inside").foregroundStyle(.secondary) }
+                else if folders?.isEmpty == true, files.isEmpty { Text(showsFiles ? "Nothing inside" : "No folders inside").foregroundStyle(.secondary) }
             }
             .tightTop()
             .navigationTitle((here as NSString).lastPathComponent)
@@ -87,25 +94,29 @@ private struct FolderPicker: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     // "/mnt" itself is not on a pool.
-                    Button("Choose") { path = here; dismiss() }.disabled(here == "/mnt")
+                    Button("Choose") { path = here; dismiss() }.disabled(here == "/mnt" || showsFiles)
                 }
             }
             .task(id: here) {
                 folders = nil
                 problem = nil
-                do { folders = try await TrueNASNetworkManager.shared.fetchFolders(in: here) }
+                files = []
+                do {
+                    folders = try await TrueNASNetworkManager.shared.fetchFolders(in: here)
+                    if showsFiles { files = try await TrueNASNetworkManager.shared.fetchFolders(in: here, type: "FILE") }
+                }
                 catch is CancellationError {}
                 catch { problem = error.localizedDescription }
             }
         }
-        .onAppear { if path.hasPrefix("/mnt/") { here = path } }
+        .onAppear { if path.hasPrefix("/mnt/") { here = showsFiles ? (path as NSString).deletingLastPathComponent : path } }
     }
 }
 
 extension TrueNASNetworkManager {
-    func fetchFolders(in path: String) async throws -> [String] {
+    func fetchFolders(in path: String, type: String = "DIRECTORY") async throws -> [String] {
         struct Entry: Decodable { let name: String }
-        let params = try JSONSerialization.data(withJSONObject: [path, [["type", "=", "DIRECTORY"]], ["order_by": ["name"]]] as [Any])
+        let params = try JSONSerialization.data(withJSONObject: [path, [["type", "=", type]], ["order_by": ["name"]]] as [Any])
         return try await call(method: "filesystem.listdir", params: params, as: [Entry].self).map(\.name)
     }
 }
