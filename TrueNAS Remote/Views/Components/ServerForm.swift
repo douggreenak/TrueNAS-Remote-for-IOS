@@ -99,3 +99,9 @@ struct ServerForm<Fields: View>: View {
         }
     }
 }
+
+extension View {
+    /// For a password that belongs to another system. Without this, iOS offers to save it as the
+    /// password for this app, in a sheet that covers the page.
+    func notSavedByiOS() -> some View { textContentType(.oneTimeCode) }
+}
