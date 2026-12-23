@@ -869,6 +869,41 @@ final class DemoDecodingTests: XCTestCase {
         } catch {}
     }
 
+    func testSelfEncryptingDrives() async throws {
+        let disks = try await network.fetchDisks()
+        XCTAssertEqual(disks.filter { $0.settings?.isSelfEncrypting == true }.map(\.id), ["sdh", "sdi"])
+        let locked = try await network.driveLock(name: "sdh")
+        XCTAssertEqual(locked, .locked)
+        let plain = try await network.driveLock(name: "sda")
+        XCTAssertNil(plain)
+
+        // An empty field must not be sent as an empty password.
+        try await network.setUpDrive(name: "sdi", password: nil)
+        XCTAssertEqual(try sent("disk.setup_sed") as NSArray, [["name": "sdi"]])
+        try await network.unlockDrive(name: "sdh", password: "secret")
+        XCTAssertEqual(try sent("disk.unlock_sed") as NSArray, [["name": "sdh", "password": "secret"]])
+
+        DemoServer.sentParams["disk.reset_sed"] = nil
+        let storage = StorageViewModel()
+        do {
+            try await storage.resetDrive(try XCTUnwrap(disks.first { $0.id == "sda" }), psid: "ABC")
+            XCTFail("A disk of a pool must not be reset")
+        } catch {}
+        XCTAssertNil(DemoServer.sentParams["disk.reset_sed"])
+        try await storage.resetDrive(try XCTUnwrap(disks.first { $0.id == "sdh" }), psid: "ABC")
+        XCTAssertEqual(try sent("disk.reset_sed") as NSArray, [["name": "sdh", "psid": "ABC"]])
+    }
+
+    func testStorageTier() async throws {
+        let datasets = try await network.fetchDatasets()
+        let tank = try XCTUnwrap(datasets.first { $0.id == "tank" })
+        XCTAssertEqual(tank.tier?.tierType, .regular)
+        XCTAssertNil(datasets.first { $0.id == "backup-pool" }?.tier)
+        try await network.setTier(dataset: "tank/media", .performance, moveExisting: true)
+        XCTAssertEqual(try sent("zfs.tier.dataset_set_tier") as NSArray,
+                       [["dataset_name": "tank/media", "tier_type": "PERFORMANCE", "move_existing_data": true] as [String: Any]] as NSArray)
+    }
+
     func testNetworkRatesAreInBits() {
         XCTAssertEqual(NetworkInterface.rate(5_250_000), "42 Mb/s")
         XCTAssertEqual(NetworkInterface.rate(1_250_000_000), "10.0 Gb/s")

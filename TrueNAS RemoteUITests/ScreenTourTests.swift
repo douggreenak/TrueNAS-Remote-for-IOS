@@ -577,6 +577,41 @@ final class ScreenTourTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Storage"].exists, app.debugDescription)
     }
 
+    @MainActor
+    func testDriveEncryptionAndTier() {
+        let app = launchDemo()
+        open("Storage", in: app)
+        hittable("Disks", in: app)?.tap()
+        let disk = app.staticTexts["sdh"]
+        scroll(to: disk, in: app)
+        disk.tap()
+        let unlock = app.buttons["Unlock"]
+        scroll(to: unlock, in: app)
+        attach("LockedDrive", app)
+        unlock.tap()
+        let form = app.navigationBars["Unlock sdh"]
+        XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+        form.buttons["Unlock"].tap()
+        let problem = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Please specify a password'")).firstMatch
+        XCTAssertTrue(problem.waitForExistence(timeout: 10), app.debugDescription)
+        attach("UnlockDrive", app)
+        form.buttons["Cancel"].tap()
+        XCTAssertTrue(form.waitForNonExistence(timeout: 10))
+
+        open("Datasets", in: app)
+        app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'media'")).firstMatch.tap()
+        let tier = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Storage Tier'")).firstMatch
+        scroll(to: tier, in: app)
+        tier.tap()
+        let sheet = app.navigationBars["Storage Tier"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(sheet.buttons["Save"].isEnabled)
+        app.switches["Move existing data too"].switches.firstMatch.tap()
+        attach("StorageTier", app)
+        sheet.buttons["Save"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 10), app.debugDescription)
+    }
+
     // MARK: - Every page, for looking at
 
     @MainActor

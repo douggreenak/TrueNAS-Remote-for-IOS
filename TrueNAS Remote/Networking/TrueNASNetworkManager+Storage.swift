@@ -154,7 +154,7 @@ extension TrueNASNetworkManager {
             let name: String; let serial: String?; let model: String?
             let size: Int64?
             let identifier: String?; let description: String?; let type: String?; let bus: String?
-            let rotationrate: Int?; let hddstandby: String?; let advpowermgmt: String?
+            let rotationrate: Int?; let hddstandby: String?; let advpowermgmt: String?; let sed: Bool?
             // NOTE: disk.query in TrueNAS SCALE 25.x always returns pool=null;
             // pool membership is derived from pool topology in the ViewModel.
         }
@@ -166,7 +166,7 @@ extension TrueNASNetworkManager {
             if let identifier = r.identifier {
                 disk.settings = DiskSettings(identifier: identifier, type: r.type, bus: r.bus, rotationRate: r.rotationrate,
                                              description: r.description ?? "", standby: r.hddstandby ?? "ALWAYS ON",
-                                             powerManagement: r.advpowermgmt ?? "DISABLED")
+                                             powerManagement: r.advpowermgmt ?? "DISABLED", isSelfEncrypting: r.sed ?? false)
             }
             return disk
         }
@@ -174,6 +174,26 @@ extension TrueNASNetworkManager {
 
     func updateDisk(identifier: String, _ data: [String: String]) async throws {
         try await send("disk.update", [identifier, data])
+    }
+
+    // MARK: - Self-encrypting drives (27.0 and later, with a licence)
+
+    /// `nil` when the server cannot tell. Asks the drive itself, so only for one at a time.
+    func driveLock(name: String) async throws -> DriveLock? {
+        struct Raw: Decodable { let sedStatus: String? }
+        let params = try JSONSerialization.data(withJSONObject: [[["name", "=", name]], ["extra": ["sed_status": true]]] as [Any])
+        return try await call(method: "disk.query", params: params, as: [Raw].self).first?.sedStatus.map(DriveLock.init)
+    }
+
+    /// Without a password the server uses the one it has for the drive, or the global one.
+    func setUpDrive(name: String, password: String?) async throws { try await send("disk.setup_sed", [drive(name, password)]) }
+    func unlockDrive(name: String, password: String?) async throws { try await send("disk.unlock_sed", [drive(name, password)]) }
+
+    /// Erases the drive. The server does not check whether a pool uses it.
+    func resetDrive(name: String, psid: String) async throws { try await send("disk.reset_sed", [["name": name, "psid": psid]]) }
+
+    private func drive(_ name: String, _ password: String?) -> [String: String] {
+        password.map { ["name": name, "password": $0] } ?? ["name": name]
     }
 
     /// Erases a disk. The server does not check whether an exported pool is on it.

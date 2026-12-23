@@ -68,6 +68,12 @@ extension TrueNASNetworkManager {
     /// A job. Uses the extra space after every disk of a VDEV was replaced by a larger one.
     func expandPool(id: Int) async throws -> Int { try await start("pool.expand", [id]) }
 
+    /// A job. For a pool that is offline because its disks were locked or missing when the server started.
+    func reimportPool(id: Int) async throws -> Int { try await start("pool.reimport", [id]) }
+
+    /// A job. Loads the deduplication and block cloning tables into memory.
+    func prefetchPool(name: String) async throws -> Int { try await start("pool.prefetch", [name]) }
+
     func validatePoolName(_ name: String) async throws { try await send("pool.validate_name", [name]) }
 
     /// A job. `topology` is `PoolLayout.parameters` as JSON.

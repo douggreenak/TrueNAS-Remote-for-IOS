@@ -146,6 +146,8 @@ This section overrides the 25.x table and quirks above where they differ.
 - `interface.query` has no rx/tx byte counters
 - `network.configuration.config`: values learned by DHCP are only under `state`
 - SMB shares use `readonly`; users and groups have `sudo_commands`, not `sudo`
+- Only 27.0 has `disk.setup_sed/unlock_sed/reset_sed`, `pool.reimport`, `pool.prefetch` and `zfs.tier.*`. Show drive encryption when `sed_status` is reported (`extra: {sed_status: true}`), tiers when a dataset has `tier`, and the rest with `AccountAccess.isAtLeast(27)`
+- `disk.reset_sed` and `disk.wipe` do not refuse a disk that a pool uses; check `disk.details` first
 - Cron `dow` is 1 = Monday … 7 = Sunday
 - To check a method: `src/middlewared/middlewared/api/v27_0_0/` in truenas/middleware
 

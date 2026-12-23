@@ -113,6 +113,9 @@ nonisolated enum DemoServer {
            text.contains("@") {
             throw NetworkError.invalid([FieldError(field: "name", message: "Invalid snapshot name")])
         }
+        if method == "disk.unlock_sed", (firstArgument(params) as? [String: Any])?["password"] == nil {
+            throw NetworkError.invalid([FieldError(field: "password", message: "Please specify a password to be used for unlocking SED disk")])
+        }
         if method == "pool.validate_name", let name = firstArgument(params) as? String, name.first?.isLetter != true {
             throw NetworkError.invalid([FieldError(field: "pool_name", message: "Invalid pool name")])
         }
@@ -209,10 +212,22 @@ nonisolated enum DemoServer {
             return pools.filter { pool in jobLock.withLock { !exportedPools.contains(pool["name"] as? String ?? "") } }
 
         case "disk.query":
-            return ["sda", "sdb", "sdc", "sdd", "sde", "sdf", "sdg", "sdh", "sdi", "sdj"].map {
-                ["name": $0, "serial": "DEMO-\($0.uppercased())", "model": "Demo Disk 8TB", "size": 8 * tib,
-                 "identifier": "{serial}DEMO-\($0.uppercased())", "description": "", "type": "HDD", "bus": "ATA",
-                 "rotationrate": 7200, "hddstandby": "ALWAYS ON", "advpowermgmt": "DISABLED"]
+            let locks = ["sdh": "LOCKED", "sdi": "UNINITIALIZED"]
+            let names = ["sda", "sdb", "sdc", "sdd", "sde", "sdf", "sdg", "sdh", "sdi", "sdj"]
+            let filter = (firstArgument(params) as? [[String]])?.first?.last
+            return names.filter { filter == nil || $0 == filter }.map { name -> [String: Any] in
+                let serial = "DEMO-\(name.uppercased())"
+                var disk: [String: Any] = ["name": name, "serial": serial, "model": "Demo Disk 8TB", "size": 8 * tib]
+                disk["identifier"] = "{serial}\(serial)"
+                disk["description"] = ""
+                disk["type"] = "HDD"
+                disk["bus"] = "ATA"
+                disk["rotationrate"] = 7200
+                disk["hddstandby"] = "ALWAYS ON"
+                disk["advpowermgmt"] = "DISABLED"
+                disk["sed"] = locks[name] != nil
+                disk["sed_status"] = locks[name]
+                return disk
             }
         case "disk.details":
             let pools = ["sda": "tank", "sdb": "tank", "sdc": "tank", "sdd": "tank",
@@ -346,7 +361,7 @@ nonisolated enum DemoServer {
         case "cloudsync.sync":
             return startJob(seconds: 60)
         case "service.control", "replication.run", "rsynctask.run", "disk.wipe", "filesystem.setacl", "filesystem.setperm",
-             "pool.replace", "pool.attach", "pool.remove", "pool.expand", "pool.update", "pool.create",
+             "pool.replace", "pool.attach", "pool.remove", "pool.expand", "pool.update", "pool.create", "pool.reimport", "pool.prefetch",
              "vm.stop", "vm.restart", "app.start", "app.stop", "app.redeploy":
             return startJob(seconds: 3)
         case "pool.scrub.scrub":
@@ -509,6 +524,7 @@ nonisolated enum DemoServer {
          "quota": ["value": NSNull(), "parsed": NSNull(), "source": "LOCAL"],
          "refquota": ["value": "20T", "parsed": 20 * tib, "source": "LOCAL"],
          "user_properties": ["comments": ["value": "Demo dataset"]],
+         "tier": pool == "tank" ? ["tier_type": "REGULAR", "tier_job": NSNull()] as [String: Any] as Any : NSNull(),
          "snapshot_count": 3, "children": children]
     }
 

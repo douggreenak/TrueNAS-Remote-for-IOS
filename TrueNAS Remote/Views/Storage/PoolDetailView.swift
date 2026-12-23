@@ -93,6 +93,15 @@ struct PoolDetailView: View {
                 }
             }
 
+            if livePool.status == .offline, AccountAccess.shared.isAtLeast(27) {
+                Section {
+                    Button("Import Again", systemImage: "arrow.clockwise") {
+                        vm.runInBackground("Import \(pool.name)", done: "\(pool.name) imported") { try await $0.reimportPool(id: pool.id) }
+                    }
+                    .requires("pool.reimport")
+                } footer: { Text("Unlock self-encrypting drives first, from their pages under Disks.") }
+            }
+
             // ── Scrub or resilver ────────────────────────────────────
             maintenance
 
@@ -154,6 +163,12 @@ struct PoolDetailView: View {
                 .requires("pool.update")
             }
             Button("Add Disks", systemImage: "plus") { isAdding = true }.requires("pool.update")
+            if AccountAccess.shared.isAtLeast(27) {
+                Button("Load Metadata into Memory", systemImage: "memorychip") {
+                    vm.runInBackground("Load metadata of \(pool.name)", done: "Metadata of \(pool.name) is in memory") { try await $0.prefetchPool(name: pool.name) }
+                }
+                .requires("pool.prefetch")
+            }
             Button("Use Space of Larger Disks", systemImage: "arrow.up.left.and.arrow.down.right") {
                 pending = PendingAction(title: "Expand Pool", target: pool.name,
                                         effects: ["The pool grows to fill its disks. This helps after every disk of a VDEV was replaced by a larger one.",

@@ -59,6 +59,7 @@ extension TrueNASNetworkManager {
             let reservation: DatasetOption?
             let refreservation: DatasetOption?
             let volsize: DatasetOption?
+            let tier: DatasetTier?
         }
 
         // params: [filters, options]. `flat` defaults to true, which would list every
@@ -97,10 +98,22 @@ extension TrueNASNetworkManager {
                                      "readonly": r.readonly, "atime": r.atime, "exec": r.exec,
                                      "snapdir": r.snapdir, "checksum": r.checksum, "recordsize": r.recordsize,
                                      "quota": r.quota, "refquota": r.refquota, "reservation": r.reservation,
-                                     "refreservation": r.refreservation, "volsize": r.volsize].compactMapValues { $0 }
+                                     "refreservation": r.refreservation, "volsize": r.volsize].compactMapValues { $0 },
+                tier:               r.tier
             )
         }
         return raws.map { convert($0) }
+    }
+
+    // MARK: - Tier (27.0 and later, with a licence)
+    func setTier(dataset: String, _ kind: DatasetTier.Kind, moveExisting: Bool) async throws {
+        try await send("zfs.tier.dataset_set_tier", [
+            ["dataset_name": dataset, "tier_type": kind.rawValue, "move_existing_data": moveExisting] as [String: Any]
+        ])
+    }
+
+    func cancelTierMove(_ id: String) async throws {
+        try await send("zfs.tier.rewrite_job_cancel", [["tier_job_id": id]])
     }
 
     // MARK: - Snapshots
