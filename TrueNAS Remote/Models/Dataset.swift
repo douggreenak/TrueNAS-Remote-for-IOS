@@ -62,6 +62,8 @@ struct Dataset: Identifiable {
     var snapshotCount: Int
     var children: [Dataset]
     var comments: String
+    /// Settings by the server's name for them, such as "compression".
+    var options: [String: DatasetOption] = [:]
 
     var formattedUsed:      String { fmt(usedBytes) }
     var formattedAvailable: String { fmt(availableBytes) }
@@ -71,6 +73,41 @@ struct Dataset: Identifiable {
     }
 
     var depth: Int { id.components(separatedBy: "/").count - 1 }
+}
+
+// MARK: - Settings
+nonisolated struct DatasetOption: Decodable {
+    let value: String?
+    let source: String?
+    let number: Int64?
+
+    /// Set here rather than taken from the parent.
+    var isLocal: Bool { source == "LOCAL" || source == "RECEIVED" }
+
+    private enum CodingKeys: String, CodingKey { case value, source, parsed }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        value  = try? c.decode(String.self, forKey: .value)
+        source = (try? c.decode(String.self, forKey: .source))?.uppercased()
+        number = try? c.decode(Int64.self, forKey: .parsed)
+    }
+}
+
+/// How much of a dataset one user or group uses, and may use. Zero means no limit.
+struct AccountQuota: Identifiable {
+    enum Kind: String {
+        case user = "USER", group = "GROUP"
+        var title: String { self == .user ? "User" : "Group" }
+        var plural: String { self == .user ? "users" : "groups" }
+    }
+    let xid: Int
+    let name: String?
+    let usedBytes: Int64
+    let quota: Int64
+    let objectsUsed: Int64
+    let objectQuota: Int64
+    var id: Int { xid }
+    var title: String { name ?? "ID \(xid)" }
 }
 
 // MARK: - Snapshot

@@ -105,6 +105,9 @@ nonisolated enum DemoServer {
            text.contains("@") {
             throw NetworkError.invalid([FieldError(field: "name", message: "Invalid snapshot name")])
         }
+        if method == "pool.snapshot.delete", let id = firstArgument(params) as? String, id.hasSuffix("auto-3") {
+            throw NetworkError.rpcError(-32001, "Snapshot has dependent clones")
+        }
         // Methods that 27.0 does not offer to clients.
         if ["service.start", "service.stop", "service.restart", "disk.smart_test"].contains(method) {
             throw NetworkError.rpcError(-32601, "Method does not exist: \(method)")
@@ -212,6 +215,14 @@ nonisolated enum DemoServer {
                         media, dataset("tank/private", "tank", used: 800 * gib, encrypted: true)]),
                     dataset("backup-pool", "backup-pool", used: 7 * tib)]
 
+        case "pool.dataset.attachments":
+            return [["type": "SMB Share", "service": "cifs", "attachments": ["media"]],
+                    ["type": "Snapshot Task", "service": NSNull(), "attachments": ["tank/media"]]]
+        case "pool.dataset.get_quota":
+            return [["quota_type": "USER", "id": 0, "name": "root", "used_bytes": 4 * gib, "quota": 0, "obj_used": 120, "obj_quota": 0],
+                    ["quota_type": "USER", "id": 3000, "name": "alex", "used_bytes": 420 * gib, "quota": 500 * gib,
+                     "obj_used": 81_200, "obj_quota": 0],
+                    ["quota_type": "USER", "id": 3071, "name": NSNull(), "used_bytes": 2 * gib, "quota": 0, "obj_used": 14, "obj_quota": 1000]]
         case "pool.snapshot.query":
             return (1...3).map { i in
                 ["id": "tank/media@auto-\(i)", "dataset": "tank/media", "snapshot_name": "auto-\(i)",
@@ -346,6 +357,12 @@ nonisolated enum DemoServer {
         ["id": name, "name": name, "pool": pool, "type": "FILESYSTEM", "encrypted": encrypted, "locked": false,
          "used": ["parsed": used], "available": ["parsed": 9 * tib], "referenced": ["parsed": used / 2],
          "compressratio": ["parsed": "1.32"],
+         "compression": ["value": "LZ4", "parsed": "lz4", "source": "INHERITED"],
+         "sync": ["value": "STANDARD", "parsed": "standard", "source": "DEFAULT"],
+         "atime": ["value": "OFF", "parsed": false, "source": "LOCAL"],
+         "recordsize": ["value": "1M", "parsed": 1_048_576, "source": "LOCAL"],
+         "quota": ["value": NSNull(), "parsed": NSNull(), "source": "LOCAL"],
+         "refquota": ["value": "20T", "parsed": 20 * tib, "source": "LOCAL"],
          "user_properties": ["comments": ["value": "Demo dataset"]],
          "snapshot_count": 3, "children": children]
     }

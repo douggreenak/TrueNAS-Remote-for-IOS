@@ -69,9 +69,7 @@ struct StorageRootView: View {
             .task(id: segment) {
                 if segment == 2 { await vm.refreshDatasets() }
             }
-            .alert("Error", isPresented: .constant(vm.errorMessage != nil)) {
-                Button("OK") { vm.errorMessage = nil }
-            } message: { Text(vm.errorMessage ?? "") }
+            .errorAlert(Bindable(vm).errorMessage)
     }
 
     @ViewBuilder private var tabContent: some View {
@@ -505,14 +503,20 @@ private struct CreateSnapshotForm: View {
 
 // MARK: - Dataset Detail View
 struct DatasetDetailView: View {
-    let dataset: Dataset
+    /// As it was when opened; `dataset` follows later changes.
+    let opened: Dataset
     let vm: StorageViewModel
+    @State private var form: DatasetForm.Mode?
+    @Environment(\.dismiss) private var dismiss
+
+    init(dataset: Dataset, vm: StorageViewModel) {
+        opened = dataset
+        self.vm = vm
+    }
+
+    private var dataset: Dataset { vm.dataset(id: opened.id) ?? opened }
     @State private var showSnapshot = false
     @State private var pending: PendingAction?
-
-    private var mySnapshots: [Snapshot] {
-        vm.snapshots.filter { $0.dataset == dataset.id }
-    }
 
     var body: some View {
         List {
@@ -525,130 +529,76 @@ struct DatasetDetailView: View {
                     ? String(format: "%.2fx", dataset.compressionRatio) : "1.00x (off)")
                 LabeledContent("Dedup", value: dataset.deduplicationRatio > 1.05
                     ? String(format: "%.2fx", dataset.deduplicationRatio) : "Off")
-            }
-
-            Section("Security") {
-                switch dataset.encryption {
-                case .unencrypted:
-                    Label("Not encrypted", systemImage: "lock.open").foregroundStyle(.secondary)
-                case .encrypted(let locked):
-                    Label(locked ? "Encrypted (Locked)" : "Encrypted (Unlocked)",
-                          systemImage: locked ? "lock.fill" : "lock.open")
-                        .foregroundStyle(locked ? .red : .green)
+                LabeledContent("Encryption") {
+                    switch dataset.encryption {
+                    case .unencrypted:
+                        Text("None")
+                    case .encrypted(let locked):
+                        Label(locked ? "Locked" : "Unlocked", systemImage: locked ? "lock.fill" : "lock.open")
+                            .foregroundStyle(locked ? .red : .green)
+                    }
                 }
+                if !dataset.comments.isEmpty { LabeledContent("Comments", value: dataset.comments) }
             }
 
-            if !dataset.comments.isEmpty {
-                Section("Notes") {
-                    Text(dataset.comments).font(.subheadline).foregroundStyle(.secondary)
+            Section {
+                NavigationLink { SnapshotsView(dataset: dataset.id) } label: {
+                    LabeledContent { Text("\(dataset.snapshotCount)") } label: { Label("Snapshots", systemImage: "camera") }
+                }
+                if dataset.type == .filesystem {
+                    NavigationLink { QuotasView(dataset: dataset.id) } label: {
+                        Label("User and Group Quotas", systemImage: "chart.pie")
+                    }
                 }
             }
 
             Section("Actions") {
-                Button {
-                    showSnapshot = true
-                } label: {
-                    Label("Create Snapshot", systemImage: "camera")
+                Button("Create Snapshot", systemImage: "camera.badge.ellipsis") { showSnapshot = true }
+                    .requires("pool.snapshot.create")
+                if dataset.type == .filesystem {
+                    Button("Add Dataset Inside", systemImage: "folder.badge.plus") { form = .create(parent: dataset) }
+                        .requires("pool.dataset.create")
                 }
-                .requires("pool.snapshot.create")
-                .disabled(vm.isActing)
-            }
-
-            if vm.isLoadingSnapshots && vm.snapshots.isEmpty {
-                Section("Snapshots") {
-                    HStack {
-                        Spacer()
-                        ProgressView().controlSize(.small)
-                        Spacer()
-                    }
-                    .padding(.vertical, 4)
-                }
-            } else if !mySnapshots.isEmpty {
-                Section("Snapshots (\(mySnapshots.count))") {
-                    ForEach(mySnapshots) { snap in
-                        SnapshotRow(snapshot: snap)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                Button(role: .destructive) {
-                                    pending = deletion(of: snap)
-                                } label: { Label("Delete", systemImage: "trash") }
-                                .requires("pool.snapshot.delete")
-                                .disabled(vm.isActing)
-                                Button {
-                                    pending = rollback(to: snap)
-                                } label: { Label("Rollback", systemImage: "arrow.uturn.backward.circle") }
-                                .requires("pool.snapshot.rollback")
-                                .tint(.orange)
-                                .disabled(vm.isActing)
-                            }
-                    }
-                }
-            } else {
-                Section("Snapshots") {
-                    Text("No snapshots").font(.caption).foregroundStyle(.secondary)
+                Button("Edit", systemImage: "pencil") { form = .edit(dataset) }
+                    .requires("pool.dataset.update")
+                // The top dataset goes with its pool.
+                if dataset.depth > 0 {
+                    Button("Delete", systemImage: "trash", role: .destructive) { Task { await prepareDeletion() } }
+                        .requires("pool.dataset.delete")
                 }
             }
+            .disabled(vm.isActing)
         }
         .navigationTitle(dataset.name)
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
         .listStyle(.insetGrouped)
-        .refreshable { await vm.refreshSnapshots(dataset: dataset.id) }
-        .task { await vm.refreshSnapshots(dataset: dataset.id) }
+        .refreshable { await vm.refreshDatasets(force: true) }
+        .accessNotice("pool.snapshot.create", "pool.dataset.update")
+        .sheet(isPresented: Binding(get: { form != nil }, set: { if !$0 { form = nil } })) {
+            if let form { DatasetForm(mode: form, vm: vm) }
+        }
         .sheet(isPresented: $showSnapshot) {
             CreateSnapshotForm(dataset: dataset.id, vm: vm)
         }
         .confirmation($pending)
+        .errorAlert(Bindable(vm).errorMessage)
     }
 
-    private func deletion(of snap: Snapshot) -> PendingAction {
-        PendingAction(title: "Delete Snapshot", target: snap.name, requiresName: true,
-                      effects: ["The snapshot of \(snap.dataset) taken \(snap.created.formatted()) is destroyed.",
-                                "Files that only this snapshot still holds are lost."],
-                      button: "Delete Snapshot") { Task { await vm.deleteSnapshot(snap) } }
-    }
-
-    private func rollback(to snap: Snapshot) -> PendingAction {
-        PendingAction(title: "Roll Back", target: snap.name, requiresName: true,
-                      effects: ["\(snap.dataset) returns to how it was \(snap.created.formatted()).",
-                                "Everything written to it since then is lost.",
-                                "The server refuses if newer snapshots exist."],
-                      button: "Roll Back") { Task { await vm.rollbackSnapshot(snap) } }
+    /// Lists what depends on the dataset before asking.
+    private func prepareDeletion() async {
+        let dataset = dataset
+        let effects = await vm.deletionEffects(of: dataset)
+        pending = PendingAction(title: "Delete Dataset", target: dataset.id, requiresName: true,
+                                effects: effects, button: "Delete Dataset") {
+            Task { if await vm.deleteDataset(dataset) { dismiss() } }
+        }
     }
 
     private func formatBytes(_ b: Int64) -> String {
         let tb = Double(b) / 1e12; let gb = Double(b) / 1e9
         if tb >= 1 { return String(format: "%.2f TB", tb) }
         return String(format: "%.1f GB", gb)
-    }
-}
-
-// MARK: - Snapshot Row
-private struct SnapshotRow: View {
-    let snapshot: Snapshot
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "camera.fill").foregroundStyle(.blue).frame(width: 20)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(snapshot.name).font(.subheadline.weight(.medium))
-                HStack(spacing: 8) {
-                    Text(snapshot.created, format: .dateTime.month().day().year().hour().minute())
-                        .font(.caption).foregroundStyle(.secondary)
-                    Text(formatBytes(snapshot.referencedBytes)).font(.caption2).foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            if snapshot.holdCount > 0 {
-                Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.orange)
-            }
-        }
-        .padding(.vertical, 2)
-    }
-
-    private func formatBytes(_ b: Int64) -> String {
-        let gb = Double(b) / 1e9
-        if gb >= 1 { return String(format: "%.1f GB", gb) }
-        return String(format: "%.0f MB", Double(b) / 1e6)
     }
 }
 

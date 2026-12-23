@@ -71,9 +71,7 @@ struct SystemView: View {
                 }
             }
             .task { await vm.refresh() }
-            .alert("Error", isPresented: .constant(vm.errorMessage != nil)) {
-                Button("OK") { vm.errorMessage = nil }
-            } message: { Text(vm.errorMessage ?? "") }
+            .errorAlert(Bindable(vm).errorMessage)
     }
 
     @ViewBuilder private var tabContent: some View {

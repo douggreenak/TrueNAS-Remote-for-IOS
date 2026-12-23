@@ -16,6 +16,11 @@
 
 ---
 
+### Errors and confirmations
+- `.confirmation($pending)` runs its action after the sheet has closed; iOS drops an alert raised while a sheet is closing.
+- Every page that starts an action needs `.errorAlert(Bindable(vm).errorMessage)`, including pushed ones. Only the page on screen shows it.
+- `errorMessage` is for actions. Loading problems go in `failures`, and a refresh must not clear `errorMessage`.
+
 ## JSON-RPC 2.0 Method Map
 
 All calls go to `ws(s)://<host>/api/current` as `{"jsonrpc":"2.0","id":"<uuid>","method":"...","params":[...]}`.
@@ -38,10 +43,16 @@ Params are a JSON array — `[]` when a method takes no arguments.
 | Storage | `disk.query` | `[]` | all disks |
 | Storage | `smart.test.manual_test` | `[{"disks":[name],"type":"SHORT"}]` | run S.M.A.R.T. test |
 | Dataset | `pool.dataset.query` | `[[["pool","=","name"]]]` | datasets; omit filter for all |
-| Dataset | `pool.snapshot.query` | `[[["dataset","=","name"]],{"limit":200}]` | snapshots for a dataset |
+| Dataset | `pool.snapshot.query` | see 27.0 notes | snapshots for a dataset, newest first |
 | Dataset | `pool.snapshot.create` | `[{"dataset":"...","name":"...","recursive":false}]` | create snapshot |
 | Dataset | `pool.snapshot.delete` | `[id]` | delete snapshot |
-| Dataset | `pool.snapshot.rollback` | `[id]` | rollback to snapshot |
+| Dataset | `pool.snapshot.rollback` | `[id, {"recursive": destroysNewer}]` | fails if newer snapshots exist and `recursive` is false |
+| Dataset | `pool.snapshot.clone` | `[{"snapshot":"ds@name","dataset_dst":"..."}]` | new dataset from a snapshot |
+| Dataset | `pool.snapshot.rename` | `[id, {"new_name":"ds@new","force":true}]` | needs the full name and `force` |
+| Dataset | `pool.snapshot.hold` / `release` | `[id]` | stop or allow deletion |
+| Dataset | `pool.dataset.create` / `update` / `delete` | see `DatasetDraft` | not jobs |
+| Dataset | `pool.dataset.attachments` | `[id]` | shares and tasks that depend on it |
+| Dataset | `pool.dataset.get_quota` / `set_quota` | see `+Dataset` | user and group quotas |
 | Network | `interface.query` | `[]` | interfaces; IPs are in `state.aliases` |
 | Network | `network.configuration.config` | `[]` | hostname, gateways, DNS (was `network.configuration`) |
 | Network | `staticroute.query` | `[]` | static routes |
@@ -323,7 +334,7 @@ TrueNAS Remote/            (app target; .swift files are picked up automatically
   ViewModels/: DashboardViewModel, DataProtectionViewModel, Feedback, NetworkViewModel, ReportingViewModel, ServicesViewModel, SettingsViewModel, SharesViewModel, StorageViewModel, SystemViewModel, WatchSyncManager
   Views/: AppSection, MainTabView, SearchIndex
   Views/Activity/: ActivityView
-  Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, FeedbackViews, Haptics, ItemList, JobsBar, OfflineBanner, SegmentBar, ServerForm, StatusDot
+  Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, FeedbackViews, Haptics, ItemList, JobsBar, OfflineBanner, SegmentBar, ServerForm, SizeField, StatusDot
   Views/Dashboard/: CircularProgressRing, DashboardCardsEditor, DashboardView, TemperatureChartView
   Views/DataProtection/: DataProtectionView
   Views/Network/: NetworkView
@@ -331,7 +342,7 @@ TrueNAS Remote/            (app target; .swift files are picked up automatically
   Views/Services/: ServicesView
   Views/Settings/: SettingsView, SetupWizardView
   Views/Shares/: SharesView
-  Views/Storage/: PoolDetailView, StorageRootView
+  Views/Storage/: DatasetForm, PoolDetailView, QuotasView, SnapshotsView, StorageRootView
   Views/System/: SystemView
 TrueNAS Remote Watch App/  (watchOS app)
 TrueNAS RemoteTests/       (decoding and logic tests, against demo data)
