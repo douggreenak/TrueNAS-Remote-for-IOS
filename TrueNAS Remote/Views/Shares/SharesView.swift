@@ -45,6 +45,7 @@ struct SharesView: View {
             }
             .navigationTitle(title)
             .onChange(of: segment) { _, new in builtSegments.insert(new) }
+            .opensRequestedTab(title: title, shown: shown, segment: $segment)
             .loadFailures(vm.failures, shownInPlace: ["SMB shares", "NFS exports"])
             .accessNotice("sharing.smb.update")
             .confirmation($pending)

@@ -54,6 +54,7 @@ struct StorageRootView: View {
             }
             .navigationTitle(title)
             .onChange(of: segment) { _, new in builtSegments.insert(new) }
+            .opensRequestedTab(title: title, shown: shown, segment: $segment)
             .loadFailures(vm.failures, shownInPlace: ["pools", "disks", "datasets"])
             .reload(on: "pool.query") { await vm.refresh(force: true) }
             .accessNotice("pool.scrub.scrub", "pool.snapshot.create", "pool.snapshot.delete")

@@ -59,6 +59,7 @@ struct SystemView: View {
             }
             .navigationTitle(title)
             .onChange(of: segment) { _, new in builtSegments.insert(new) }
+            .opensRequestedTab(title: title, shown: shown, segment: $segment)
             .loadFailures(vm.failures, shownInPlace: ["alerts", "boot environments", "certificates", "the audit log"])
             .accessNotice("alert.dismiss", "boot.environment.activate")
             .confirmation($pending)

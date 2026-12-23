@@ -444,4 +444,14 @@ final class DemoDecodingTests: XCTestCase {
         await system.refreshAlerts()
         XCTAssertTrue(system.activeAlerts.contains { $0.id == alert.id })
     }
+
+    func testSearchFindsEverySection() {
+        XCTAssertEqual(Set(SearchEntry.all.map(\.section)), Set(AppSection.allCases))
+        XCTAssertEqual(Set(SearchEntry.all.map(\.id)).count, SearchEntry.all.count)
+        XCTAssertEqual(SearchEntry.matching("samba").map(\.title), ["SMB Shares"])
+        XCTAssertEqual(SearchEntry.matching("snap").first?.title, "Snapshot Tasks")
+        XCTAssertEqual(SearchEntry.matching("cloud backup").map(\.title), ["Cloud Sync"])
+        XCTAssertTrue(SearchEntry.matching("  ").isEmpty)
+        XCTAssertTrue(SearchEntry.matching("zzz").isEmpty)
+    }
 }

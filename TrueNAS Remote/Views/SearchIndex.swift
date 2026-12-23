@@ -1,0 +1,84 @@
+import SwiftUI
+
+/// Somewhere search can lead: a section, or one tab of it.
+struct SearchEntry: Identifiable, Hashable {
+    let title: String
+    let section: AppSection
+    /// Position in the screen's own list of tabs.
+    var tab: Int?
+    /// Other words people use for it.
+    var keywords = ""
+
+    var id: String { "\(section.rawValue).\(title)" }
+
+    static let all: [SearchEntry] = [
+        .init(title: "Dashboard", section: .dashboard, keywords: "home overview cpu memory ram uptime temperature"),
+        .init(title: "Pools", section: .storage, tab: 0, keywords: "zfs vdev raid scrub capacity"),
+        .init(title: "Disks", section: .storage, tab: 1, keywords: "drives hdd ssd nvme smart temperature serial"),
+        .init(title: "Datasets", section: .datasets, keywords: "zvol snapshots quota encryption folders"),
+        .init(title: "SMB Shares", section: .shares, tab: 0, keywords: "windows cifs samba"),
+        .init(title: "NFS Exports", section: .shares, tab: 1, keywords: "unix linux shares"),
+        .init(title: "iSCSI", section: .shares, tab: 2, keywords: "targets extents block shares"),
+        .init(title: "Snapshot Tasks", section: .dataProtection, tab: 0, keywords: "periodic schedule backup"),
+        .init(title: "Replication", section: .dataProtection, tab: 1, keywords: "backup remote ssh tasks"),
+        .init(title: "Cloud Sync", section: .dataProtection, tab: 2, keywords: "backup s3 b2 google drive tasks"),
+        .init(title: "Rsync", section: .dataProtection, tab: 3, keywords: "backup copy tasks"),
+        .init(title: "Scrub Schedules", section: .dataProtection, tab: 4, keywords: "pool tasks"),
+        .init(title: "Interfaces", section: .network, tab: 0, keywords: "ip address ethernet vlan bridge lag mac mtu dhcp traffic"),
+        .init(title: "Network Configuration", section: .network, tab: 1, keywords: "hostname domain dns nameservers gateway proxy"),
+        .init(title: "Static Routes", section: .network, tab: 2, keywords: "gateway routing"),
+        .init(title: "Users and Groups", section: .credentials, tab: 2, keywords: "accounts passwords shell sudo permissions"),
+        .init(title: "Certificates", section: .credentials, tab: 3, keywords: "tls ssl https ca expiry"),
+        .init(title: "Apps", section: .apps, keywords: "docker applications catalog plex update"),
+        .init(title: "Virtual Machines", section: .vms, keywords: "vm kvm guest"),
+        .init(title: "Containers", section: .containers, keywords: "lxc instances incus jail"),
+        .init(title: "Services", section: .services, keywords: "ssh ftp ups snmp smb nfs start on boot daemon"),
+        .init(title: "Reporting", section: .reporting, keywords: "graphs charts cpu load memory network disk arc temperature history"),
+        .init(title: "Alerts", section: .system, tab: 0, keywords: "warnings critical notifications"),
+        .init(title: "Boot Environments", section: .system, tab: 1, keywords: "rollback upgrade activate"),
+        .init(title: "Audit Log", section: .system, tab: 4, keywords: "history events security logins"),
+        .init(title: "Update", section: .system, tab: 5, keywords: "upgrade version release train"),
+        .init(title: "Servers", section: .settings, keywords: "add host address api key password sign in connection"),
+        .init(title: "Auto-Refresh", section: .settings, keywords: "polling interval"),
+        .init(title: "Appearance", section: .settings, keywords: "accent color colour theme compact mode"),
+        .init(title: "Haptic Feedback", section: .settings, keywords: "vibration"),
+    ]
+
+    /// Entries containing every word of `query`, with matches in the title first.
+    static func matching(_ query: String) -> [SearchEntry] {
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty else { return [] }
+        let found = all.filter { entry in
+            let text = "\(entry.title) \(entry.section.title) \(entry.keywords)"
+            return words.allSatisfy { text.localizedStandardContains($0) }
+        }
+        let inTitle = found.filter { entry in words.allSatisfy { entry.title.localizedStandardContains($0) } }
+        return inTitle + found.filter { !inTitle.contains($0) }
+    }
+}
+
+private struct OpensRequestedTab: ViewModifier {
+    let title: String
+    let shown: [Int]
+    @Binding var segment: Int
+    private let navigator = Navigator.shared
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear(perform: apply)
+            .onChange(of: navigator.requestedTab) { apply() }
+    }
+
+    private func apply() {
+        guard let request = navigator.requestedTab, request.section.title == title else { return }
+        if let tab = request.tab, shown.contains(tab) { segment = tab }
+        navigator.requestedTab = nil
+    }
+}
+
+extension View {
+    /// Lets search open one tab of a screen. `title` is the section's title.
+    func opensRequestedTab(title: String, shown: [Int], segment: Binding<Int>) -> some View {
+        modifier(OpensRequestedTab(title: title, shown: shown, segment: segment))
+    }
+}

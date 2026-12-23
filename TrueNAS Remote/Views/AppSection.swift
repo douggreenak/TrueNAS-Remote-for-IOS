@@ -91,6 +91,14 @@ final class Navigator {
     /// Set by `MainTabView`: whether there is a Browse tab or a full sidebar.
     @ObservationIgnored var hasBrowse = true
 
+    /// A tab for the next screen to show, taken by the screen itself.
+    var requestedTab: SearchEntry?
+
+    func open(_ entry: SearchEntry) {
+        requestedTab = entry.tab == nil ? nil : entry
+        open(entry.section)
+    }
+
     func open(_ section: AppSection) {
         if hasBrowse && !AppSection.phoneTabs.contains(section) {
             browsePath = NavigationPath([section])
@@ -101,22 +109,51 @@ final class Navigator {
     }
 }
 
-/// Every section, for iPhone, where they do not all fit in the tab bar.
+/// Every section, and search over them. On iPhone the sections do not all fit in the
+/// tab bar; on iPad this is the Search entry of the sidebar.
 struct BrowseView: View {
+    @State private var query = ""
+
     var body: some View {
+        let results = SearchEntry.matching(query)
         List {
-            ForEach(AppSection.groups, id: \.title) { group in
-                Section(group.title) {
-                    ForEach(group.sections) { section in
-                        NavigationLink(value: section) {
-                            Label(section.title, systemImage: section.icon)
+            if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                ForEach(results) { entry in
+                    Button { Navigator.shared.open(entry) } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(entry.title)
+                                if entry.title != entry.section.title {
+                                    Text(entry.section.title).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        } icon: { Image(systemName: entry.section.icon) }
+                    }
+                    .foregroundStyle(.primary)
+                    .accessibilityIdentifier("result.\(entry.title)")
+                }
+            } else {
+                ForEach(AppSection.groups, id: \.title) { group in
+                    Section(group.title) {
+                        ForEach(group.sections) { section in
+                            NavigationLink(value: section) {
+                                Label(section.title, systemImage: section.icon)
+                            }
                         }
                     }
                 }
             }
         }
         .listStyle(.insetGrouped)
+        .overlay {
+            if results.isEmpty && !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                ContentUnavailableView.search(text: query)
+            }
+        }
+        // Left to itself, iOS hides the field on a tab's first screen.
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Screens and settings")
         .navigationTitle("Browse")
+        .toolbarTitleDisplayMode(.inline)
         .activityButton()
         .navigationDestination(for: AppSection.self) { $0.screen }
     }

@@ -53,6 +53,7 @@ struct ServicesView: View {
             }
             .navigationTitle(title)
             .onChange(of: segment) { _, new in builtSegments.insert(new) }
+            .opensRequestedTab(title: title, shown: shown, segment: $segment)
             .loadFailures(vm.failures, shownInPlace: ["services", "virtual machines", "apps", "containers"])
             .reload(on: "app.query", "vm.query", "service.query", "container.query") { await vm.refresh(force: true) }
             .accessNotice("service.control", "app.start", "vm.start")
