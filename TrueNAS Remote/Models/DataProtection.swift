@@ -72,31 +72,6 @@ struct ReplicationTask: Identifiable {
     var jobId: Int?
 }
 
-// MARK: - Cloud Provider
-enum CloudProvider: String {
-    case s3        = "S3"
-    case backblaze = "B2"
-    case gcs       = "GOOGLE_CLOUD_STORAGE"
-    case azure     = "AZUREBLOB"
-    case dropbox   = "DROPBOX"
-    case onedrive  = "ONEDRIVE"
-    case other     = "OTHER"
-
-    var label: String {
-        switch self {
-        case .s3:        return "Amazon S3"
-        case .backblaze: return "Backblaze B2"
-        case .gcs:       return "Google Cloud"
-        case .azure:     return "Azure Blob"
-        case .dropbox:   return "Dropbox"
-        case .onedrive:  return "OneDrive"
-        case .other:     return "Cloud"
-        }
-    }
-
-    var icon: String { "cloud.fill" }
-}
-
 // MARK: - Cloud Sync Task
 struct CloudSyncTask: Identifiable {
     let id: Int
@@ -140,13 +115,4 @@ struct ScrubTask: Identifiable {
     var lastRunStatus: TaskRunStatus
     var isRunning: Bool
     var progress: Double?        // 0-1 when running
-}
-
-// MARK: - S.M.A.R.T. Scheduled Test
-struct SmartScheduledTest: Identifiable {
-    let id: Int
-    let diskName: String
-    let diskSerial: String
-    let testType: SmartTestType
-    let schedule: String
 }

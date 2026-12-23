@@ -3,7 +3,7 @@ import Foundation
 /// In-process stand-in for a TrueNAS server, for UI work and tests without a NAS.
 ///
 /// Enable with the launch arguments `-demoMode YES`; add `-demoScenario empty`
-/// or `-demoScenario error` to exercise those states. Debug builds only.
+/// or `error`, `offline` or `untrusted` to exercise those states. Debug builds only.
 /// Responses are raw JSON in the server's shape, so they pass through the same
 /// decoders as real data.
 nonisolated enum DemoServer {

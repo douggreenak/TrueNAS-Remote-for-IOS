@@ -33,16 +33,3 @@ struct Certificate: Identifiable {
         return "Valid"
     }
 }
-
-struct CertificateAuthority: Identifiable {
-    let id: Int
-    let name: String
-    let commonName: String
-    let from: Date
-    let until: Date
-    var isInternal: Bool
-
-    var daysUntilExpiry: Int {
-        Calendar.current.dateComponents([.day], from: Date(), to: until).day ?? 0
-    }
-}
