@@ -51,6 +51,18 @@ final class DemoDecodingTests: XCTestCase {
         _ = try await network.fetchNetworkConfig()
     }
 
+    @MainActor
+    func testAlertServiceIsCompleteOnlyWithWhatItNeeds() throws {
+        let telegram = try XCTUnwrap(AlertServiceKind.of("Telegram"))
+        var attributes = Draft(telegram.blank)
+        XCTAssertFalse(telegram.isComplete(attributes))
+        attributes["bot_token"] = .string("x")
+        attributes["chat_ids"] = .array([.int(-5)])
+        XCTAssertTrue(telegram.isComplete(attributes))
+        XCTAssertTrue(AlertServiceKind.all[0].isComplete(Draft(AlertServiceKind.all[0].blank)), "Email needs no address")
+        XCTAssertEqual(AlertServiceKind.of("SNMPTrap")?.blank["community"], .null)
+    }
+
     func testUploadPutsTheDescriptionFirst() throws {
         let body = TrueNASNetworkManager.multipart(Data(#"{"method":"config.upload"}"#.utf8), file: Data("DB".utf8), filename: "my\"\r\nX: file.db", boundary: "B")
         XCTAssertEqual(String(data: body, encoding: .utf8),

@@ -11,7 +11,7 @@ struct SystemSettingsView: View {
     @State private var isPreparingDebug = false
 
     private enum Sheet: String, Identifiable {
-        case web, place, console, syslog, kernel, sed, gpu, dataset, kmip, restart, shutDown
+        case email, web, place, console, syslog, kernel, sed, gpu, dataset, kmip, restart, shutDown
         var id: String { rawValue }
     }
 
@@ -27,6 +27,11 @@ struct SystemSettingsView: View {
                 row("Region and Usage Reports", "clock", .place, "system.general.update")
                 NavigationLink { ObjectPage(type: .ntpServer) { NTPFields(draft: $0, errors: $1) } } label: { Label("Time Servers", systemImage: "clock.arrow.2.circlepath") }
                 NavigationLink { ConfigurationFileView() } label: { Label("Configuration File", systemImage: "doc.badge.gearshape") }
+            }
+            Section("Notifications") {
+                row("Email", "envelope", .email, "mail.update")
+                NavigationLink { ObjectPage(type: .alertService) { AlertServiceFields(draft: $0, errors: $1) } } label: { Label("Alert Services", systemImage: "bell.badge") }
+                NavigationLink { AlertRulesView() } label: { Label("Alert Rules", systemImage: "slider.horizontal.2.square") }
             }
             Section("Automation") {
                 NavigationLink { ObjectPage(type: .cronJob) { CronFields(draft: $0, errors: $1) } } label: { Label("Cron Jobs", systemImage: "calendar.badge.clock") }
@@ -57,6 +62,7 @@ struct SystemSettingsView: View {
         .listStyle(.insetGrouped)
         .sheet(item: $sheet, onDismiss: { Task { await load() } }) { sheet in
             switch sheet {
+            case .email:    EmailForm()
             case .web:      WebInterfaceForm()
             case .place:    PlaceForm()
             case .console:  ConsoleForm()

@@ -1159,6 +1159,61 @@ final class ScreenTourTests: XCTestCase {
     }
 
     @MainActor
+    func testServiceSettings() {
+        let app = launchDemo()
+        open("Services", in: app)
+        for name in ["SSH", "FTP", "SNMP", "UPS"] {
+            let menu = app.buttons["Actions for \(name)"]
+            XCTAssertTrue(menu.waitForExistence(timeout: 10), app.debugDescription)
+            for _ in 0..<4 where !menu.isHittable { app.swipeUp() }
+            menu.tap()
+            XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5), app.debugDescription)
+            if name == "SSH" { attach("ServiceMenu", app) }
+            app.buttons["Settings"].tap()
+            let form = app.navigationBars["\(name) Settings"]
+            XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+            sleep(1)
+            attach("Service-\(name)", app)
+            app.swipeUp()
+            attach("Service-\(name)-below", app)
+            form.buttons["Cancel"].tap()
+            XCTAssertTrue(form.waitForNonExistence(timeout: 10))
+        }
+    }
+
+    @MainActor
+    func testNotifications() {
+        let app = launchDemo()
+        open("System", in: app)
+        hittable("Settings", in: app)?.tap()
+        app.buttons["Email"].tap()
+        let email = app.navigationBars["Email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)
+        attach("Email", app)
+        for _ in 0..<4 where !app.buttons["Send Test Message"].isHittable { app.swipeUp() }
+        app.buttons["Send Test Message"].tap()
+        XCTAssertTrue(app.staticTexts["Sent."].waitForExistence(timeout: 20), app.debugDescription)
+        email.buttons["Cancel"].tap()
+        XCTAssertTrue(email.waitForNonExistence(timeout: 10))
+        app.buttons["Alert Services"].tap()
+        XCTAssertTrue(app.staticTexts["Family chat"].waitForExistence(timeout: 10), app.debugDescription)
+        app.staticTexts["Family chat"].tap()
+        let test = app.buttons["Send Test Alert"]
+        XCTAssertTrue(test.waitForExistence(timeout: 10), app.debugDescription)
+        attach("AlertService", app)
+        for _ in 0..<4 where !test.isHittable { app.swipeUp() }
+        test.tap()
+        XCTAssertTrue(app.staticTexts["Sent. Check that it arrived."].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(test.waitForNonExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Alert Rules"].tap()
+        XCTAssertTrue(app.staticTexts["Certificate Has Expired"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("AlertRules", app)
+    }
+
+    @MainActor
     func testNetworkChanges() {
         let app = launchDemo()
         open("Network", in: app)

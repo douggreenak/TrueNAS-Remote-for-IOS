@@ -260,6 +260,35 @@ nonisolated enum DemoServer {
                     "Built-in Graphics [0000:00:02.0]": ["pci_slot": "0000:00:02.0", "uses_system_critical_devices": true, "critical_reason": "The only display of the server."] as [String: Any]]
         case "systemdataset.config": return ["id": 1, "pool": "tank", "pool_set": true, "uuid": "demo", "basename": "tank/.system", "path": "/var/db/system"] as [String: Any]
         case "systemdataset.pool_choices": return ["tank": "tank", "boot-pool": "boot-pool"]
+        case "service.update", "ftp.update", "ssh.update", "snmp.update", "ups.update", "mail.update", "alertservice.create", "alertservice.update", "alertservice.delete", "alertclasses.update": return ["id": 1]
+        case "ssh.config":
+            return ["id": 1, "bindiface": [String](), "tcpport": 22, "password_login_groups": [String](), "passwordauth": false, "kerberosauth": false, "tcpfwd": false, "compression": false,
+                    "sftp_log_level": "", "sftp_log_facility": "", "weak_ciphers": [String](), "options": ""] as [String: Any]
+        case "ssh.bindiface_choices": return ["enp1s0": "enp1s0", "enp2s0": "enp2s0"]
+        case "ftp.config":
+            return ["id": 1, "port": 21, "clients": 5, "ipconnections": 2, "loginattempt": 1, "timeout": 600, "timeout_notransfer": 300, "onlyanonymous": false, "anonpath": NSNull(), "onlylocal": true, "banner": "",
+                    "filemask": "077", "dirmask": "022", "fxp": false, "resume": false, "defaultroot": true, "ident": false, "reversedns": false, "masqaddress": "", "passiveportsmin": 0, "passiveportsmax": 0,
+                    "localuserbw": 0, "localuserdlbw": 0, "anonuserbw": 0, "anonuserdlbw": 0, "tls": false, "tls_policy": "on", "ssltls_certificate": NSNull(), "options": ""] as [String: Any]
+        case "snmp.config":
+            return ["id": 1, "location": "Office", "contact": "", "traps": false, "v3": false, "community": "public", "v3_username": "", "v3_authtype": "SHA", "v3_password": "", "v3_privproto": NSNull(),
+                    "v3_privpassphrase": NSNull(), "loglevel": 3, "options": "", "zilstat": false] as [String: Any]
+        case "ups.config":
+            return ["id": 1, "powerdown": false, "rmonitor": false, "nocommwarntime": NSNull(), "remoteport": 3493, "shutdowntimer": 30, "hostsync": 15, "description": "", "driver": "", "extrausers": "", "identifier": "ups",
+                    "mode": "MASTER", "monpwd": "", "monuser": "upsmon", "options": "", "optionsupsd": "", "port": "", "remotehost": "", "shutdown": "BATT", "shutdowncmd": NSNull(), "complete_identifier": "ups@localhost"] as [String: Any]
+        case "ups.port_choices": return ["auto", "/dev/ttyS0"]
+        case "ups.driver_choices": return ["usbhid-ups$APC Back-UPS": "APC ups 2 Back-UPS (USB)", "blazer_usb$Generic": "Generic ups 1 (USB)"]
+        case "mail.config":
+            return ["id": 1, "fromemail": "nas@example.com", "fromname": "Demo NAS", "outgoingserver": "smtp.example.com", "port": 587, "security": "TLS", "validate_certificate": true, "smtp": true, "user": "nas",
+                    "pass": "demo", "oauth": [String: Any]()] as [String: Any]
+        case "mail.send": return startJob(seconds: 1, result: true)
+        case "alertservice.query":
+            return [["id": 1, "name": "Family chat", "type__title": "Telegram", "level": "WARNING", "enabled": true, "attributes": ["type": "Telegram", "bot_token": "demo", "chat_ids": [1234567]] as [String: Any]] as [String: Any]]
+        case "alertservice.test": return true
+        case "alertclasses.config": return ["id": 1, "classes": ["CertificateExpired": ["level": "CRITICAL", "policy": "DAILY"]]] as [String: Any]
+        case "alert.list_categories":
+            return [["id": "CERTIFICATES", "title": "Certificates", "classes": [["id": "CertificateExpired", "title": "Certificate Has Expired", "level": "CRITICAL", "proactive_support": false] as [String: Any],
+                                                                                ["id": "CertificateIsExpiring", "title": "Certificate Is Expiring", "level": "NOTICE", "proactive_support": false] as [String: Any]]] as [String: Any],
+                    ["id": "STORAGE", "title": "Storage", "classes": [["id": "ZpoolCapacityWarning", "title": "Pool Space Usage Is Above 85%", "level": "WARNING", "proactive_support": true] as [String: Any]]] as [String: Any]]
         case "kmip.config":
             return ["id": 1, "enabled": false, "manage_sed_disks": false, "manage_zfs_keys": false, "certificate": NSNull(), "certificate_authority": NSNull(), "port": 5696, "server": NSNull(), "ssl_version": "PROTOCOL_TLSv1_2"] as [String: Any]
 
