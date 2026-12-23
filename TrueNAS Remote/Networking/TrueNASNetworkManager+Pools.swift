@@ -68,6 +68,23 @@ extension TrueNASNetworkManager {
     /// A job. Uses the extra space after every disk of a VDEV was replaced by a larger one.
     func expandPool(id: Int) async throws -> Int { try await start("pool.expand", [id]) }
 
+    func validatePoolName(_ name: String) async throws { try await send("pool.validate_name", [name]) }
+
+    /// A job. `topology` is `PoolLayout.parameters` as JSON.
+    func createPool(name: String, topology: Data, secret: DatasetSecret?) async throws -> Int {
+        var data: [String: Any] = ["name": name, "topology": try JSONSerialization.jsonObject(with: topology)]
+        if let secret {
+            data["encryption"] = true
+            data["encryption_options"] = secret.parameters
+        }
+        return try await start("pool.create", [data])
+    }
+
+    /// A job. `topology` holds only what is new.
+    func addToPool(id: Int, topology: Data) async throws -> Int {
+        try await start("pool.update", [id, ["topology": try JSONSerialization.jsonObject(with: topology)]])
+    }
+
     /// A job.
     func setAutotrim(pool: Int, on: Bool) async throws -> Int {
         try await start("pool.update", [pool, ["autotrim": on ? "ON" : "OFF"]])

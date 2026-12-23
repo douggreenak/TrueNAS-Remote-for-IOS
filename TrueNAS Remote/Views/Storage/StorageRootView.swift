@@ -11,6 +11,7 @@ struct StorageRootView: View {
     @State private var collapsedDatasets : Set<String> = []
     @State private var builtSegments     : Set<Int>    = [0]
     @State private var isImporting       = false
+    @State private var isCreating        = false
 
     private func allDatasetIDs(in datasets: [Dataset]) -> Set<String> {
         var result = Set<String>()
@@ -67,10 +68,14 @@ struct StorageRootView: View {
                 }
                 if segment == 0 {
                     ToolbarItem(placement: .primaryAction) {
-                        Button("Import Pool", systemImage: "square.and.arrow.down") { isImporting = true }.requires("pool.import_pool")
+                        Menu("Add Pool", systemImage: "plus") {
+                            Button("Create Pool", systemImage: "plus.square") { isCreating = true }.requires("pool.create")
+                            Button("Import Pool", systemImage: "square.and.arrow.down") { isImporting = true }.requires("pool.import_pool")
+                        }
                     }
                 }
             }
+            .sheet(isPresented: $isCreating) { PoolWizard(pool: nil, vm: vm) }
             .sheet(isPresented: $isImporting) { ImportPoolView(vm: vm) }
             .task { await vm.refresh() }
             .task(id: segment) {
@@ -391,8 +396,7 @@ struct DiskDetailView: View {
     let opened: Disk
     @Environment(StorageViewModel.self) private var vm
     @State private var editing: DiskSettings?
-    @State private var pending: PendingAction?
-    @State private var isChecking = false
+    @State private var isWiping = false
 
     init(disk: Disk) { opened = disk }
 
@@ -471,15 +475,11 @@ struct DiskDetailView: View {
                     Button("Edit", systemImage: "pencil") { editing = settings }.requires("disk.update")
                 }
                 if disk.poolName == nil {
-                    Menu {
-                        ForEach(WipeMode.allCases) { mode in Button(mode.title) { Task { await prepareWipe(mode) } } }
-                    } label: {
-                        Label("Wipe", systemImage: "eraser").foregroundStyle(.red)
-                    }
+                    Button("Wipe", systemImage: "eraser", role: .destructive) { isWiping = true }
                     .requires("disk.wipe")
                 }
             }
-            .disabled(vm.isActing || isChecking)
+            .disabled(vm.isActing)
 
             if !disk.smartResults.isEmpty {
                 Section("S.M.A.R.T. Results") {
@@ -506,28 +506,47 @@ struct DiskDetailView: View {
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
         .accessNotice("disk.update")
-        .confirmation($pending)
+        .sheet(isPresented: $isWiping) { WipeForm(disk: disk, vm: vm) }
         .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
             if let editing { DiskForm(name: disk.id, settings: editing, vm: vm) }
         }
         .errorAlert(Bindable(vm).errorMessage)
     }
-
-    private func prepareWipe(_ mode: WipeMode) async {
-        isChecking = true
-        defer { isChecking = false }
-        let disk = disk
-        guard await vm.confirmUnused(disk) else { return }
-        pending = PendingAction(title: "Wipe Disk", target: disk.id, requiresName: true,
-                                effects: ["\(disk.model), serial \(disk.serial), \(formatBytes(disk.size)).",
-                                          "Everything on this disk is lost.", mode.effect],
-                                button: "Wipe Disk") { Task { await vm.wipe(disk, mode: mode) } }
-    }
-
     private func formatBytes(_ b: Int64) -> String {
         let tb = Double(b) / 1e12; let gb = Double(b) / 1e9
         if tb >= 1 { return String(format: "%.2f TB", tb) }
         return String(format: "%.1f GB", gb)
+    }
+}
+
+private struct WipeForm: View {
+    let disk: Disk
+    let vm: StorageViewModel
+    @State private var mode = WipeMode.quick
+    @State private var typed = ""
+
+    var body: some View {
+        ServerForm(title: "Wipe \(disk.id)", submitLabel: "Wipe", shownFields: [],
+                   canSubmit: typed.trimmingCharacters(in: .whitespaces) == disk.id, isLong: true) {
+            let job = try await vm.startWipe(disk, mode: mode)
+            vm.runInBackground("Wipe \(disk.id)", done: "\(disk.id) wiped") { _ in job }
+        } fields: { _ in
+            Section {
+                LabeledContent("Model", value: disk.model)
+                LabeledContent("Serial", value: disk.serial)
+                LabeledContent("Size", value: ByteCountFormatter.string(fromByteCount: disk.size, countStyle: .decimal))
+            } footer: { Text("Everything on this disk is lost.").foregroundStyle(.red) }
+            Section {
+                Picker("Method", selection: $mode) { ForEach(WipeMode.allCases) { Text($0.title).tag($0) } }
+            } footer: { Text(mode.effect) }
+            Section("Type \(disk.id) to continue") {
+                TextField(disk.id, text: $typed)
+                    .font(.body.monospaced())
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .accessibilityIdentifier("confirmName")
+            }
+        }
     }
 }
 

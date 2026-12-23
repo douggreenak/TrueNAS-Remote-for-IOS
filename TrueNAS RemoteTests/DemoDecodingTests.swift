@@ -227,7 +227,7 @@ final class DemoDecodingTests: XCTestCase {
         }
         XCTAssertEqual(names(" demo-sdb ", .text("Name") { $0.id }), ["sdb"])
         XCTAssertEqual(names("", .text("Name") { $0.id }).count, disks.count)
-        XCTAssertEqual(names("", .largest("Last") { $0.id }).first, "sdg")
+        XCTAssertEqual(names("", .largest("Last") { $0.id }).first, "sdj")
         XCTAssertTrue(names("nothing", .text("Name") { $0.id }).isEmpty)
 
         let numbered = SortOption<String>.text("Name") { $0 }
@@ -690,17 +690,21 @@ final class DemoDecodingTests: XCTestCase {
     }
 
     func testOnlyUnusedDisksCanBeWiped() async throws {
-        DemoServer.jobDuration = 0
-        defer { DemoServer.jobDuration = nil }
         DemoServer.sentParams["disk.wipe"] = nil
         let storage = StorageViewModel()
         await storage.refresh()
         let used = try XCTUnwrap(storage.disks.first { $0.id == "sda" })
-        await storage.wipe(used, mode: .quick)
+        // sdj still holds the data of an exported pool.
+        let exported = try XCTUnwrap(storage.disks.first { $0.id == "sdj" })
+        for disk in [used, exported] {
+            do {
+                _ = try await storage.startWipe(disk, mode: .quick)
+                XCTFail("\(disk.id) must not be wiped")
+            } catch { XCTAssertEqual(error.localizedDescription, "\(disk.id) belongs to a pool, so it was not wiped.") }
+        }
         XCTAssertNil(DemoServer.sentParams["disk.wipe"])
-        XCTAssertEqual(storage.errorMessage, "sda belongs to a pool, so it was not wiped.")
         let spare = try XCTUnwrap(storage.disks.first { $0.id == "sdg" })
-        await storage.wipe(spare, mode: .zeros)
+        _ = try await storage.startWipe(spare, mode: .zeros)
         XCTAssertEqual(try sent("disk.wipe") as NSArray, ["sdg", "FULL"])
     }
 
@@ -815,6 +819,54 @@ final class DemoDecodingTests: XCTestCase {
         _ = try await network.importPool(guid: backup.guid)
         pools = try await network.fetchPools()
         XCTAssertEqual(pools.count, 2)
+    }
+
+    func testPoolLayout() async throws {
+        let disks = try await network.fetchUnusedDisks()
+        XCTAssertEqual(disks.map(\.name), ["sdg", "sdh", "sdi", "sdj"])
+        let size = try XCTUnwrap(disks[0].size)
+        var layout = PoolLayout()
+        layout[.data] = .init(layout: .mirror, disks: disks, width: 2)
+        XCTAssertTrue(layout.problems.isEmpty)
+        XCTAssertEqual(layout[.data].usableBytes, 2 * size)
+        let vdevs = try XCTUnwrap(layout.parameters["data"] as? [[String: Any]])
+        XCTAssertEqual(vdevs as NSArray, [["type": "MIRROR", "disks": ["sdg", "sdh"]], ["type": "MIRROR", "disks": ["sdi", "sdj"]]] as NSArray)
+
+        layout[.data].width = 3
+        XCTAssertEqual(layout.problems, ["Data: 4 disks cannot be split into groups of 3."])
+        layout[.data] = .init(layout: .raidz2, disks: disks, width: 4)
+        XCTAssertEqual(layout[.data].usableBytes, 2 * size)
+        layout[.data] = .init(layout: .raidz3, disks: disks, width: 4)
+        XCTAssertEqual(layout.problems.count, 1)
+        layout[.data] = .init(layout: .draid1, disks: disks, draidData: 2, draidSpares: 1)
+        XCTAssertTrue(layout.problems.isEmpty)
+        XCTAssertEqual((layout.parameters["data"] as? [[String: Any]])?.first?["draid_spare_disks"] as? Int, 1)
+
+        layout[.data] = .init(layout: .mirror, disks: Array(disks.prefix(2)), width: 2)
+        layout[.special] = .init(layout: .stripe, disks: [disks[2]])
+        XCTAssertEqual(layout.problems, ["Metadata: needs protection too when the data has it."])
+        layout[.special].disks = []
+        layout[.spare] = .init(layout: .stripe, disks: [disks[3]])
+        XCTAssertEqual(layout.parameters["spares"] as? [String], ["sdj"])
+        XCTAssertNil(layout.parameters["special"])
+    }
+
+    func testCreatingAndExtendingAPool() async throws {
+        let topology = Data(#"{"data":[{"type":"STRIPE","disks":["sdg"]}]}"#.utf8)
+        _ = try await network.createPool(name: "fast", topology: topology, secret: .generated)
+        let call = try XCTUnwrap(try sent("pool.create").first as? [String: Any])
+        XCTAssertEqual(call["encryption"] as? Bool, true)
+        XCTAssertEqual(call["encryption_options"] as? [String: Bool], ["generate_key": true])
+        // Adding only a cache still has to name "data".
+        var layout = PoolLayout()
+        layout[.cache] = .init(layout: .stripe, disks: try await network.fetchUnusedDisks().suffix(1))
+        _ = try await network.addToPool(id: 1, topology: try JSONSerialization.data(withJSONObject: layout.parameters))
+        XCTAssertEqual(try sent("pool.update") as NSArray,
+                       [1, ["topology": ["data": [], "cache": [["type": "STRIPE", "disks": ["sdj"]]]]]] as NSArray)
+        do {
+            try await network.validatePoolName("1st")
+            XCTFail("Expected an error")
+        } catch {}
     }
 
     func testNetworkRatesAreInBits() {

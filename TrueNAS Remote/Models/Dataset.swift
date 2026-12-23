@@ -48,7 +48,7 @@ enum EncryptionStatus {
 }
 
 /// What opens an encrypted dataset. Never stored or logged by the app.
-nonisolated enum DatasetSecret: Sendable {
+nonisolated enum DatasetSecret: Equatable, Sendable {
     case passphrase(String)
     /// 64 hexadecimal digits.
     case key(String)
