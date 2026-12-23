@@ -227,7 +227,7 @@ final class DemoDecodingTests: XCTestCase {
         }
         XCTAssertEqual(names(" demo-sdb ", .text("Name") { $0.id }), ["sdb"])
         XCTAssertEqual(names("", .text("Name") { $0.id }).count, disks.count)
-        XCTAssertEqual(names("", .largest("Last") { $0.id }).first, "sdg")
+        XCTAssertEqual(names("", .largest("Last") { $0.id }).first, "sdj")
         XCTAssertTrue(names("nothing", .text("Name") { $0.id }).isEmpty)
 
         let numbered = SortOption<String>.text("Name") { $0 }

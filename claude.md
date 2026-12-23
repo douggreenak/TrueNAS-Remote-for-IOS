@@ -81,6 +81,11 @@ Params are a JSON array — `[]` when a method takes no arguments.
 | Storage | `pool.scrub.scrub` | `[name, "START"\|"PAUSE"\|"STOP"]` | job; START also resumes, and its job ends when paused or stopped |
 | Storage | `disk.update` | `[identifier, {…}]` | takes `identifier`, not the device name |
 | Storage | `disk.wipe` | `[name, "QUICK"\|"FULL"\|"FULL_RANDOM"]` | job; check `disk.details` first, as the server does not refuse a disk of an exported pool |
+| Storage | `pool.create` | `[{name, topology, encryption, encryption_options}]` | job; `PoolLayout.parameters` builds `topology` |
+| Storage | `pool.update` | `[id, {topology}]` | job; adds VDEVs. `data` must be present even when empty |
+| Storage | `pool.replace` | `[id, {label, disk, force}]` | job; `label` is the ZFS GUID, `disk` the disk's `identifier` |
+| Storage | `pool.attach` | `[id, {target_vdev, new_disk}]` | job; `new_disk` is the device name. On RAIDZ it lasts until the expansion is done |
+| Storage | `pool.offline/online/detach/upgrade` | | not jobs, unlike `pool.remove/expand/export/import_pool` |
 | Services | `service.query` | `[]` | system services |
 | Services | `service.start` | `[name]` | start service by name |
 | Services | `service.stop` | `[name]` | stop service by name |
@@ -147,6 +152,8 @@ This section overrides the 25.x table and quirks above where they differ.
 ---
 
 ## Navigation Structure
+
+Attach `.sheet` to the page, not to a `Section` or row: a sheet on a section often does not open.
 
 `AppSection` lists every section with its title, icon and screen. Names follow the web UI.
 
@@ -340,8 +347,8 @@ TrueNAS Remote/            (app target; .swift files are picked up automatically
   ./: TrueNAS_RemoteApp
   Demo/: DemoServer
   Jobs/: JobCenter
-  Models/: AuditLog, BootEnvironment, Certificate, Container, CronSchedule, DataProtection, Dataset, Disk, HealthSummary, InstalledApp, LiveStats, NetworkInterface, ServerJob, Service, Share, StoragePool, SystemInfo, TrueNASAlert, User, VirtualMachine
-  Networking/: CertificateTrust, ConnectionMonitor, KeychainManager, ServerEvents, SignIn, TrueNASNetworkManager+DataProtection, TrueNASNetworkManager+Dataset, TrueNASNetworkManager+Jobs, TrueNASNetworkManager+Network, TrueNASNetworkManager+Reporting, TrueNASNetworkManager+Services, TrueNASNetworkManager+Shares, TrueNASNetworkManager+Storage, TrueNASNetworkManager+System, TrueNASNetworkManager
+  Models/: AuditLog, BootEnvironment, Certificate, Container, CronSchedule, DataProtection, Dataset, Disk, FileACL, HealthSummary, InstalledApp, LiveStats, NetworkInterface, PoolLayout, ServerJob, Service, Share, StoragePool, SystemInfo, TrueNASAlert, User, VirtualMachine
+  Networking/: CertificateTrust, ConnectionMonitor, KeychainManager, ServerEvents, SignIn, TrueNASNetworkManager+DataProtection, TrueNASNetworkManager+Dataset, TrueNASNetworkManager+Jobs, TrueNASNetworkManager+Network, TrueNASNetworkManager+Permissions, TrueNASNetworkManager+Pools, TrueNASNetworkManager+Reporting, TrueNASNetworkManager+Services, TrueNASNetworkManager+Shares, TrueNASNetworkManager+Storage, TrueNASNetworkManager+System, TrueNASNetworkManager
   ViewModels/: DashboardViewModel, DataProtectionViewModel, Feedback, NetworkViewModel, ReportingViewModel, ServicesViewModel, SettingsViewModel, SharesViewModel, StorageViewModel, SystemViewModel, WatchSyncManager
   Views/: AppSection, MainTabView, SearchIndex
   Views/Activity/: ActivityView
@@ -353,7 +360,7 @@ TrueNAS Remote/            (app target; .swift files are picked up automatically
   Views/Services/: ServicesView
   Views/Settings/: SettingsView, SetupWizardView
   Views/Shares/: SharesView
-  Views/Storage/: DatasetForm, EncryptionView, PoolDetailView, QuotasView, SnapshotsView, StorageRootView
+  Views/Storage/: DatasetForm, EncryptionView, PermissionsView, PoolActions, PoolDetailView, PoolWizard, QuotasView, SnapshotsView, StorageRootView
   Views/System/: SystemView
 TrueNAS Remote Watch App/  (watchOS app)
 TrueNAS RemoteTests/       (decoding and logic tests, against demo data)

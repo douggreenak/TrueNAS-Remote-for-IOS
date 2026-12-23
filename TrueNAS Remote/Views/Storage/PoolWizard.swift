@@ -201,7 +201,7 @@ private struct DiskChoice: View {
                             Image(systemName: isChosen ? "checkmark.circle.fill" : "circle").foregroundStyle(isChosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(disk.title).foregroundStyle(Color.primary)
-                                Text([disk.model, disk.serial].compactMap { $0 }.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
+                                Text([disk.model, disk.serial].compactMap { $0 }.joined(separator: ", ")).font(.caption).foregroundStyle(Color.secondary)
                                 if let old = disk.exportedZpool { Text("Has data of exported pool \(old)").font(.caption).foregroundStyle(.orange) }
                             }
                         }
@@ -244,7 +244,7 @@ private struct PoolReview: View {
                 }
                 if !layout[.data].disks.isEmpty {
                     LabeledContent(pool == nil ? "Usable space" : "Added space",
-                                   value: "about " + ByteCountFormatter.string(fromByteCount: layout[.data].usableBytes, countStyle: .binary))
+                                   value: "about " + ByteCountFormatter.string(fromByteCount: layout[.data].usableBytes, countStyle: .decimal))
                 }
             }
             ForEach(PoolLayout.Purpose.allCases.filter { !layout[$0].disks.isEmpty }) { purpose in

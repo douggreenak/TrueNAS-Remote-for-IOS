@@ -205,7 +205,7 @@ private struct UnusedDiskPicker: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(disk.title).foregroundStyle(Color.primary)
-                                Text([disk.model, disk.serial].compactMap { $0 }.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
+                                Text([disk.model, disk.serial].compactMap { $0 }.joined(separator: ", ")).font(.caption).foregroundStyle(Color.secondary)
                                 if let old = disk.exportedZpool {
                                     Text("Has data of exported pool \(old)").font(.caption).foregroundStyle(.orange)
                                 }
