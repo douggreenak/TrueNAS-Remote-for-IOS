@@ -56,7 +56,9 @@ final class AccountAccess {
         case "app.start":                 return ["APPS_WRITE"]
         case "vm.start":                  return ["VM_WRITE"]
         case "sharing.smb.update":        return ["SHARING_SMB_WRITE"]
-        case "pool.scrub.scrub",
+        case "pool.export", "pool.import_pool", "pool.replace", "pool.offline", "pool.online", "pool.detach",
+             "pool.attach", "pool.remove", "pool.expand", "pool.upgrade", "pool.update",
+             "pool.scrub.scrub",
              "pool.resilver.update":      return ["POOL_WRITE"]
         case "pool.scrub.create", "pool.scrub.update",
              "pool.scrub.delete":         return ["POOL_SCRUB_WRITE"]

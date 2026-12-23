@@ -9,6 +9,12 @@ extension TrueNASNetworkManager {
             let name: String?
             let status: String?
             let stats: Stats?
+            let guid: String?
+            /// What the server remembers of a disk that is gone.
+            let unavailDisk: Missing?
+            /// While a disk is being replaced, both are inside one node.
+            let children: [DiskNode]?
+            struct Missing: Decodable { let serial: String? }
             struct Stats: Decodable {
                 let readErrors: Int?
                 let writeErrors: Int?
@@ -23,7 +29,10 @@ extension TrueNASNetworkManager {
             // For DISK-type VDEVs (single disk), these fields live on the VDEV node itself
             let disk: String?
             let stats: DiskNode.Stats?
+            let guid: String?
+            let unavailDisk: DiskNode.Missing?
         }
+        struct Autotrim: Decodable { let value: String? }
         struct Topology: Decodable {
             let data: [VDEVNode]?
             let cache: [VDEVNode]?
@@ -45,7 +54,7 @@ extension TrueNASNetworkManager {
         struct Raw: Decodable {
             let id: Int; let name: String; let status: String
             let size: Int64?; let allocated: Int64?; let free: Int64?
-            let scan: PoolScan?; let topology: Topology?
+            let scan: PoolScan?; let topology: Topology?; let autotrim: Autotrim?
         }
 
         let raws = try await call(method: "pool.query", as: [Raw].self)
@@ -53,16 +62,24 @@ extension TrueNASNetworkManager {
             var allVdevs: [VDEV] = []
             var allDisks: [Disk] = []
 
+            /// A device name may since have gone to another disk, so a missing one goes by its serial.
+            func diskName(_ disk: String?, _ name: String?, _ guid: String?, _ missing: DiskNode.Missing?) -> String? {
+                disk ?? (missing?.serial ?? guid.map { String($0.suffix(6)) }).map { "Missing \($0)" } ?? name
+            }
+
             func toDisks(_ nodes: [DiskNode]?) -> [Disk] {
-                (nodes ?? []).compactMap { n in
-                    guard let d = n.disk ?? n.name else { return nil }
-                    return Disk(id: d, serial: "—", model: "—", size: 0,
+                (nodes ?? []).flatMap { n -> [Disk] in
+                    if let inner = n.children, !inner.isEmpty { return toDisks(inner) }
+                    guard let d = diskName(n.disk, n.name, n.guid, n.unavailDisk) else { return [] }
+                    var disk = Disk(id: d, serial: "—", model: "—", size: 0,
                                 temperature: nil, poolName: r.name,
                                 smartStatus: .unknown,
                                 readErrors:     n.stats?.readErrors     ?? 0,
                                 writeErrors:    n.stats?.writeErrors    ?? 0,
                                 checksumErrors: n.stats?.checksumErrors ?? 0,
                                 smartResults: [])
+                    disk.member = n.guid.map { PoolMember(guid: $0, status: PoolStatus(rawValue: n.status ?? "") ?? .unknown) }
+                    return [disk]
                 }
             }
 
@@ -72,22 +89,24 @@ extension TrueNASNetworkManager {
                     if let children = v.children, !children.isEmpty {
                         // Multi-disk VDEV (MIRROR, RAIDZ, etc.) — disks are in children
                         disks = toDisks(children)
-                    } else if let diskName = v.disk ?? v.name {
+                    } else if let name = diskName(v.disk, v.name, v.guid, v.unavailDisk) {
                         // Single-disk VDEV — the VDEV node itself carries disk + stats
-                        disks = [Disk(id: diskName, serial: "—", model: "—", size: 0,
+                        var disk = Disk(id: name, serial: "—", model: "—", size: 0,
                                       temperature: nil, poolName: r.name,
                                       smartStatus: .unknown,
                                       readErrors:     v.stats?.readErrors     ?? 0,
                                       writeErrors:    v.stats?.writeErrors    ?? 0,
                                       checksumErrors: v.stats?.checksumErrors ?? 0,
-                                      smartResults: [])]
+                                      smartResults: [])
+                        disk.member = v.guid.map { PoolMember(guid: $0, status: PoolStatus(rawValue: v.status ?? "") ?? .unknown) }
+                        disks = [disk]
                     } else {
                         disks = []
                     }
                     let vdev  = VDEV(id: "\(r.id)-\(type.rawValue)-\(i)",
                                      type: type,
                                      status: PoolStatus(rawValue: v.status ?? "ONLINE") ?? .online,
-                                     disks: disks)
+                                     disks: disks, guid: v.guid, layout: v.type)
                     allVdevs.append(vdev)
                     allDisks.append(contentsOf: disks)
                 }
@@ -113,7 +132,8 @@ extension TrueNASNetworkManager {
                 checksumErrors: allDisks.reduce(0) { $0 + $1.checksumErrors },
                 lastScrub:       r.scan?.endTime?.date,
                 lastScrubStatus: r.scan?.state,
-                scan: r.scan
+                scan: r.scan,
+                autotrim: r.autotrim?.value.map { $0.uppercased() == "ON" }
             )
         }
     }

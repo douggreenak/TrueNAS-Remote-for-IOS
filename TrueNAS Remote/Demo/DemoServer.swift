@@ -30,6 +30,8 @@ nonisolated enum DemoServer {
     private struct DemoJob { let started = Date(); var duration: TimeInterval; var aborted = false; var result: Data? }
     nonisolated(unsafe) private static var scrubs: [String: (started: Date, paused: Date?, stopped: Bool)] = [:]
     nonisolated(unsafe) private static var scrubJobs: [String: Int] = [:]
+    nonisolated(unsafe) private static var exportedPools: Set<String> = []
+    nonisolated(unsafe) private static var offlineDisks: Set<String> = []
     nonisolated(unsafe) private static var lockedDatasets: Set<String> = []
     static let demoKey = String(repeating: "0123456789abcdef", count: 4)
     nonisolated(unsafe) private static var jobs: [Int: DemoJob] = [:]
@@ -199,8 +201,9 @@ nonisolated enum DemoServer {
                     ["id": "25.10.3", "activated": false, "active": false, "created": date(4000), "used_bytes": 2 * gib]]
 
         case "pool.query":
-            return [pool(1, "tank", "ONLINE", size: 32 * tib, used: 19 * tib, disks: ["sda", "sdb", "sdc", "sdd"]),
+            let pools = [pool(1, "tank", "ONLINE", size: 32 * tib, used: 19 * tib, disks: ["sda", "sdb", "sdc", "sdd"]),
                     pool(2, "backup-pool", "DEGRADED", size: 8 * tib, used: 7 * tib, disks: ["sde", "sdf"])]
+            return pools.filter { pool in jobLock.withLock { !exportedPools.contains(pool["name"] as? String ?? "") } }
 
         case "disk.query":
             return ["sda", "sdb", "sdc", "sdd", "sde", "sdf", "sdg"].map {
@@ -212,7 +215,8 @@ nonisolated enum DemoServer {
             let pools = ["sda": "tank", "sdb": "tank", "sdc": "tank", "sdd": "tank",
                          "sde": "backup-pool", "sdf": "backup-pool"]
             return ["used": pools.map { ["name": $0.key, "imported_zpool": $0.value] },
-                    "unused": [["name": "sdg"]]]
+                    "unused": [["name": "sdg", "identifier": "{serial}DEMO-SDG", "size": 8 * tib, "model": "Demo Disk 8TB", "serial": "DEMO-SDG",
+                                "imported_zpool": NSNull(), "exported_zpool": NSNull()]]]
         case "disk.temperatures":
             return ["sda": 34, "sdb": 35, "sdc": 33, "sdd": 51, "sde": 38, "sdf": 37, "sdg": NSNull()] as [String: Any]
 
@@ -336,6 +340,7 @@ nonisolated enum DemoServer {
         case "cloudsync.sync":
             return startJob(seconds: 60)
         case "service.control", "replication.run", "rsynctask.run", "disk.wipe", "filesystem.setacl", "filesystem.setperm",
+             "pool.replace", "pool.attach", "pool.remove", "pool.expand", "pool.update",
              "vm.stop", "vm.restart", "app.start", "app.stop", "app.redeploy":
             return startJob(seconds: 3)
         case "pool.scrub.scrub":
@@ -358,6 +363,32 @@ nonisolated enum DemoServer {
                 if action == "START" { scrubJobs[name] = id } else if let running = scrubJobs[name] { jobs[running]?.duration = 0 }
             }
             return id
+        case "pool.is_upgraded":
+            return firstArgument(params) as? Int == 1
+        case "pool.attachments":
+            return [["type": "SMB Share", "service": "cifs", "attachments": ["media", "private"]],
+                    ["type": "Snapshot Task", "service": NSNull(), "attachments": ["tank/media"]]]
+        case "pool.processes":
+            return [["pid": 4242, "name": "smbd", "service": "cifs", "cmdline": NSNull()]]
+        case "pool.offline", "pool.online":
+            let arguments = params.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [Any] } ?? []
+            if let guid = (arguments.last as? [String: Any])?["label"] as? String {
+                jobLock.withLock { _ = method == "pool.offline" ? offlineDisks.insert(guid).inserted : offlineDisks.remove(guid) != nil }
+            }
+            return true
+        case "pool.export":
+            let name = firstArgument(params) as? Int == 1 ? "tank" : "backup-pool"
+            jobLock.withLock { _ = exportedPools.insert(name) }
+            return startJob(seconds: 1)
+        case "pool.import_find":
+            let exported = jobLock.withLock { exportedPools.sorted() }
+            return startJob(seconds: 1, result: (exported + ["old-archive"]).map {
+                ["name": $0, "guid": "guid-\($0)", "status": "ONLINE", "hostname": "demo-nas"]
+            })
+        case "pool.import_pool":
+            let guid = (firstArgument(params) as? [String: Any])?["guid"] as? String ?? ""
+            jobLock.withLock { _ = exportedPools.remove(String(guid.dropFirst(5))) }
+            return startJob(seconds: 1)
         case "filesystem.stat":
             return ["mode": 0o40755, "uid": 0, "gid": 0, "type": "DIRECTORY"]
         case "filesystem.getacl":
@@ -447,12 +478,14 @@ nonisolated enum DemoServer {
     private static func pool(_ id: Int, _ name: String, _ status: String,
                              size: Int64, used: Int64, disks: [String]) -> [String: Any] {
         let children = disks.enumerated().map { i, d in
-            ["disk": d, "status": status == "DEGRADED" && i == 0 ? "REMOVED" : "ONLINE",
+            ["disk": d, "guid": "\(id)00\(i)", "type": "DISK",
+             "status": jobLock.withLock { offlineDisks.contains("\(id)00\(i)") } ? "OFFLINE" : status == "DEGRADED" && i == 0 ? "REMOVED" : "ONLINE",
              "stats": ["read_errors": 0, "write_errors": 0, "checksum_errors": status == "DEGRADED" && i == 0 ? 3 : 0]] as [String: Any]
         }
         return ["id": id, "name": name, "status": status, "size": size, "allocated": used, "free": size - used,
                 "scan": scan(name),
-                "topology": ["data": [["type": disks.count > 2 ? "RAIDZ1" : "MIRROR", "status": status, "children": children]]]]
+                "autotrim": ["value": "off"],
+                "topology": ["data": [["guid": "\(id)99", "type": disks.count > 2 ? "RAIDZ1" : "MIRROR", "status": status, "children": children]]]]
     }
 
     private static func dataset(_ name: String, _ pool: String, used: Int64, encrypted: Bool = false, passphrase: Bool = false,

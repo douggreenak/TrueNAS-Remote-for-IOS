@@ -479,6 +479,57 @@ final class ScreenTourTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Permissions saved"].waitForExistence(timeout: 15), app.debugDescription)
     }
 
+    @MainActor
+    func testPoolManagement() {
+        let app = launchDemo()
+        open("Storage", in: app)
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'backup-pool'")).firstMatch.tap()
+        let vdev = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Data' AND label CONTAINS 'disks'")).firstMatch
+        scroll(to: vdev, in: app)
+        vdev.tap()
+        XCTAssertTrue(app.buttons["Add a Disk to the Mirror"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("Vdev", app)
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'sdf'")).firstMatch.tap()
+        let offline = app.buttons["Take Offline"]
+        scroll(to: offline, in: app)
+        attach("PoolDisk", app)
+        offline.tap()
+        XCTAssertTrue(app.navigationBars["Take Disk Offline"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Take Offline"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Bring Online"].waitForExistence(timeout: 15), app.debugDescription)
+        app.buttons["Replace"].tap()
+        let spare = app.buttons.containing(NSPredicate(format: "label CONTAINS 'sdg'")).firstMatch
+        XCTAssertTrue(spare.waitForExistence(timeout: 10), app.debugDescription)
+        spare.tap()
+        attach("ReplaceDisk", app)
+        app.navigationBars["Replace sdf"].buttons["Replace"].tap()
+        XCTAssertTrue(app.navigationBars["Replace sdf"].waitForNonExistence(timeout: 15), app.debugDescription)
+        app.navigationBars.buttons.firstMatch.tap()
+        sleep(1)
+        app.navigationBars.buttons.firstMatch.tap()
+
+        let export = app.buttons["Export or Destroy"]
+        for _ in 0..<4 where !(export.exists && export.isHittable) { app.swipeUp() }
+        attach("PoolActions", app)
+        export.tap()
+        let bar = app.navigationBars["Export backup-pool"]
+        XCTAssertTrue(app.staticTexts["SMB Share: media, private"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(bar.buttons["Export"].isEnabled)
+        attach("ExportPool", app)
+        let name = app.textFields["confirmName"]
+        scroll(to: name, in: app)
+        name.tap()
+        name.typeText("backup-pool")
+        bar.buttons["Export"].tap()
+
+        // The page of a pool that is gone closes by itself.
+        let find = app.buttons["Import Pool"]
+        XCTAssertTrue(find.waitForExistence(timeout: 20), app.debugDescription)
+        find.tap()
+        XCTAssertTrue(app.staticTexts["backup-pool"].waitForExistence(timeout: 15), app.debugDescription)
+        attach("ImportPool", app)
+    }
+
     // MARK: - Every page, for looking at
 
     @MainActor

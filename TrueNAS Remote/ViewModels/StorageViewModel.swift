@@ -65,8 +65,9 @@ class StorageViewModel {
                     enrich(stub, from: diskMap, temperatures: temperatures)
                 }
                 fetchedPools[i].vdevs = fetchedPools[i].vdevs.map { vdev in
-                    VDEV(id: vdev.id, type: vdev.type, status: vdev.status,
-                         disks: vdev.disks.map { enrich($0, from: diskMap, temperatures: temperatures) })
+                    var full = vdev
+                    full.disks = vdev.disks.map { enrich($0, from: diskMap, temperatures: temperatures) }
+                    return full
                 }
             }
 
@@ -94,7 +95,7 @@ class StorageViewModel {
                         temperatures: [String: Double] = [:]) -> Disk {
         guard let real = map[stub.id] else { return stub }
         let temp = temperatures[stub.id].map { Int($0) } ?? real.temperature ?? stub.temperature
-        return Disk(
+        var full = Disk(
             id:             stub.id,
             serial:         real.serial,
             model:          real.model,
@@ -107,6 +108,9 @@ class StorageViewModel {
             checksumErrors: stub.checksumErrors,
             smartResults:   real.smartResults
         )
+        full.settings = real.settings
+        full.member = stub.member
+        return full
     }
 
     /// Clears all staleness timestamps so the next tab visit re-fetches from the server.
@@ -183,6 +187,27 @@ class StorageViewModel {
             pools[i].scan = pool.scan
             pools[i].lastScrub = pool.lastScrub
             pools[i].lastScrubStatus = pool.lastScrubStatus
+        }
+    }
+
+    // MARK: - Pools
+
+    func changeDisk(_ done: String, _ change: (TrueNASNetworkManager) async throws -> Void) async {
+        await act(done) { try await change(network) }
+        await refresh(force: true)
+    }
+
+    /// For jobs that may last hours. The page stays usable, and the jobs list shows progress.
+    func runInBackground(_ title: String, done: String, _ start: @escaping (TrueNASNetworkManager) async throws -> Int) {
+        Task {
+            do {
+                let job = try await start(network)
+                // iOS drops an alert raised while the form is still closing.
+                try? await Task.sleep(for: .seconds(1))
+                try await JobCenter.shared.follow(job, title: title)
+                Notices.shared.show(done)
+            } catch { errorMessage = error.localizedDescription }
+            await refresh(force: true)
         }
     }
 
