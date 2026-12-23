@@ -48,6 +48,7 @@ struct StorageRootView: View {
             }
             .navigationTitle("Storage")
             .loadFailures(vm.failures)
+            .accessNotice("pool.scrub.scrub", "pool.snapshot.create", "pool.snapshot.delete")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -608,6 +609,7 @@ struct DatasetDetailView: View {
                 } label: {
                     Label("Create Snapshot", systemImage: "camera")
                 }
+                .requires("pool.snapshot.create")
                 .disabled(vm.isActing)
             }
 
@@ -628,10 +630,12 @@ struct DatasetDetailView: View {
                                 Button(role: .destructive) {
                                     pending = deletion(of: snap)
                                 } label: { Label("Delete", systemImage: "trash") }
+                                .requires("pool.snapshot.delete")
                                 .disabled(vm.isActing)
                                 Button {
                                     pending = rollback(to: snap)
                                 } label: { Label("Rollback", systemImage: "arrow.uturn.backward.circle") }
+                                .requires("pool.snapshot.rollback")
                                 .tint(.orange)
                                 .disabled(vm.isActing)
                             }

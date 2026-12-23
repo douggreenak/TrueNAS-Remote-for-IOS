@@ -35,6 +35,7 @@ struct DataProtectionView: View {
             }
             .navigationTitle("Data Protection")
             .loadFailures(vm.failures)
+            .accessNotice("pool.snapshottask.run", "replication.run", "cloudsync.sync", "rsynctask.run")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -302,6 +303,7 @@ struct ReplicationDetailView: View {
                     Label("Run Now", systemImage: "play.circle.fill")
                         .foregroundStyle(task.enabled ? .green : .secondary)
                 }
+                .requires("replication.run")
                 .disabled(!task.enabled)
             }
         }
@@ -368,6 +370,7 @@ struct CloudSyncDetailView: View {
                     Label("Run Now", systemImage: "play.circle.fill")
                         .foregroundStyle(task.enabled ? .green : .secondary)
                 }
+                .requires("cloudsync.sync")
                 .disabled(!task.enabled)
             }
         }
@@ -454,6 +457,7 @@ private struct SnapshotTaskRow: View {
                 Button { onRun() } label: {
                     Image(systemName: "play.circle.fill").font(.title3).foregroundStyle(.green)
                 }
+                .requires("pool.snapshottask.run")
                 .buttonStyle(.plain)
             }
         }
@@ -506,6 +510,7 @@ private struct ReplicationRow: View {
                 Button { onRun() } label: {
                     Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.green)
                 }
+                .requires("replication.run")
                 .buttonStyle(.plain)
             }
         }
@@ -557,12 +562,14 @@ private struct CloudSyncRow: View {
                 Button { onAbort() } label: {
                     Image(systemName: "stop.circle.fill").font(.title2).foregroundStyle(.red)
                 }
+                .requires("cloudsync.sync")
                 .buttonStyle(.plain)
                 .accessibilityLabel("Abort sync")
             } else if task.enabled {
                 Button { onRun() } label: {
                     Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.green)
                 }
+                .requires("cloudsync.sync")
                 .buttonStyle(.plain)
             }
         }
@@ -618,6 +625,7 @@ private struct RsyncRow: View {
                 Button { onRun() } label: {
                     Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.green)
                 }
+                .requires("rsynctask.run")
                 .buttonStyle(.plain)
             }
         }

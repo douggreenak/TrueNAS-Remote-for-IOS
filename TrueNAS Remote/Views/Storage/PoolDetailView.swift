@@ -125,6 +125,7 @@ struct PoolDetailView: View {
                     Button { showScrubAlert = true } label: {
                         Label("Start Scrub", systemImage: "wand.and.sparkles")
                     }
+                    .requires("pool.scrub.scrub")
                 }
             }
 
