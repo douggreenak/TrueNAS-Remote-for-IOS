@@ -4,83 +4,56 @@ struct MainTabView: View {
     @Environment(SystemViewModel.self)  private var system
     @Environment(SettingsViewModel.self) private var settings
     @State private var showSetup = false
-    @State private var customization = TabViewCustomization()
+    private let navigator = Navigator.shared
+    @Environment(\.horizontalSizeClass) private var width
     @Environment(\.scenePhase) private var scenePhase
 
+    /// An iPhone keeps its tab bar in landscape, so that turning it loses nothing.
+    private var usesBrowse: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .phone || width == .compact
+        #else
+        false
+        #endif
+    }
+
+    private func tab(_ section: AppSection) -> some TabContent<Navigator.Place> {
+        Tab(section.title, systemImage: section.icon, value: Navigator.Place.section(section)) {
+            NavigationStack { section.screen }
+                .toolbarTitleDisplayMode(.inline)
+                .versionNotice(if: section == .dashboard)
+                .notices().jobsBar().offlineBanner()
+        }
+        .badge(section == .system ? system.criticalCount : 0)
+    }
+
     var body: some View {
-        TabView {
-            Tab("Dashboard", systemImage: "gauge.with.dots.needle.bottom.50percent") {
-                NavigationStack { DashboardView() }
-                    .toolbarTitleDisplayMode(.inline)
-                    .versionNotice().notices().jobsBar().offlineBanner()
-            }
-            .customizationID("tab.dashboard")
-
-            TabSection("Data") {
-                Tab("Storage", systemImage: "externaldrive.fill") {
-                    NavigationStack { StorageRootView() }
+        @Bindable var navigator = navigator
+        TabView(selection: $navigator.place) {
+            if usesBrowse {
+                ForEach(AppSection.phoneTabs) { tab($0) }
+                Tab("Browse", systemImage: "list.bullet", value: Navigator.Place.browse) {
+                    NavigationStack(path: $navigator.browsePath) { BrowseView() }
                         .toolbarTitleDisplayMode(.inline)
                         .notices().jobsBar().offlineBanner()
                 }
-                .customizationID("tab.storage")
-
-                Tab("Network", systemImage: "network") {
-                    NavigationStack { NetworkView() }
-                        .toolbarTitleDisplayMode(.inline)
-                        .notices().jobsBar().offlineBanner()
+                .badge(system.criticalCount)
+            } else {
+                tab(.dashboard)
+                ForEach(AppSection.groups, id: \.title) { group in
+                    TabSection(group.title) {
+                        ForEach(group.sections) { tab($0) }
+                    }
                 }
-                .customizationID("tab.network")
-
-                Tab("Shares", systemImage: "folder.fill.badge.person.crop") {
-                    NavigationStack { SharesView() }
-                        .toolbarTitleDisplayMode(.inline)
-                        .notices().jobsBar().offlineBanner()
-                }
-                .customizationID("tab.shares")
-
-                Tab("Data Protection", systemImage: "shield.checkered") {
-                    NavigationStack { DataProtectionView() }
-                        .toolbarTitleDisplayMode(.inline)
-                        .notices().jobsBar().offlineBanner()
-                }
-                .customizationID("tab.dataprotection")
-            }
-
-            TabSection("Management") {
-                Tab("Services", systemImage: "server.rack") {
-                    NavigationStack { ServicesView() }
-                        .toolbarTitleDisplayMode(.inline)
-                        .notices().jobsBar().offlineBanner()
-                }
-                .customizationID("tab.services")
-
-                Tab("Reporting", systemImage: "chart.xyaxis.line") {
-                    NavigationStack { ReportingView() }
-                        .toolbarTitleDisplayMode(.inline)
-                        .notices().jobsBar().offlineBanner()
-                }
-                .customizationID("tab.reporting")
-            }
-
-            TabSection("Administration") {
-                Tab("System", systemImage: "gearshape.2.fill") {
-                    NavigationStack { SystemView() }
-                        .toolbarTitleDisplayMode(.inline)
-                        .notices().jobsBar().offlineBanner()
-                }
-                .badge(system.criticalCount > 0 ? system.criticalCount : 0)
-                .customizationID("tab.system")
-
-                Tab("Settings", systemImage: "wrench.and.screwdriver.fill") {
-                    NavigationStack { SettingsView() }
-                        .toolbarTitleDisplayMode(.inline)
-                        .notices().jobsBar().offlineBanner()
-                }
-                .customizationID("tab.settings")
             }
         }
         .tabViewStyle(.sidebarAdaptable)
-        .tabViewCustomization($customization)
+        .onChange(of: usesBrowse, initial: true) { _, new in
+            navigator.hasBrowse = new
+            // Keep showing the same section when an iPad window changes width.
+            if case .section(let section) = navigator.place { navigator.open(section) }
+            else if !new { navigator.place = .section(.dashboard) }
+        }
         .connectionPrompts()
         // Here rather than on the System screen, so its badge stays current.
         .reload(on: "alert.list") { await system.refresh(force: true) }

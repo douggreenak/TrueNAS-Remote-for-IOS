@@ -228,6 +228,11 @@ nonisolated enum DemoServer {
                      "autostart": true, "status": ["state": "RUNNING", "pid": 4242]],
                     ["id": 2, "name": "windows-test", "description": "", "vcpus": 4, "memory": 8192,
                      "autostart": false, "status": ["state": "STOPPED"]]]
+        case "container.query":
+            return [["id": 1, "name": "pihole", "description": "DNS filter", "memory": 512, "autostart": true,
+                     "status": ["state": "RUNNING", "pid": 5150, "domain_state": NSNull()]],
+                    ["id": 2, "name": "build-box", "description": "", "memory": NSNull(), "autostart": false,
+                     "status": ["state": "STOPPED", "pid": NSNull(), "domain_state": NSNull()]]]
         case "app.query":
             return [app("jellyfin", "RUNNING", update: true), app("nextcloud", "STOPPED"), app("immich", "DEPLOYING"),
                     app("paperless", "CRASHED")]

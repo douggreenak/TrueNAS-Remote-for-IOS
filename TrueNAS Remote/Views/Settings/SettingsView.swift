@@ -14,7 +14,7 @@ struct SettingsView: View {
             dashboardCardsSection
             aboutSection
         }
-        .navigationTitle("Settings")
+        .navigationTitle("App Settings")
         .toolbarTitleDisplayMode(.inline)
         .listSectionSpacing(.compact)
         // Only persist non-credential settings on dismiss; server credentials are

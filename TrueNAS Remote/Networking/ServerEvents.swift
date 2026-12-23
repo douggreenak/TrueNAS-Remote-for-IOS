@@ -10,7 +10,7 @@ final class ServerEvents {
 
     /// Subscribed to on every new connection.
     nonisolated static let collections = ["core.get_jobs", "alert.list", "app.query",
-                                          "vm.query", "service.query", "pool.query"]
+                                          "vm.query", "service.query", "pool.query", "container.query"]
 
     /// How many times each collection has changed.
     private(set) var revisions: [String: Int] = [:]

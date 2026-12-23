@@ -2,8 +2,9 @@ import XCTest
 
 /// Visits each top-level screen in demo mode and attaches a screenshot of each.
 final class ScreenTourTests: XCTestCase {
-    private let screens = ["Dashboard", "Storage", "Network", "Shares", "Data Protection",
-                           "Services", "Reporting", "System", "Settings"]
+    private let screens = ["Dashboard", "Storage", "Datasets", "Shares", "Data Protection", "Network",
+                           "Credentials", "Apps", "Virtual Machines", "Containers", "Services",
+                           "Reporting", "System", "App Settings"]
 
     @MainActor
     func testScreenTour() {
@@ -106,7 +107,7 @@ final class ScreenTourTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
-        open("Settings", in: app)
+        open("App Settings", in: app)
         app.buttons["Add Server"].firstMatch.tap()
         let url = app.textFields["https://192.168.1.100"]
         XCTAssertTrue(url.waitForExistence(timeout: 30), app.debugDescription)
@@ -204,8 +205,7 @@ final class ScreenTourTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
-        open("Storage", in: app)
-        app.buttons["Datasets"].firstMatch.tap()
+        open("Datasets", in: app)
         let dataset = app.staticTexts["media"].firstMatch
         XCTAssertTrue(dataset.waitForExistence(timeout: 30), app.debugDescription)
         dataset.tap()
@@ -224,18 +224,19 @@ final class ScreenTourTests: XCTestCase {
         add(shot)
     }
 
-    /// Tabs that don't fit in the iPhone tab bar are listed under "More".
+    /// At most two taps: a tab, or Browse and a row in it.
     @MainActor
     private func open(_ screen: String, in app: XCUIApplication) {
         let tab = app.tabBars.buttons[screen]
+        XCTAssertTrue(app.tabBars.buttons["Dashboard"].waitForExistence(timeout: 30), app.debugDescription)
         if tab.exists { tab.tap(); return }
-        let more = app.tabBars.buttons["More"]
-        if more.exists {
-            more.tap()
-            if !app.staticTexts[screen].firstMatch.waitForExistence(timeout: 2) { more.tap() }
-        }
-        let row = app.staticTexts[screen].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 3), "No way to reach \(screen)")
+        app.tabBars.buttons["Browse"].tap()
+        // Browse returns to its list when tapped while a section is open.
+        if !app.navigationBars["Browse"].waitForExistence(timeout: 5) { app.tabBars.buttons["Browse"].tap() }
+        let row = app.buttons[screen].firstMatch
+        if !row.waitForExistence(timeout: 10) || !row.isHittable { app.swipeUp() }
+        XCTAssertTrue(row.exists, "No way to reach \(screen)")
         row.tap()
+        XCTAssertTrue(app.navigationBars[screen].waitForExistence(timeout: 10), app.debugDescription)
     }
 }

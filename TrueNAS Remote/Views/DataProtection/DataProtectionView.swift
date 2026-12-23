@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct DataProtectionView: View {
+    let title: String
+    /// Which of `tabs` to offer.
+    let shown: [Int]
     @Environment(DataProtectionViewModel.self) private var vm
     @Environment(SettingsViewModel.self)       private var settings
     @Environment(\.isCompactMode)              private var isCompactMode
@@ -15,24 +18,34 @@ struct DataProtectionView: View {
         ("Scrub",       "sparkles"),
     ]
 
+    init(title: String = "Data Protection", shown: [Int] = Array(0..<5)) {
+        self.title = title
+        self.shown = shown
+        _segment = State(initialValue: shown[0])
+        _builtSegments = State(initialValue: [shown[0]])
+    }
+
     var body: some View {
         tabContent
             .animation(.none, value: segment)   // instant switch, no flicker
             .onKeyPress(.leftArrow) {
-                guard segment > 0 else { return .ignored }
-                segment -= 1; return .handled
+                guard let next = shown.neighbour(of: segment, -1) else { return .ignored }
+                segment = next; return .handled
             }
             .onKeyPress(.rightArrow) {
-                guard segment < tabs.count - 1 else { return .ignored }
-                segment += 1; return .handled
+                guard let next = shown.neighbour(of: segment, 1) else { return .ignored }
+                segment = next; return .handled
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
-                    tabBar
+                    if shown.count > 1 {
+                        SegmentBar(tabs: tabs, shown: shown, selection: $segment)
+                    }
                     Divider()
                 }
             }
-            .navigationTitle("Data Protection")
+            .navigationTitle(title)
+            .onChange(of: segment) { _, new in builtSegments.insert(new) }
             .loadFailures(vm.failures, shownInPlace: ["snapshot tasks", "replication", "cloud sync",
                                                       "rsync tasks", "scrub schedules"])
             .accessNotice("pool.snapshottask.run", "replication.run", "cloudsync.sync", "rsynctask.run")
@@ -46,45 +59,6 @@ struct DataProtectionView: View {
             .alert("Error", isPresented: .constant(vm.errorMessage != nil)) {
                 Button("OK") { vm.errorMessage = nil }
             } message: { Text(vm.errorMessage ?? "") }
-    }
-
-    // MARK: - Tab Bar
-    private var tabBar: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(tabs.indices, id: \.self) { i in
-                        Button { builtSegments.insert(i); segment = i } label: {
-                            VStack(spacing: 4) {
-                                HStack(spacing: 5) {
-                                    Image(systemName: tabs[i].icon).font(.caption2)
-                                    Text(tabs[i].label)
-                                        .font(.subheadline.weight(segment == i ? .semibold : .regular))
-                                }
-                                .foregroundStyle(segment == i ? .primary : .secondary)
-                                .padding(.horizontal, 14).padding(.vertical, 11)
-
-                                RoundedRectangle(cornerRadius: 2)
-                                    .fill(segment == i ? Color.accentColor : Color.clear)
-                                    .frame(height: 3)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .id(i)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .animation(.spring(response: 0.3, dampingFraction: 0.75), value: segment)
-            }
-            .onChange(of: segment) { _, new in
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                    proxy.scrollTo(new, anchor: .center)
-                }
-            }
-        }
-        .padding(.vertical, 2)
-        .background(.bar)
     }
 
     // MARK: - Content switcher

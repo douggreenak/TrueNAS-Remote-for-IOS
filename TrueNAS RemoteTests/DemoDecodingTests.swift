@@ -41,6 +41,7 @@ final class DemoDecodingTests: XCTestCase {
         counts.append(try await network.fetchScrubTasks().count)
         counts.append(try await network.fetchServices().count)
         counts.append(try await network.fetchVMs().count)
+        counts.append(try await network.fetchContainers().count)
         counts.append(try await network.fetchApps().count)
         counts.append(try await network.fetchUsers().count)
         counts.append(try await network.fetchGroups().count)

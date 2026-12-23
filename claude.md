@@ -5,7 +5,7 @@
 - **Transport**: JSON-RPC 2.0 over WebSocket at `ws(s)://<host>/api/current` — **no REST**
 - **Auth**: `SignIn` runs on every new WebSocket connection: `auth.login_with_api_key`, or `auth.login_ex` with a password, 2FA code and single-use reconnect tokens. Keys and passwords are stored in the iOS Keychain, tokens only in memory. A refused sign-in is not retried until the credentials change or `verifyConnection` runs
 - **NetworkManager**: Swift `actor` (`TrueNASNetworkManager`) + per-domain extension files; single persistent WebSocket connection reused across all calls
-- **Navigation**: iOS 26 adaptive `TabView` (sidebar on iPad, tab bar on iPhone); all `NavigationStack` wrappers live in `MainTabView` only
+- **Navigation**: iOS 26 adaptive `TabView` over `AppSection` (sidebar on iPad, tab bar plus Browse on iPhone); all `NavigationStack` wrappers live in `MainTabView` only
 - **Charts**: Swift Charts (`import Charts`) for all time-series graphs
 - **Design target**: Native Apple look — SF Symbols, Materials, insetGrouped Lists,
   `.inline` NavBar titles, `ContentUnavailableView`, swipe actions, context menus
@@ -124,20 +124,14 @@ This section overrides the 25.x table and quirks above where they differ.
 
 ---
 
-## Navigation Structure (9 Tabs)
+## Navigation Structure
 
-```
-TabView (adaptive — sidebar on iPad, tab bar on iPhone)
-├── 1. Dashboard          ← gauge.with.dots.needle.bottom.50percent
-├── 2. Storage            ← externaldrive.fill.badge.checkmark
-├── 3. Network            ← network
-├── 4. Shares             ← folder.fill.badge.person.crop
-├── 5. Data Protection    ← shield.checkered
-├── 6. Services           ← server.rack
-├── 7. Apps               ← square.grid.2x2.fill
-├── 8. Reporting          ← chart.xyaxis.line
-└── 9. System             ← gearshape.2.fill
-```
+`AppSection` lists every section with its title, icon and screen. Names follow the web UI.
+
+- **iPhone**: Dashboard, Storage, Shares, Apps and Browse tabs. Browse lists every section, so each is at most two taps away. Do not add a sixth tab: the system "More" screen it brings adds a second back button and a gap
+- **iPad**: a sidebar grouped as Data, Workloads, System and This App
+- Several sections share a view: `StorageRootView`, `ServicesView` and `SystemView` take `shown`, the tabs to offer
+- Open a section from anywhere with `Navigator.shared.open(.shares)`
 
 ---
 
@@ -317,11 +311,11 @@ TrueNAS Remote/            (app target; .swift files are picked up automatically
   ./: TrueNAS_RemoteApp
   Demo/: DemoServer
   Jobs/: JobCenter
-  Models/: AuditLog, BootEnvironment, Certificate, DataProtection, Dataset, Disk, InstalledApp, NetworkInterface, Service, Share, StoragePool, SystemInfo, TrueNASAlert, User, VirtualMachine
+  Models/: AuditLog, BootEnvironment, Certificate, Container, DataProtection, Dataset, Disk, InstalledApp, NetworkInterface, Service, Share, StoragePool, SystemInfo, TrueNASAlert, User, VirtualMachine
   Networking/: CertificateTrust, ConnectionMonitor, KeychainManager, ServerEvents, SignIn, TrueNASNetworkManager+DataProtection, TrueNASNetworkManager+Dataset, TrueNASNetworkManager+Jobs, TrueNASNetworkManager+Network, TrueNASNetworkManager+Reporting, TrueNASNetworkManager+Services, TrueNASNetworkManager+Shares, TrueNASNetworkManager+Storage, TrueNASNetworkManager+System, TrueNASNetworkManager
   ViewModels/: DashboardViewModel, DataProtectionViewModel, Feedback, NetworkViewModel, ReportingViewModel, ServicesViewModel, SettingsViewModel, SharesViewModel, StorageViewModel, SystemViewModel, WatchSyncManager
-  Views/: MainTabView
-  Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, FeedbackViews, Haptics, ItemList, JobsBar, OfflineBanner, ServerForm, StatusDot
+  Views/: AppSection, MainTabView
+  Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, FeedbackViews, Haptics, ItemList, JobsBar, OfflineBanner, SegmentBar, ServerForm, StatusDot
   Views/Dashboard/: CircularProgressRing, DashboardView, TemperatureChartView
   Views/DataProtection/: DataProtectionView
   Views/Network/: NetworkView
