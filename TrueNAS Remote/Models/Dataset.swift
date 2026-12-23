@@ -47,6 +47,25 @@ enum EncryptionStatus {
     }
 }
 
+/// What opens an encrypted dataset. Never stored or logged by the app.
+nonisolated enum DatasetSecret: Sendable {
+    case passphrase(String)
+    /// 64 hexadecimal digits.
+    case key(String)
+    /// Lets the server make a key and keep it.
+    case generated
+
+    var parameters: [String: any Sendable] {
+        switch self {
+        case .passphrase(let text): ["passphrase": text]
+        case .key(let text):        ["key": text]
+        case .generated:            ["generate_key": true]
+        }
+    }
+
+    static func isKey(_ text: String) -> Bool { text.count == 64 && text.allSatisfy(\.isHexDigit) }
+}
+
 // MARK: - Dataset
 struct Dataset: Identifiable {
     let id: String              // full path e.g. "tank/media/movies"
@@ -59,6 +78,9 @@ struct Dataset: Identifiable {
     let compressionRatio: Double
     let deduplicationRatio: Double
     let encryption: EncryptionStatus
+    /// The dataset whose key this one uses: itself, or one above it.
+    var encryptionRoot: String?
+    var usesPassphrase = false
     var snapshotCount: Int
     var children: [Dataset]
     var comments: String
@@ -71,6 +93,8 @@ struct Dataset: Identifiable {
     private func fmt(_ b: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: b, countStyle: .binary)
     }
+
+    var isEncryptionRoot: Bool { encryptionRoot == id }
 
     var depth: Int { id.components(separatedBy: "/").count - 1 }
 }
