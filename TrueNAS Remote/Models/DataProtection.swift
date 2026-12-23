@@ -10,6 +10,16 @@ enum TaskRunStatus: String {
     case hold       = "HOLD"
     case unknown    = "UNKNOWN"
 
+    /// Jobs report SUCCESS/FAILED; replication reports FINISHED/ERROR.
+    nonisolated init(server: String?) {
+        self = switch server {
+        case "FINISHED": .success
+        case "ERROR", "ABORTED": .failed
+        case "WAITING": .pending
+        default: TaskRunStatus(rawValue: server ?? "") ?? .unknown
+        }
+    }
+
     var color: Color {
         switch self {
         case .success:  return .green

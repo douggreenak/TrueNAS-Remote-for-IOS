@@ -149,8 +149,9 @@ extension TrueNASNetworkManager {
         // Correct format: params = [[]] — outer array is the params array,
         // inner [] is the (empty) list of disk names meaning "all disks".
         let params = try JSONSerialization.data(withJSONObject: [[]] as [[String]])
+        // A disk without a sensor (or spun down) reports null.
         return try await call(method: "disk.temperatures", params: params,
-                              as: [String: Double].self)
+                              as: [String: Double?].self).compactMapValues { $0 }
     }
 
     /// Returns a map of device name → pool name using disk.details.
@@ -177,12 +178,5 @@ extension TrueNASNetworkManager {
             else if let pool = d.exportedZpool { map[d.name] = pool + " (exported)" }
         }
         return map
-    }
-
-    /// Run a S.M.A.R.T. self-test on a disk.
-    /// In SCALE 25.x the method is disk.smart_test with positional args [names, type].
-    func runSmartTest(diskName: String, testType: SmartTestType) async throws {
-        let params = try JSONSerialization.data(withJSONObject: [[diskName], testType.rawValue] as [Any])
-        try await call(method: "disk.smart_test", params: params)
     }
 }

@@ -462,9 +462,6 @@ struct DatasetTreeRow: View {
 // MARK: - Disk Detail View
 struct DiskDetailView: View {
     let disk: Disk
-    @Environment(StorageViewModel.self) private var vm
-    @State private var showSmartAlert = false
-    @State private var smartType: SmartTestType = .short
 
     var body: some View {
         List {
@@ -538,42 +535,11 @@ struct DiskDetailView: View {
                     }
                 }
             }
-
-            Section("S.M.A.R.T. Tests") {
-                let isRunning = vm.runningSMARTTestIDs.contains(disk.id)
-                if isRunning {
-                    HStack(spacing: 10) {
-                        ProgressView().controlSize(.small)
-                        Text("Test in progress…")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 2)
-                } else {
-                    Button {
-                        smartType = .short; showSmartAlert = true
-                    } label: {
-                        Label("Run Short Test", systemImage: "play.circle")
-                    }
-                    Button {
-                        smartType = .long; showSmartAlert = true
-                    } label: {
-                        Label("Run Long Test", systemImage: "play.circle.fill")
-                    }
-                }
-            }
         }
         .navigationTitle(disk.id)
         .toolbarTitleDisplayMode(.inline)
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
-        .alert("Run S.M.A.R.T. Test", isPresented: $showSmartAlert) {
-            Button("Run \(smartType.label) Test") {
-                Task { await vm.runSmartTest(disk: disk, type: smartType) }
-            }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("Run a \(smartType.label.lowercased()) S.M.A.R.T. self-test on \(disk.id)?")
-        }
     }
 
     private func formatBytes(_ b: Int64) -> String {

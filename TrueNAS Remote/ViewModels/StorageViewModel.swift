@@ -16,13 +16,11 @@ class StorageViewModel {
 
     /// Pool IDs whose scrub is currently in-flight — PoolDetailView shows spinner.
     var scrubbingPoolIDs    : Set<Int>    = []
-    /// Disk names whose S.M.A.R.T. test is in-flight — DiskDetailView shows spinner.
-    var runningSMARTTestIDs : Set<String> = []
 
     /// Convenience for toolbar spinners: any background work in progress.
     var isBusy: Bool {
         isLoading || isLoadingDatasets || isLoadingSnapshots || isActing
-        || !scrubbingPoolIDs.isEmpty || !runningSMARTTestIDs.isEmpty
+        || !scrubbingPoolIDs.isEmpty
     }
 
     @ObservationIgnored private let network = TrueNASNetworkManager.shared
@@ -149,13 +147,6 @@ class StorageViewModel {
         scrubbingPoolIDs.insert(pool.id)
         defer { scrubbingPoolIDs.remove(pool.id) }
         do { try await network.scrubPool(id: pool.id) }
-        catch { errorMessage = error.localizedDescription }
-    }
-
-    func runSmartTest(disk: Disk, type: SmartTestType) async {
-        runningSMARTTestIDs.insert(disk.id)
-        defer { runningSMARTTestIDs.remove(disk.id) }
-        do { try await network.runSmartTest(diskName: disk.id, testType: type) }
         catch { errorMessage = error.localizedDescription }
     }
 

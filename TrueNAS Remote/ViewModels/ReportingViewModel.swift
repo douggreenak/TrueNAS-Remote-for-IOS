@@ -4,9 +4,9 @@ import Observation
 @Observable
 class ReportingViewModel {
     enum TimeRange: String, CaseIterable {
-        case hour  = "HOURLY"
-        case day   = "DAILY"
-        case week  = "WEEKLY"
+        case hour  = "HOUR"
+        case day   = "DAY"
+        case week  = "WEEK"
         var label: String {
             switch self { case .hour: return "1h"; case .day: return "24h"; case .week: return "7d" }
         }

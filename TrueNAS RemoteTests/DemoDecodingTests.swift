@@ -2,6 +2,7 @@ import XCTest
 @testable import TrueNAS_Remote
 
 /// Runs every read through the real decoders using DemoServer's server-shaped JSON.
+@MainActor
 final class DemoDecodingTests: XCTestCase {
     private let network = TrueNASNetworkManager.shared
 
@@ -56,6 +57,64 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(replication.first?.sourcePath, "tank/media")
         let datasets = try await network.fetchDatasets()
         XCTAssertEqual(datasets.first?.snapshotCount, 3)
+    }
+
+    func testServiceControlUsesServiceControl() async throws {
+        try await network.controlService(name: "cifs", action: "restart")
+        XCTAssertEqual(try sent("service.control") as NSArray,
+                       ["RESTART", "cifs", ["silent": false]] as NSArray)
+    }
+
+    func testBootEnvironmentActivateSendsAnObject() async throws {
+        try await network.activateBootEnvironment(id: "25.10.3")
+        XCTAssertEqual(try sent("boot.environment.activate") as NSArray, [["id": "25.10.3"]] as NSArray)
+    }
+
+    func testDatasetsAreRequestedAsATree() async throws {
+        let datasets = try await network.fetchDatasets()
+        let options = try XCTUnwrap(try sent("pool.dataset.query").last as? [String: [String: Bool]])
+        XCTAssertEqual(options["extra"]?["flat"], false)
+        XCTAssertEqual(datasets.first?.comments, "Demo dataset")
+    }
+
+    func testValuesThatDifferOn27() async throws {
+        let temperatures = try await network.fetchDiskTemperatures()
+        XCTAssertEqual(temperatures.count, 6)    // the disk reporting null is left out
+        let config = try await network.fetchNetworkConfig()
+        XCTAssertEqual(config.ipv4Gateway, "192.0.2.1")
+        XCTAssertEqual(config.nameservers, ["192.0.2.1", "192.0.2.2"])
+        let smb = try await network.fetchSMBShares()
+        XCTAssertEqual(smb.first?.readOnly, true)
+        let snapshots = try await network.fetchSnapshots(dataset: "tank/media")
+        XCTAssertEqual(snapshots.first?.holdCount, 1)
+        let apps = try await network.fetchApps()
+        XCTAssertEqual(apps.last?.status, .error)
+        let users = try await network.fetchUsers()
+        XCTAssertEqual(users.map(\.sudoEnabled), [false, true])
+        let scrubs = try await network.fetchScrubTasks()
+        XCTAssertEqual(scrubs.first?.schedule, "Sun at 12:00 AM")
+    }
+
+    func testStatusNames() {
+        XCTAssertEqual(TaskRunStatus(server: "FINISHED"), .success)
+        XCTAssertEqual(TaskRunStatus(server: "ERROR"), .failed)
+        XCTAssertEqual(AlertLevel(server: "EMERGENCY"), .critical)
+    }
+
+    func testSchedules() {
+        func text(_ h: String, _ m: String, dow: String = "*", dom: String = "*") -> String {
+            network.scheduleString(h, m, dow: dow, dom: dom)
+        }
+        XCTAssertEqual(text("2", "0"), "Daily at 2:00 AM")
+        XCTAssertEqual(text("13", "5", dow: "1,3"), "Mon/Wed at 1:05 PM")
+        XCTAssertEqual(text("0", "0", dow: "sun"), "Sun at 12:00 AM")
+        XCTAssertEqual(text("3", "0", dom: "11"), "Monthly on the 11th at 3:00 AM")
+        XCTAssertEqual(text("*/2", "0"), "Cron: 0 */2 * * *")
+    }
+
+    private func sent(_ method: String) throws -> [Any] {
+        let text = try XCTUnwrap(DemoServer.sentParams[method], "\(method) was not called")
+        return try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Any])
     }
 
     func testErrorScenarioThrows() async {

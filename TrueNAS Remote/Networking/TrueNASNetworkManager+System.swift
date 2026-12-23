@@ -61,7 +61,8 @@ extension TrueNASNetworkManager {
         struct Raw: Decodable {
             let uuid: String
             let level: String
-            let formatted: String
+            let formatted: String?
+            let text: String?
             let source: String
             let datetime: DateBox
             let dismissed: Bool
@@ -70,8 +71,8 @@ extension TrueNASNetworkManager {
         return raws.map { r in
             TrueNASAlert(
                 id:        r.uuid,
-                level:     AlertLevel(rawValue: r.level) ?? .info,
-                message:   r.formatted,
+                level:     AlertLevel(server: r.level),
+                message:   r.formatted ?? r.text ?? "",
                 source:    r.source,
                 timestamp: r.datetime.dateMs.map { Date(timeIntervalSince1970: $0 / 1000) } ?? Date(),
                 dismissed: r.dismissed
@@ -118,7 +119,8 @@ extension TrueNASNetworkManager {
     }
 
     func activateBootEnvironment(id: String) async throws {
-        let params = try JSONSerialization.data(withJSONObject: [id])
+        // The single argument is an object, not the bare name.
+        let params = try JSONSerialization.data(withJSONObject: [["id": id]])
         try await call(method: "boot.environment.activate", params: params)
     }
 
@@ -132,14 +134,16 @@ extension TrueNASNetworkManager {
             let shell: String
             let home: String        // API field is "home" (not "home_directory")
             let locked: Bool
-            let sudo: Bool?
+            let sudoCommands: [String]?
+            let sudoCommandsNopasswd: [String]?
             let groups: [Int]
             let builtin: Bool
         }
         return try await call(method: "user.query", as: [Raw].self).map {
             TrueNASUser(id: $0.uid, username: $0.username, fullName: $0.fullName,
                         email: $0.email ?? "", shell: $0.shell, homeDir: $0.home,
-                        locked: $0.locked, sudoEnabled: $0.sudo ?? false,
+                        locked: $0.locked,
+                        sudoEnabled: !(($0.sudoCommands ?? []) + ($0.sudoCommandsNopasswd ?? [])).isEmpty,
                         groups: $0.groups, builtIn: $0.builtin)
         }
     }
@@ -151,11 +155,13 @@ extension TrueNASNetworkManager {
             let group: String
             let users: [Int]
             let builtin: Bool
-            let sudo: Bool?
+            let sudoCommands: [String]?
+            let sudoCommandsNopasswd: [String]?
         }
         return try await call(method: "group.query", as: [Raw].self).map {
             TrueNASGroup(id: $0.gid, name: $0.group, users: $0.users.map { "\($0)" },
-                         builtIn: $0.builtin, sudoEnabled: $0.sudo ?? false)
+                         builtIn: $0.builtin,
+                         sudoEnabled: !(($0.sudoCommands ?? []) + ($0.sudoCommandsNopasswd ?? [])).isEmpty)
         }
     }
 
@@ -168,7 +174,9 @@ extension TrueNASNetworkManager {
             let from: String?; let until: String?
             let keyType: String?; let keyLength: Int?
         }
-        let df = DateFormatter(); df.dateFormat = "EEE MMM  d HH:mm:ss yyyy"
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")   // server dates are always English
+        df.dateFormat = "EEE MMM  d HH:mm:ss yyyy"
         return try await call(method: "certificate.query", as: [Raw].self).map { r in
             Certificate(id: r.id, name: r.name,
                         commonName: r.common ?? r.name,

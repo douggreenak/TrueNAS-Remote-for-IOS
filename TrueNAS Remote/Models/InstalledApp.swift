@@ -6,13 +6,14 @@ enum AppStatus: String, Decodable {
     case running    = "RUNNING"
     case stopped    = "STOPPED"
     case deploying  = "DEPLOYING"
-    case error      = "ERROR"
+    case stopping   = "STOPPING"
+    case error      = "CRASHED"
     case unknown    = "UNKNOWN"
 
     var color: Color {
         switch self {
         case .running:   return .green
-        case .stopped:   return .secondary
+        case .stopped, .stopping: return .secondary
         case .deploying: return .blue
         case .error:     return .red
         case .unknown:   return .secondary
@@ -24,7 +25,8 @@ enum AppStatus: String, Decodable {
         case .running:   return "Running"
         case .stopped:   return "Stopped"
         case .deploying: return "Deploying"
-        case .error:     return "Error"
+        case .stopping:  return "Stopping"
+        case .error:     return "Crashed"
         case .unknown:   return "Unknown"
         }
     }
@@ -32,7 +34,7 @@ enum AppStatus: String, Decodable {
     var icon: String {
         switch self {
         case .running:   return "play.circle.fill"
-        case .stopped:   return "stop.circle.fill"
+        case .stopped, .stopping: return "stop.circle.fill"
         case .deploying: return "arrow.clockwise.circle.fill"
         case .error:     return "exclamationmark.circle.fill"
         case .unknown:   return "questionmark.circle.fill"

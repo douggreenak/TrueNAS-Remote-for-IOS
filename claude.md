@@ -105,6 +105,22 @@ Params are a JSON array — `[]` when a method takes no arguments.
 
 ---
 
+### TrueNAS 27.0 (checked against middleware tag TS-27.0.1)
+This section overrides the 25.x table and quirks above where they differ.
+- `service.start/stop/restart` are gone → `service.control(verb, name, {"silent": false})`; it is a job, so wait with `core.get_jobs`
+- `disk.smart_test` is private; clients cannot run S.M.A.R.T. tests
+- `boot.environment.activate` takes `[{"id": name}]`
+- `pool.dataset.query` defaults to `flat: true` (children repeat at top level); pass `extra: {flat: false, snapshots_count: true}`
+- `pool.snapshot.query` returns no properties or holds unless requested in `extra`; holds are `{"truenas": timestamp}`
+- `reporting.get_data` units are `HOUR`/`DAY`/`WEEK`; the `arcresult` graph was removed
+- `interface.query` has no rx/tx byte counters
+- `network.configuration.config`: values learned by DHCP are only under `state`
+- SMB shares use `readonly`; users and groups have `sudo_commands`, not `sudo`
+- Cron `dow` is 1 = Monday … 7 = Sunday
+- To check a method: `src/middlewared/middlewared/api/v27_0_0/` in truenas/middleware
+
+---
+
 ## Navigation Structure (9 Tabs)
 
 ```
