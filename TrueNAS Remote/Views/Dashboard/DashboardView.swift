@@ -38,6 +38,7 @@ struct DashboardView: View {
         }
         .navigationTitle("Dashboard")
         .loadFailures(vm.failures)
+        .reload(on: "alert.list", "pool.query") { await vm.refresh() }
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
             // Server switcher — always visible so users know it exists

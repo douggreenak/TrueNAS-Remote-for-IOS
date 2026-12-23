@@ -82,6 +82,8 @@ struct MainTabView: View {
         .tabViewStyle(.sidebarAdaptable)
         .tabViewCustomization($customization)
         .certificatePrompt()
+        // Here rather than on the System screen, so its badge stays current.
+        .reload(on: "alert.list") { await system.refresh(force: true) }
         .sheet(isPresented: $showSetup) {
             SetupWizardView()
                 .environment(settings)

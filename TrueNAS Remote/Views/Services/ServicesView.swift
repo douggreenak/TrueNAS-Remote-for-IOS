@@ -41,6 +41,7 @@ struct ServicesView: View {
             }
             .navigationTitle("Services")
             .loadFailures(vm.failures)
+            .reload(on: "app.query", "vm.query", "service.query") { await vm.refresh(force: true) }
             .accessNotice("service.control", "app.start", "vm.start")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {

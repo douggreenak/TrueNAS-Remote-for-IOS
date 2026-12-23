@@ -292,6 +292,17 @@ actor TrueNASNetworkManager {
             throw error
         }
         authenticated = true
+        await ServerEvents.shared.connected()
+        Task { await self._subscribe(on: task) }
+    }
+
+    /// Subscriptions belong to a connection, so each new one asks again.
+    private func _subscribe(on task: URLSessionWebSocketTask) async {
+        for name in ServerEvents.collections where ws === task {
+            guard let params = try? JSONSerialization.data(withJSONObject: [name]) else { continue }
+            // An account may not be allowed every collection; the others still work.
+            _ = try? await _send(method: "core.subscribe", params: params, timeout: Self.callTimeout)
+        }
     }
 
     // MARK: - Receive loop
@@ -305,6 +316,7 @@ actor TrueNASNetworkManager {
             case rpcError(Int, String)
             case result(Data)
             case parseFailure          // malformed message — drop silently
+            case event(Data)           // a notification, not a reply
         }
         let id: String
         let outcome: Outcome
@@ -325,6 +337,12 @@ actor TrueNASNetworkManager {
               let d = s.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
         else { return ParsedMessage(id: "", outcome: .parseFailure) }
+
+        if json["method"] as? String == "collection_update", let params = json["params"],
+           JSONSerialization.isValidJSONObject(params),
+           let body = try? JSONSerialization.data(withJSONObject: params) {
+            return ParsedMessage(id: "", outcome: .event(body))
+        }
 
         let msgId = json["id"] as? String ?? ""
 
@@ -376,13 +394,17 @@ actor TrueNASNetworkManager {
 
                 // Dispatch is fast (dict lookup + resume) — fine to do on the actor.
                 if case .parseFailure = parsed.outcome { continue }   // malformed — skip
+                if case .event(let body) = parsed.outcome {
+                    await ServerEvents.shared.receive(body)
+                    continue
+                }
                 guard let cont = pending.removeValue(forKey: parsed.id) else { continue }
                 switch parsed.outcome {
                 case .authSuccess:            cont.resume(returning: Data("true".utf8))
                 case .authFailure:            cont.resume(throwing: NetworkError.authFailed)
                 case .rpcError(let c, let m): cont.resume(throwing: NetworkError.rpcError(c, m))
                 case .result(let data):       cont.resume(returning: data)
-                case .parseFailure:           break   // unreachable — handled above
+                case .parseFailure, .event:   break   // unreachable — handled above
                 }
 
             } catch {
@@ -391,6 +413,11 @@ actor TrueNASNetworkManager {
                 if task === ws {
                     _drop(reason: error.localizedDescription)
                     await _report(error.localizedDescription)
+                    // Events only arrive on an open connection, so try to get one back.
+                    Task {
+                        try? await Task.sleep(for: .seconds(5))
+                        try? await self._ensureConnected()
+                    }
                 }
                 return
             }

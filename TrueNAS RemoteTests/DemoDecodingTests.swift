@@ -235,6 +235,14 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(AccountAccess.rolesPermitting("service.control", service: "ssh"), ["SERVICE_WRITE"])
     }
 
+    func testEventsMarkWhatChanged() {
+        let events = ServerEvents.shared
+        let before = events.revision(of: ["app.query"])
+        events.receive(Data(#"{"msg":"changed","collection":"app.query","id":"jellyfin"}"#.utf8))
+        events.receive(Data(#"{"nonsense":true}"#.utf8))
+        XCTAssertEqual(events.revision(of: ["app.query"]), before + 1)
+    }
+
     private func sent(_ method: String) throws -> [Any] {
         let text = try XCTUnwrap(DemoServer.sentParams[method], "\(method) was not called")
         return try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Any])
