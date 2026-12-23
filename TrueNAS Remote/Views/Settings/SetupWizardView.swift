@@ -35,6 +35,7 @@ struct SetupWizardView: View {
             localURL = vm.hostURL
             localKey = vm.apiKey
         }
+        .certificatePrompt()
     }
 
     // MARK: - Step 0: Server URL

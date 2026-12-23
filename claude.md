@@ -89,7 +89,7 @@ Params are a JSON array — `[]` when a method takes no arguments.
 - Memory reporting — only `available` bytes returned; compute `used = physmem − available`
 - BSON dates — timestamps come as `{"$date": ms}` objects; decoded by `TaskBSONDate` / `BSONDate` helpers
 - WSS required — TrueNAS revokes API keys used over plain `ws://`; app always connects via `wss://`
-- Self-signed cert — `InsecureTLSDelegate` in `TrueNASNetworkManager.swift` accepts it unconditionally
+- Self-signed cert — `CertificateTrust` asks the user once, then pins its SHA-256 fingerprint
 - `disk.query` always returns `pool: null` — DO NOT use for pool membership
 - `disk.details` is the ONLY correct way to get pool membership (including boot-pool for OS drives)
   - params: `[{"type":"BOTH","join_partitions":false}]`

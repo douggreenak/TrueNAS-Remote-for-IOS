@@ -165,6 +165,24 @@ final class DemoDecodingTests: XCTestCase {
         }
     }
 
+    func testCertificateDecisions() {
+        func decide(_ system: Bool, _ pinned: String?) -> CertificateTrust.Decision {
+            CertificateTrust.decide(systemTrusts: system, fingerprint: "AA", pinned: pinned)
+        }
+        XCTAssertEqual(decide(true, nil), .accept)
+        XCTAssertEqual(decide(true, "BB"), .accept)
+        XCTAssertEqual(decide(false, "AA"), .accept)
+        XCTAssertEqual(decide(false, nil), .untrusted)
+        XCTAssertEqual(decide(false, "BB"), .changed)
+    }
+
+    func testApprovedCertificateIsRemembered() {
+        let server = "Test-Host:443"
+        defer { CertificateTrust.forget(server) }
+        CertificateTrust.trust(.init(server: server, fingerprint: "AA:BB", changed: false))
+        XCTAssertEqual(CertificateTrust.pin(for: "test-host:443"), "AA:BB")
+    }
+
     private func sent(_ method: String) throws -> [Any] {
         let text = try XCTUnwrap(DemoServer.sentParams[method], "\(method) was not called")
         return try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Any])

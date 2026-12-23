@@ -27,12 +27,14 @@ struct SettingsView: View {
                     vm.switchToServer(profile)
                 }
             }
+            .certificatePrompt()
         }
         .sheet(item: $serverToEdit) { server in
             ServerEditSheet(mode: .edit(server)) { updated in
                 vm.updateServer(updated)
                 serverToEdit = nil
             }
+            .certificatePrompt()
         }
     }
 

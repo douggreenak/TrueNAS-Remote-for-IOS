@@ -55,6 +55,13 @@ nonisolated enum DemoServer {
         if UserDefaults.standard.string(forKey: "demoScenario") == "offline" {
             throw NetworkError.connectionFailed("The demo server is switched off")
         }
+        if UserDefaults.standard.string(forKey: "demoScenario") == "untrusted" {
+            let rejection = CertificateTrust.Rejection(
+                server: "demo-nas:443",
+                fingerprint: CertificateTrust.fingerprint(of: Data("demo".utf8)), changed: false)
+            Task { @MainActor in ConnectionMonitor.shared.askToTrust(rejection) }
+            throw NetworkError.untrustedCertificate(rejection)
+        }
         // Methods that 27.0 does not offer to clients.
         if ["service.start", "service.stop", "service.restart", "disk.smart_test"].contains(method) {
             throw NetworkError.rpcError(-32601, "Method does not exist: \(method)")
