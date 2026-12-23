@@ -314,7 +314,7 @@ struct NVMeSubsystemDetailView: View {
                     }
             }
             if !free.isEmpty {
-                Menu("Add \(type.name)", systemImage: "plus") {
+                RowMenu("Add \(type.name)", systemImage: "plus") {
                     ForEach(free, id: \.["id"].int) { other in
                         Button(type.title(other)) { join(service, ["\(key)_id": other["id"], "subsys_id": .int(id)]) }
                     }

@@ -210,7 +210,7 @@ private struct SMBAccessForm: View {
                         }
                     }
                     .onDelete { entries.remove(atOffsets: $0) }
-                    Menu("Add", systemImage: "plus") {
+                    RowMenu("Add", systemImage: "plus") {
                         if !entries.contains(where: { $0.who == SMBAccess.everyone.who }) { Button("Everyone", systemImage: "globe") { entries.append(.everyone) } }
                         ForEach(accounts.filter { account in !entries.contains { $0.name == account.name } }) { account in
                             Button(account.name, systemImage: account.isGroup ? "person.2" : "person") { entries.append(SMBAccess(account)) }
