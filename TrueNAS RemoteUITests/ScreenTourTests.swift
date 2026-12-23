@@ -26,7 +26,9 @@ final class ScreenTourTests: XCTestCase {
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         open("Data Protection", in: app)
-        app.buttons["Cloud Sync"].firstMatch.tap()
+        let cloudSync = app.buttons["Cloud Sync"].firstMatch
+        XCTAssertTrue(cloudSync.waitForExistence(timeout: 30), app.debugDescription)
+        cloudSync.tap()
         let run = app.buttons["Play"].firstMatch
         XCTAssertTrue(run.waitForExistence(timeout: 5), app.debugDescription)
         run.tap()
