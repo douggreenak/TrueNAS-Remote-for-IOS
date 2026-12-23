@@ -58,6 +58,7 @@ struct StorageRootView: View {
             .reload(on: "pool.query") { await vm.refresh(force: true) }
             .accessNotice("pool.scrub.scrub", "pool.snapshot.create", "pool.snapshot.delete")
             .toolbarTitleDisplayMode(.inline)
+            .activityButton()
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     if vm.isBusy { ProgressView().controlSize(.small) }
@@ -447,6 +448,7 @@ struct DiskDetailView: View {
         }
         .navigationTitle(disk.id)
         .toolbarTitleDisplayMode(.inline)
+        .activityButton()
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
     }
@@ -587,6 +589,7 @@ struct DatasetDetailView: View {
         }
         .navigationTitle(dataset.name)
         .toolbarTitleDisplayMode(.inline)
+        .activityButton()
         .listStyle(.insetGrouped)
         .refreshable { await vm.refreshSnapshots(dataset: dataset.id) }
         .task { await vm.refreshSnapshots(dataset: dataset.id) }

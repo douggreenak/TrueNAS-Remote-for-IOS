@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Follows the server jobs started from this app until they finish.
+/// The server's jobs, and the progress of those started from this app.
 @Observable
 final class JobCenter {
     static let shared = JobCenter()
@@ -14,7 +14,16 @@ final class JobCenter {
         var abortable = false
     }
 
+    /// Started from this app and not finished.
     private(set) var jobs: [Job] = []
+
+    /// Everything the server lists, newest first.
+    private(set) var serverJobs: [ServerJob] = []
+    private(set) var failures = LoadFailures()
+
+    var runningCount: Int {
+        Set(serverJobs.filter(\.isRunning).map(\.id)).union(jobs.map(\.id)).count
+    }
 
     @ObservationIgnored private let network = TrueNASNetworkManager.shared
 
@@ -22,7 +31,10 @@ final class JobCenter {
     /// There is no overall time limit: a replication can run for hours.
     func follow(_ id: Int, title: String, every interval: Duration = .seconds(1)) async throws {
         jobs.append(Job(id: id, title: title))
-        defer { jobs.removeAll { $0.id == id } }
+        defer {
+            jobs.removeAll { $0.id == id }
+            Task { await refresh() }
+        }
 
         var missing = 0, failures = 0
         while true {
@@ -61,26 +73,40 @@ final class JobCenter {
         }
     }
 
-    /// Progress as the server announces it, ahead of the next poll. Completion is
-    /// still decided by `follow`.
-    func apply(event params: Data) {
-        nonisolated struct Event: Decodable {
-            struct Fields: Decodable {
-                struct Progress: Decodable { let percent: Double?; let description: String? }
-                let id: Int
-                let progress: Progress?
-                let abortable: Bool?
-            }
-            let fields: Fields
-        }
-        guard let fields = try? JSONDecoder().decode(Event.self, from: params).fields,
-              let i = jobs.firstIndex(where: { $0.id == fields.id }) else { return }
-        jobs[i].percent   = fields.progress?.percent ?? jobs[i].percent
-        jobs[i].detail    = fields.progress?.description ?? jobs[i].detail
-        jobs[i].abortable = fields.abortable ?? jobs[i].abortable
+    func refresh() async {
+        let result = await attempt { try await network.fetchJobs() }
+        if let value = failures.value("jobs", result) { serverJobs = value.filter { $0.transient != true } }
     }
 
-    func abort(_ job: Job) async throws {
-        try await network.abortJob(job.id)
+    /// Call when switching servers: job numbers mean nothing on another server.
+    func reset() { serverJobs = [] }
+
+    /// Changes as the server announces them, ahead of the next poll. Whether a followed
+    /// job is finished is still decided by `follow`.
+    func apply(event params: Data) {
+        nonisolated struct Event: Decodable { let fields: ServerJob }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let job = try? decoder.decode(Event.self, from: params).fields else { return }
+
+        if job.transient != true {
+            if let i = serverJobs.firstIndex(where: { $0.id == job.id }) {
+                serverJobs[i] = job
+            } else {
+                serverJobs.insert(job, at: serverJobs.firstIndex { $0.id < job.id } ?? serverJobs.endIndex)
+            }
+        }
+        if let i = jobs.firstIndex(where: { $0.id == job.id }) {
+            jobs[i].percent   = job.progress?.percent ?? jobs[i].percent
+            jobs[i].detail    = job.progress?.description ?? jobs[i].detail
+            jobs[i].abortable = job.abortable ?? jobs[i].abortable
+        }
+    }
+
+    func abort(_ job: Job) async throws { try await abort(id: job.id) }
+
+    func abort(id: Int) async throws {
+        try await network.abortJob(id)
+        await refresh()
     }
 }

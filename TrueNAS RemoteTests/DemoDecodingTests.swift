@@ -408,4 +408,40 @@ final class DemoDecodingTests: XCTestCase {
             XCTFail("Expected an error")
         } catch {}
     }
+
+    func testServerJobsFollowEvents() async throws {
+        let center = JobCenter.shared
+        await center.refresh()
+        let failed = try XCTUnwrap(center.serverJobs.first { $0.id == 51 })
+        XCTAssertEqual(failed.error, "Access denied by the provider")
+        XCTAssertNotNil(failed.timeFinished?.date)
+        XCTAssertEqual(center.serverJobs.first { $0.id == 50 }?.title, "pool.scrub.scrub")
+
+        func event(_ id: Int, _ state: String, transient: Bool = false) -> Data {
+            Data("""
+            {"msg":"changed","collection":"core.get_jobs","id":\(id),"fields":{"id":\(id),"method":"app.update",
+             "description":null,"state":"\(state)","transient":\(transient),"progress":{"percent":5,"description":null}}}
+            """.utf8)
+        }
+        let before = center.runningCount
+        center.apply(event: event(900, "RUNNING"))
+        XCTAssertEqual(center.serverJobs.first?.id, 900)
+        XCTAssertEqual(center.runningCount, before + 1)
+        center.apply(event: event(900, "SUCCESS"))
+        XCTAssertEqual(center.runningCount, before)
+        center.apply(event: event(901, "RUNNING", transient: true))
+        XCTAssertEqual(center.runningCount, before)
+    }
+
+    func testAlertCanBeDismissedAndRestored() async throws {
+        let system = SystemViewModel()
+        await system.refreshAlerts()
+        let alert = try XCTUnwrap(system.activeAlerts.first)
+        try await system.setDismissed(true, alert)
+        await system.refreshAlerts()
+        XCTAssertFalse(system.activeAlerts.contains { $0.id == alert.id })
+        try await system.setDismissed(false, alert)
+        await system.refreshAlerts()
+        XCTAssertTrue(system.activeAlerts.contains { $0.id == alert.id })
+    }
 }

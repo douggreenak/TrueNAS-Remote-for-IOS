@@ -48,9 +48,25 @@ nonisolated enum DemoServer {
         var state = done < 1 ? "RUNNING" : "SUCCESS"
         if done >= 1, jobError != nil { state = "FAILED" }
         if job.aborted { state = "ABORTED" }
-        return [["id": id, "state": state, "abortable": true,
+        return [["id": id, "state": state, "abortable": true, "method": "demo.job", "description": "Demo task",
+                 "time_started": ["$date": job.started.timeIntervalSince1970 * 1000],
                  "error": state == "FAILED" ? jobError! as Any : NSNull(),
                  "progress": ["percent": Int(done * 100), "description": "Demo job"]]]
+    }
+
+    nonisolated(unsafe) private static var dismissedAlerts: Set<String> = []
+
+    /// Jobs the server started by itself.
+    private static func serverJobs() -> [[String: Any]] {
+        [["id": 52, "method": "replication.run", "description": "Replication tank/media", "state": "RUNNING",
+          "abortable": false, "progress": ["percent": 42, "description": "Sending snapshot 3 of 7"],
+          "time_started": date(0.5), "time_finished": NSNull(), "error": NSNull()],
+         ["id": 51, "method": "cloudsync.sync", "description": "Cloud sync Offsite photos", "state": "FAILED",
+          "abortable": true, "progress": ["percent": 80, "description": ""], "error": "Access denied by the provider",
+          "logs_excerpt": "ERROR : photos/2026: 403 Forbidden", "time_started": date(5), "time_finished": date(4)],
+         ["id": 50, "method": "pool.scrub.scrub", "description": NSNull(), "state": "SUCCESS",
+          "abortable": true, "progress": ["percent": 100, "description": "Scrub finished"], "error": NSNull(),
+          "time_started": date(30), "time_finished": date(26)]]
     }
 
     private static func firstArgument(_ params: Data?) -> Any? {
@@ -127,6 +143,13 @@ nonisolated enum DemoServer {
             return ["version": "27.0.0", "hostname": "demo-nas", "uptime_seconds": 1_234_567,
                     "physmem": 64 * gib, "system_serial": "DEMO-0001", "loadavg": [1.4, 1.1, 0.9]]
 
+        case "alert.dismiss", "alert.restore":
+            if let id = firstArgument(params) as? String {
+                jobLock.withLock {
+                    if method == "alert.dismiss" { dismissedAlerts.insert(id) } else { dismissedAlerts.remove(id) }
+                }
+            }
+            return NSNull()
         case "alert.list":
             return [
                 alert("a1", "CRITICAL", "Pool backup-pool is DEGRADED: one or more devices has been removed.", 2),
@@ -260,8 +283,10 @@ nonisolated enum DemoServer {
              "vm.stop", "vm.restart", "app.start", "app.stop", "app.redeploy":
             return startJob(seconds: 3)
         case "core.get_jobs":
-            let filter = (firstArgument(params) as? [[Any]])?.first
-            return jobStatus(filter?.last as? Int ?? 0)
+            guard let filter = (firstArgument(params) as? [[Any]])?.first else {
+                return jobLock.withLock({ jobs.keys.sorted(by: >) }).flatMap(jobStatus) + serverJobs()
+            }
+            return jobStatus(filter.last as? Int ?? 0)
         case "core.job_abort":
             if let id = firstArgument(params) as? Int { jobLock.withLock { jobs[id]?.aborted = true } }
             return NSNull()
@@ -281,7 +306,8 @@ nonisolated enum DemoServer {
     // MARK: - Builders
 
     private static func alert(_ id: String, _ level: String, _ text: String, _ hoursAgo: Double) -> [String: Any] {
-        ["uuid": id, "level": level, "formatted": text, "source": "Demo", "datetime": date(hoursAgo), "dismissed": false]
+        ["uuid": id, "level": level, "formatted": text, "source": "Demo", "datetime": date(hoursAgo),
+         "dismissed": jobLock.withLock { dismissedAlerts.contains(id) }]
     }
 
     private static func pool(_ id: Int, _ name: String, _ status: String,

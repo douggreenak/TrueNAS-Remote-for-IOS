@@ -47,6 +47,7 @@ struct NetworkView: View {
             .onChange(of: segment) { _, new in builtSegments.insert(new) }
             .loadFailures(vm.failures, shownInPlace: ["interfaces", "static routes"])
             .toolbarTitleDisplayMode(.inline)
+            .activityButton()
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     if vm.isLoading { ProgressView().controlSize(.small) }
@@ -398,6 +399,7 @@ struct InterfaceDetailView: View {
         }
         .navigationTitle(interface.name)
         .toolbarTitleDisplayMode(.inline)
+        .activityButton()
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
     }

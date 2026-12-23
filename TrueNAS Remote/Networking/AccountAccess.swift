@@ -64,7 +64,8 @@ final class AccountAccess {
              "rsynctask.run":             return ["SNAPSHOT_TASK_WRITE"]
         case "replication.run":           return ["REPLICATION_TASK_WRITE"]
         case "cloudsync.sync":            return ["CLOUD_SYNC_WRITE"]
-        case "alert.dismiss":             return ["ALERT_LIST_WRITE"]
+        case "alert.dismiss",
+             "alert.restore":             return ["ALERT_LIST_WRITE"]
         case "boot.environment.activate": return ["BOOT_ENV_WRITE"]
         default:                          return []
         }

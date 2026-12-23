@@ -50,15 +50,17 @@ class SystemViewModel {
     /// Clears the staleness timestamp so the next tab visit re-fetches from the server.
     func invalidateCache() { lastLoaded = nil }
 
-    func dismissAlert(_ alert: TrueNASAlert) async {
-        do {
-            try await network.dismissAlert(uuid: alert.id)
-            Notices.shared.show("Alert dismissed")
-            if let i = alerts.firstIndex(where: { $0.id == alert.id }) {
-                alerts[i] = TrueNASAlert(id: alert.id, level: alert.level, message: alert.message,
-                                          source: alert.source, timestamp: alert.timestamp, dismissed: true)
-            }
-        } catch { errorMessage = error.localizedDescription }
+    /// Alerts alone: they are shown on every screen and change more often than the rest.
+    func refreshAlerts() async {
+        let result = await attempt { try await network.fetchAlerts() }
+        if let value = failures.value("alerts", result) { alerts = value }
+    }
+
+    func setDismissed(_ dismissed: Bool, _ alert: TrueNASAlert) async throws {
+        if dismissed { try await network.dismissAlert(uuid: alert.id) }
+        else { try await network.restoreAlert(uuid: alert.id) }
+        if let i = alerts.firstIndex(where: { $0.id == alert.id }) { alerts[i].dismissed = dismissed }
+        Notices.shared.show(dismissed ? "Alert dismissed" : "Alert restored")
     }
 
     func activateBootEnv(_ env: BootEnvironment) async {

@@ -87,6 +87,7 @@ final class Navigator {
 
     var place: Place = .section(.dashboard)
     var browsePath = NavigationPath()
+    var showsActivity = false
     /// Set by `MainTabView`: whether there is a Browse tab or a full sidebar.
     @ObservationIgnored var hasBrowse = true
 
@@ -116,6 +117,7 @@ struct BrowseView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("Browse")
+        .activityButton()
         .navigationDestination(for: AppSection.self) { $0.screen }
     }
 }

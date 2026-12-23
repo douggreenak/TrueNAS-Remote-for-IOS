@@ -32,6 +32,7 @@ final class ServerEvents {
     /// everything counts as changed.
     func connected() {
         connections += 1
+        Task { await JobCenter.shared.refresh() }
         guard connections > 1 else { return }
         for collection in Self.collections { revisions[collection, default: 0] += 1 }
     }

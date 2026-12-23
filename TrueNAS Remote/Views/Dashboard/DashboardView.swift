@@ -40,6 +40,7 @@ struct DashboardView: View {
         .loadFailures(vm.failures)
         .reload(on: "alert.list", "pool.query") { await vm.refresh() }
         .toolbarTitleDisplayMode(.inline)
+        .activityButton()
         .toolbar {
             // Server switcher — always visible so users know it exists
             ToolbarItem(placement: .topBarLeading) {
@@ -519,6 +520,7 @@ struct MetricDetailView: View {
         }
         .navigationTitle(title)
         .toolbarTitleDisplayMode(.inline)
+        .activityButton()
         .listStyle(.insetGrouped)
     }
 }
@@ -594,6 +596,7 @@ struct SystemSummaryDetailView: View {
         }
         .navigationTitle(vm.systemInfo.hostname)
         .toolbarTitleDisplayMode(.inline)
+        .activityButton()
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
     }
@@ -765,6 +768,7 @@ struct CPUDetailView: View {
         }
         .navigationTitle("CPU Details")
         .toolbarTitleDisplayMode(.inline)
+        .activityButton()
         .listStyle(.insetGrouped)
         .listSectionSpacing(.default)
         .toolbar {
@@ -1003,6 +1007,7 @@ struct MemoryDetailView: View {
         }
         .navigationTitle("Memory Details")
         .toolbarTitleDisplayMode(.inline)
+        .activityButton()
         .listStyle(.insetGrouped)
         .listSectionSpacing(.default)
         .task(id: timeRange) { await loadHistory() }

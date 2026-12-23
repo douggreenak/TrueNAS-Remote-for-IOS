@@ -224,6 +224,40 @@ final class ScreenTourTests: XCTestCase {
         add(shot)
     }
 
+    @MainActor
+    func testJobsAndAlertsOpenFromAnyScreen() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demoMode", "YES"]
+        app.launch()
+        open("Network", in: app)
+        let button = app.buttons["activity"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 30), app.debugDescription)
+        button.tap()
+        let job = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Offsite photos'")).firstMatch
+        XCTAssertTrue(job.waitForExistence(timeout: 30), app.debugDescription)
+        attach("Jobs", app)
+        job.tap()
+        XCTAssertTrue(app.staticTexts["Access denied by the provider"].waitForExistence(timeout: 10))
+        app.navigationBars["Job"].buttons.firstMatch.tap()
+        app.segmentedControls.buttons["Alerts"].tap()
+        let dismiss = app.buttons["Dismiss"].firstMatch
+        XCTAssertTrue(dismiss.waitForExistence(timeout: 10), app.debugDescription)
+        dismiss.tap()
+        let restore = app.buttons["Restore"].firstMatch
+        XCTAssertTrue(restore.waitForExistence(timeout: 10), app.debugDescription)
+        attach("Alerts", app)
+        restore.tap()
+        XCTAssertTrue(restore.waitForNonExistence(timeout: 10))
+    }
+
+    @MainActor
+    private func attach(_ name: String, _ app: XCUIApplication) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     /// At most two taps: a tab, or Browse and a row in it.
     @MainActor
     private func open(_ screen: String, in app: XCUIApplication) {

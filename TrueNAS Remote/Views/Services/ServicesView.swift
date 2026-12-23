@@ -57,6 +57,7 @@ struct ServicesView: View {
             .reload(on: "app.query", "vm.query", "service.query", "container.query") { await vm.refresh(force: true) }
             .accessNotice("service.control", "app.start", "vm.start")
             .toolbarTitleDisplayMode(.inline)
+            .activityButton()
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     if vm.isLoading { ProgressView().controlSize(.small) }
@@ -363,6 +364,7 @@ struct AppDetailView: View {
         }
         .navigationTitle(app.name)
         .toolbarTitleDisplayMode(.inline)
+        .activityButton()
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
         .confirmationDialog(
@@ -657,6 +659,7 @@ struct VMDetailView: View {
         }
         .navigationTitle(virtualMachine.name)
         .toolbarTitleDisplayMode(.inline)
+        .activityButton()
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
         .confirmationDialog(
