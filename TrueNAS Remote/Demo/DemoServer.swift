@@ -27,8 +27,9 @@ nonisolated enum DemoServer {
 
     // MARK: - Jobs
 
-    private struct DemoJob { let started = Date(); let duration: TimeInterval; var aborted = false; var result: Data? }
+    private struct DemoJob { let started = Date(); var duration: TimeInterval; var aborted = false; var result: Data? }
     nonisolated(unsafe) private static var scrubs: [String: (started: Date, paused: Date?, stopped: Bool)] = [:]
+    nonisolated(unsafe) private static var scrubJobs: [String: Int] = [:]
     nonisolated(unsafe) private static var lockedDatasets: Set<String> = []
     static let demoKey = String(repeating: "0123456789abcdef", count: 4)
     nonisolated(unsafe) private static var jobs: [Int: DemoJob] = [:]
@@ -351,7 +352,12 @@ nonisolated enum DemoServer {
                     } else { scrubs[name] = (Date(), nil, false) }
                 }
             }
-            return startJob(seconds: action == "START" ? 20 : 0)
+            let id = startJob(seconds: action == "START" ? 20 : 0)
+            // The job that started a scrub ends when it is paused or stopped.
+            jobLock.withLock {
+                if action == "START" { scrubJobs[name] = id } else if let running = scrubJobs[name] { jobs[running]?.duration = 0 }
+            }
+            return id
         case "filesystem.stat":
             return ["mode": 0o40755, "uid": 0, "gid": 0, "type": "DIRECTORY"]
         case "filesystem.getacl":

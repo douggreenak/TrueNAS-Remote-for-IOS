@@ -412,6 +412,8 @@ final class ScreenTourTests: XCTestCase {
         sleep(1)
         attach("DiskForm", app)
         app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Edit sdg"].waitForNonExistence(timeout: 10))
+        sleep(1)
         wipe.tap()
         app.buttons["Quick"].tap()
         XCTAssertTrue(app.textFields["confirmName"].waitForExistence(timeout: 10), app.debugDescription)
@@ -423,7 +425,8 @@ final class ScreenTourTests: XCTestCase {
     func testScrubScheduleForm() {
         let app = launchDemo()
         open("Data Protection", in: app)
-        hittable("Scrub", in: app)?.tap()
+        // Each tap brings the next tab into view.
+        for tab in ["Cloud Sync", "Rsync", "Scrub"] { hittable(tab, in: app)?.tap(); sleep(1) }
         let row = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Sun at'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
         row.tap()
