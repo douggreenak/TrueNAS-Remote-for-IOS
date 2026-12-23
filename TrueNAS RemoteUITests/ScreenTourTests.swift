@@ -988,7 +988,9 @@ final class ScreenTourTests: XCTestCase {
         app.buttons["Delete"].tap()
         let form = app.navigationBars["Delete jellyfin"]
         XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)   // a tap while the sheet still moves can miss
         app.switches["Delete its data"].firstMatch.switches.firstMatch.tap()
+        XCTAssertTrue(app.textFields["Type jellyfin to confirm"].waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertFalse(form.buttons["Delete"].isEnabled, "Destroying data needs the name typed")
         attach("AppDelete", app)
         form.buttons["Cancel"].tap()
