@@ -52,6 +52,9 @@ nonisolated enum DemoServer {
 
     static func respond(method: String, params: Data?) throws -> Data {
         sentParams[method] = params.flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        if UserDefaults.standard.string(forKey: "demoScenario") == "offline" {
+            throw NetworkError.connectionFailed("The demo server is switched off")
+        }
         // Methods that 27.0 does not offer to clients.
         if ["service.start", "service.stop", "service.restart", "disk.smart_test"].contains(method) {
             throw NetworkError.rpcError(-32601, "Method does not exist: \(method)")

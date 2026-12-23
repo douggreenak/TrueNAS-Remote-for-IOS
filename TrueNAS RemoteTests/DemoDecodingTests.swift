@@ -146,6 +146,25 @@ final class DemoDecodingTests: XCTestCase {
         }
     }
 
+    func testOfflineStateIsReportedAndCleared() async throws {
+        UserDefaults.standard.set("offline", forKey: "demoScenario")
+        _ = try? await network.fetchPools()
+        XCTAssertEqual(ConnectionMonitor.shared.offlineReason, "The demo server is switched off")
+        UserDefaults.standard.set("normal", forKey: "demoScenario")
+        await ConnectionMonitor.shared.retry()
+        XCTAssertNil(ConnectionMonitor.shared.offlineReason)
+    }
+
+    func testOnlyReadsAreSentAgain() {
+        for method in ["pool.query", "system.info", "reporting.get_data", "core.get_jobs"] {
+            XCTAssertTrue(TrueNASNetworkManager.isSafeToRepeat(method), method)
+        }
+        for method in ["pool.snapshot.create", "pool.snapshot.rollback", "service.control",
+                       "app.redeploy", "vm.stop", "replication.run", "boot.environment.activate"] {
+            XCTAssertFalse(TrueNASNetworkManager.isSafeToRepeat(method), method)
+        }
+    }
+
     private func sent(_ method: String) throws -> [Any] {
         let text = try XCTUnwrap(DemoServer.sentParams[method], "\(method) was not called")
         return try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Any])
