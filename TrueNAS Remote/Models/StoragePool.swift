@@ -8,6 +8,7 @@ enum PoolStatus: String, Decodable {
     case faulted  = "FAULTED"
     case offline  = "OFFLINE"
     case removed  = "REMOVED"
+    case unavailable = "UNAVAIL"
     case unknown  = "UNKNOWN"
 
     var isHealthy: Bool { self == .online }
@@ -16,18 +17,18 @@ enum PoolStatus: String, Decodable {
         switch self {
         case .online:             return .green
         case .degraded:           return .orange
-        case .faulted, .removed:  return .red
+        case .faulted, .removed, .unavailable: return .red
         case .offline, .unknown:  return .secondary
         }
     }
 
-    var label: String { rawValue.capitalized }
+    var label: String { self == .unavailable ? "Unavailable" : rawValue.capitalized }
 
     var icon: String {
         switch self {
         case .online:   return "checkmark.circle.fill"
         case .degraded: return "exclamationmark.triangle.fill"
-        case .faulted:  return "xmark.octagon.fill"
+        case .faulted, .unavailable: return "xmark.octagon.fill"
         default:        return "questionmark.circle.fill"
         }
     }
@@ -70,7 +71,10 @@ struct VDEV: Identifiable {
     let id: String
     let type: VDEVType
     let status: PoolStatus
-    let disks: [Disk]
+    var disks: [Disk]
+    var guid: String?
+    /// MIRROR, RAIDZ1 and so on, or DISK.
+    var layout: String?
     var name: String { type.label }
 }
 
@@ -90,6 +94,7 @@ struct StoragePool: Identifiable {
     var lastScrub: Date?
     var lastScrubStatus: String?
     var scan: PoolScan?
+    var autotrim: Bool?
 
     var usedFraction: Double {
         guard totalBytes > 0 else { return 0 }

@@ -10,6 +10,7 @@ struct StorageRootView: View {
     @State private var segment           = 0   // 0=Pools 1=Disks 2=Datasets
     @State private var collapsedDatasets : Set<String> = []
     @State private var builtSegments     : Set<Int>    = [0]
+    @State private var isImporting       = false
 
     private func allDatasetIDs(in datasets: [Dataset]) -> Set<String> {
         var result = Set<String>()
@@ -64,7 +65,13 @@ struct StorageRootView: View {
                 ToolbarItem(placement: .primaryAction) {
                     if vm.isBusy { ProgressView().controlSize(.small) }
                 }
+                if segment == 0 {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Import Pool", systemImage: "square.and.arrow.down") { isImporting = true }.requires("pool.import_pool")
+                    }
+                }
             }
+            .sheet(isPresented: $isImporting) { ImportPoolView(vm: vm) }
             .task { await vm.refresh() }
             .task(id: segment) {
                 if segment == 2 { await vm.refreshDatasets() }

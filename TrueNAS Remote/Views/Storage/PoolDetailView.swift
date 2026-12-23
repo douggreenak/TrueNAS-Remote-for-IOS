@@ -4,7 +4,10 @@ struct PoolDetailView: View {
     let pool: StoragePool
     @Environment(StorageViewModel.self) private var vm
     @State private var showScrubAlert = false
-    @State private var selectedSegment = 0
+    @State private var pending: PendingAction?
+    @State private var isExporting = false
+    @State private var isUpgraded: Bool?
+    @Environment(\.dismiss) private var dismiss
 
     // Always read from the live ViewModel so disk enrichment (model/serial/temp)
     // is reflected even when this view was navigated to before a full refresh.
@@ -96,7 +99,7 @@ struct PoolDetailView: View {
             if !livePool.vdevs.isEmpty {
                 Section("VDEVs") {
                     ForEach(livePool.vdevs) { vdev in
-                        VDEVRow(vdev: vdev)
+                        NavigationLink { VDEVDetailView(poolID: pool.id, vdevID: vdev.id) } label: { VDEVRow(vdev: vdev) }
                     }
                 }
             }
@@ -109,6 +112,8 @@ struct PoolDetailView: View {
                     }
                 }
             }
+
+            management
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
@@ -117,13 +122,62 @@ struct PoolDetailView: View {
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
         .errorAlert(Bindable(vm).errorMessage)
-        .task { await vm.refresh() }
+        .task {
+            await vm.refresh()
+            isUpgraded = try? await TrueNASNetworkManager.shared.isPoolUpgraded(id: pool.id)
+        }
+        .accessNotice("pool.export")
+        .confirmation($pending)
+        .sheet(isPresented: $isExporting) { ExportPoolForm(pool: livePool, vm: vm) }
+        .onChange(of: vm.pools.contains { $0.id == pool.id }) { _, exists in if !exists { dismiss() } }
         .alert("Start Scrub?", isPresented: $showScrubAlert) {
             Button("Scrub", role: .destructive) { Task { await vm.scrub(pool: livePool) } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("A scrub will check all data on \"\(livePool.name)\" for errors. This may take hours.")
         }
+    }
+
+    private var management: some View {
+        Section("Pool") {
+            if let autotrim = livePool.autotrim {
+                Toggle("Automatic TRIM", isOn: Binding(get: { autotrim }, set: { on in
+                    Task {
+                        await vm.changeDisk(on ? "Automatic TRIM is on" : "Automatic TRIM is off") {
+                            let job = try await $0.setAutotrim(pool: pool.id, on: on)
+                            try await JobCenter.shared.follow(job, title: "Update \(pool.name)")
+                        }
+                    }
+                }))
+                .requires("pool.update")
+            }
+            Button("Use Space of Larger Disks", systemImage: "arrow.up.left.and.arrow.down.right") {
+                pending = PendingAction(title: "Expand Pool", target: pool.name,
+                                        effects: ["The pool grows to fill its disks. This helps after every disk of a VDEV was replaced by a larger one.",
+                                                  "It cannot be made smaller again."],
+                                        button: "Expand") {
+                    vm.runInBackground("Expand \(pool.name)", done: "\(pool.name) expanded") { try await $0.expandPool(id: pool.id) }
+                }
+            }
+            .requires("pool.expand")
+            if isUpgraded == false {
+                Button("Upgrade Pool", systemImage: "arrow.up.circle") {
+                    pending = PendingAction(title: "Upgrade Pool", target: pool.name,
+                                            effects: ["The pool gets the newest ZFS features.",
+                                                      "Older TrueNAS versions can then no longer open it, so going back to one is not possible."],
+                                            button: "Upgrade") {
+                        Task {
+                            await vm.changeDisk("\(pool.name) upgraded") { try await $0.upgradePool(id: pool.id) }
+                            isUpgraded = try? await TrueNASNetworkManager.shared.isPoolUpgraded(id: pool.id)
+                        }
+                    }
+                }
+                .requires("pool.upgrade")
+            }
+            Button("Export or Destroy", systemImage: "eject", role: .destructive) { isExporting = true }
+                .requires("pool.export")
+        }
+        .disabled(vm.isActing)
     }
 
     private var maintenance: some View {

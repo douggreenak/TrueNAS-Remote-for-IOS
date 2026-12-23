@@ -760,6 +760,63 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(presets.first?.title, "NFSv4 Open")
     }
 
+    func testPoolMembersKeepTheirGuid() async throws {
+        let storage = StorageViewModel()
+        await storage.refresh()
+        let pool = try XCTUnwrap(storage.pools.first { $0.name == "backup-pool" })
+        XCTAssertEqual(pool.vdevs.first?.layout, "MIRROR")
+        XCTAssertEqual(pool.vdevs.first?.guid, "299")
+        // The details of the disk are merged in without losing its place in the pool.
+        let disk = try XCTUnwrap(pool.vdevs.first?.disks.first)
+        XCTAssertEqual(disk.member?.guid, "2000")
+        XCTAssertEqual(disk.member?.status, .removed)
+        XCTAssertNotNil(disk.settings)
+    }
+
+    func testDiskOperationsSendTheRightNames() async throws {
+        let unused = try await network.fetchUnusedDisks()
+        let spare = try XCTUnwrap(unused.first)
+        _ = try await network.replaceDisk(pool: 2, guid: "2000", with: spare, force: true)
+        XCTAssertEqual(try sent("pool.replace") as NSArray,
+                       [2, ["label": "2000", "disk": "{serial}DEMO-SDG", "force": true] as [String: Any]] as NSArray)
+        // Attaching wants the device name where replacing wants the identifier.
+        _ = try await network.attachDisk(pool: 2, vdev: "299", disk: spare)
+        XCTAssertEqual(try sent("pool.attach") as NSArray, [2, ["target_vdev": "299", "new_disk": "sdg"]] as NSArray)
+    }
+
+    func testRemovableVdevs() {
+        func vdev(_ type: VDEVType, _ layout: String) -> VDEV {
+            VDEV(id: UUID().uuidString, type: type, status: .online, disks: [], guid: "1", layout: layout)
+        }
+        func pool(_ vdevs: [VDEV]) -> StoragePool {
+            StoragePool(id: 1, name: "p", status: .online, usedBytes: 0, totalBytes: 1, freeBytes: 1, vdevs: vdevs, disks: [],
+                        readErrors: 0, writeErrors: 0, checksumErrors: 0)
+        }
+        let mirror = vdev(.data, "MIRROR"), raid = vdev(.data, "RAIDZ2"), cache = vdev(.cache, "DISK"), special = vdev(.special, "MIRROR")
+        XCTAssertFalse(pool([mirror]).canRemove(mirror))             // never the last one
+        XCTAssertTrue(pool([mirror, mirror]).canRemove(mirror))
+        XCTAssertFalse(pool([raid, raid]).canRemove(raid))
+        XCTAssertFalse(pool([raid, special]).canRemove(special))
+        XCTAssertTrue(pool([raid, cache]).canRemove(cache))
+        XCTAssertNil(cache.extendTitle)
+    }
+
+    func testExportAndImport() async throws {
+        DemoServer.jobDuration = 0
+        defer { DemoServer.jobDuration = nil }
+        let attachments = try await network.poolAttachments(id: 2)
+        XCTAssertEqual(attachments.first, "SMB Share: media, private")
+        _ = try await network.exportPool(id: 2, destroy: false, deleteConfiguration: false, restartServices: true)
+        XCTAssertEqual(try sent("pool.export") as NSArray, [2, ["destroy": false, "cascade": false, "restart_services": true]] as NSArray)
+        var pools = try await network.fetchPools()
+        XCTAssertEqual(pools.map(\.name), ["tank"])
+        let found = try await network.jobResult(try await network.findImportablePools(), as: [ImportablePool].self)
+        let backup = try XCTUnwrap(found.first { $0.name == "backup-pool" })
+        _ = try await network.importPool(guid: backup.guid)
+        pools = try await network.fetchPools()
+        XCTAssertEqual(pools.count, 2)
+    }
+
     func testNetworkRatesAreInBits() {
         XCTAssertEqual(NetworkInterface.rate(5_250_000), "42 Mb/s")
         XCTAssertEqual(NetworkInterface.rate(1_250_000_000), "10.0 Gb/s")

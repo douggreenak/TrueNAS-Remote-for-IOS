@@ -111,6 +111,12 @@ nonisolated enum WipeMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// A disk as its pool sees it.
+struct PoolMember {
+    let guid: String
+    let status: PoolStatus
+}
+
 // MARK: - Disk
 struct Disk: Identifiable {
     let id: String              // device name, e.g. "sda"
@@ -126,6 +132,8 @@ struct Disk: Identifiable {
     var smartResults: [SmartTestResult]
     /// `nil` for a disk known only from its pool.
     var settings: DiskSettings?
+    /// Its place in a pool, when it was read from one.
+    var member: PoolMember?
 
     var temperatureDisplay: String {
         guard let t = temperature else { return "N/A" }
