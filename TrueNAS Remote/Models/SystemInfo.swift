@@ -15,8 +15,6 @@ struct SystemInfo {
     var loadAvg15: Double     = 0
     var platform: String      = "Generic"
     var serialNumber: String  = "—"
-    var updateAvailable: Bool = false
-    var updateVersion: String?
 
     var memoryUsedFraction: Double {
         guard memoryTotal > 0 else { return 0 }

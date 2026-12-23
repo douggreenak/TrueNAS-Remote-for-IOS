@@ -22,6 +22,17 @@ extension TrueNASNetworkManager {
         return try await call(method: "core.get_jobs", params: params, as: [ServerJob].self)
     }
 
+    /// Returns the ID to unsubscribe with.
+    func subscribe(to event: String) async throws -> String {
+        let params = try JSONSerialization.data(withJSONObject: [event])
+        return try await call(method: "core.subscribe", params: params, as: String.self)
+    }
+
+    func unsubscribe(_ id: String) async throws {
+        let params = try JSONSerialization.data(withJSONObject: [id])
+        try await call(method: "core.unsubscribe", params: params)
+    }
+
     func abortJob(_ id: Int) async throws {
         let params = try JSONSerialization.data(withJSONObject: [id])
         try await call(method: "core.job_abort", params: params)

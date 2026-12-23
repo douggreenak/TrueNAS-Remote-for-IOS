@@ -276,6 +276,36 @@ final class ScreenTourTests: XCTestCase {
     }
 
     @MainActor
+    func testDashboardCardsLinkAndHide() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demoMode", "YES"]
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["health"].firstMatch.waitForExistence(timeout: 30), app.debugDescription)
+        attach("Health", app)
+        let network = app.buttons["card.network"]
+        for _ in 0..<4 where !(network.exists && network.isHittable) { app.swipeUp() }
+        network.tap()
+        XCTAssertTrue(app.navigationBars["Network"].waitForExistence(timeout: 10), app.debugDescription)
+
+        app.tabBars.buttons["Dashboard"].tap()
+        let edit = app.buttons["Edit Cards"]
+        for _ in 0..<5 where !(edit.exists && edit.isHittable) { app.swipeUp() }
+        edit.tap()
+        let toggle = app.switches["Network"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), app.debugDescription)
+        attach("Cards", app)
+        toggle.switches.firstMatch.tap()
+        app.buttons["Done"].tap()
+        XCTAssertTrue(network.waitForNonExistence(timeout: 10))
+        // Settings outlast the test, so put it back.
+        edit.tap()
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        toggle.switches.firstMatch.tap()
+        app.buttons["Done"].tap()
+        XCTAssertTrue(network.waitForExistence(timeout: 10))
+    }
+
+    @MainActor
     private func attach(_ name: String, _ app: XCUIApplication) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name

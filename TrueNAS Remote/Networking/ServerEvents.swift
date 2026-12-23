@@ -14,7 +14,12 @@ final class ServerEvents {
 
     /// How many times each collection has changed.
     private(set) var revisions: [String: Int] = [:]
-    @ObservationIgnored private var connections = 0
+    /// Counts connections, so that a view can renew what belongs to one.
+    private(set) var connections = 0
+
+    /// The newest live figures, while something is following them.
+    private(set) var live: LiveStats?
+    private(set) var liveAt = Date.distantPast
 
     func revision(of collections: [String]) -> Int {
         collections.reduce(0) { $0 + (revisions[$1] ?? 0) }
@@ -24,8 +29,37 @@ final class ServerEvents {
     func receive(_ params: Data) {
         nonisolated struct Update: Decodable { let collection: String }
         guard let update = try? JSONDecoder().decode(Update.self, from: params) else { return }
+        // Its name includes its arguments.
+        if update.collection.hasPrefix("reporting.realtime") {
+            nonisolated struct Event: Decodable { let fields: LiveStats }
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            if let event = try? decoder.decode(Event.self, from: params) {
+                live = event.fields
+                liveAt = Date()
+            }
+            return
+        }
         revisions[update.collection, default: 0] += 1
         if update.collection == "core.get_jobs" { JobCenter.shared.apply(event: params) }
+    }
+
+    /// Receives live figures until cancelled. Runs for one connection: start it again
+    /// when `connections` changes.
+    func followLive() async {
+        if DemoServer.isEnabled {
+            while !Task.isCancelled {
+                receive(DemoServer.liveEvent())
+                try? await Task.sleep(for: .seconds(3))
+            }
+            return
+        }
+        let network = TrueNASNetworkManager.shared
+        // Not permitted, or not connected: the charts still supply figures.
+        guard let id = try? await network.subscribe(to: #"reporting.realtime:{"interval":3}"#) else { return }
+        while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+        // This task is cancelled by now, and a call made from it would be too.
+        Task { try? await network.unsubscribe(id) }
     }
 
     /// Changes made while disconnected were not announced, so after a reconnect

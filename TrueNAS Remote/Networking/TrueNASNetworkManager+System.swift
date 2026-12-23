@@ -49,6 +49,22 @@ extension TrueNASNetworkManager {
         )
     }
 
+    // MARK: - Update
+    /// The version that can be installed, or `nil` when the system is up to date.
+    func fetchAvailableUpdate() async throws -> String? {
+        struct Raw: Decodable {
+            struct Status: Decodable { let newVersion: Version? }
+            struct Version: Decodable { let version: String }
+            struct Failure: Decodable { let reason: String }
+            let code: String
+            let status: Status?
+            let error: Failure?
+        }
+        let raw = try await call(method: "update.status", as: Raw.self)
+        if raw.code == "ERROR" { throw NetworkError.rpcError(-32001, raw.error?.reason ?? "The update check failed") }
+        return raw.status?.newVersion?.version
+    }
+
     // MARK: - Alerts
     func fetchAlerts() async throws -> [TrueNASAlert] {
         struct DateBox: Decodable {

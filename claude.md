@@ -132,6 +132,13 @@ This section overrides the 25.x table and quirks above where they differ.
 - **iPad**: a sidebar grouped as Data, Workloads, System and This App
 - Several sections share a view: `StorageRootView`, `ServicesView` and `SystemView` take `shown`, the tabs to offer
 - Open a section from anywhere with `Navigator.shared.open(.shares)`
+- `SearchEntry.all` is what global search finds. Add an entry for every new screen or tab
+- Every pushed screen gets `.activityButton()`, which opens the jobs and alerts (`ActivityView`)
+
+### Dashboard
+- `HealthSummary` comes first and is fixed; failed loads count as unknown, never as healthy
+- The other cards are `DashboardCard` cases; their order and visibility are saved in `SettingsViewModel`
+- Live CPU, memory and network come from the `reporting.realtime` event while the dashboard is open; charts come from `reporting.get_data`
 
 ---
 
@@ -311,12 +318,13 @@ TrueNAS Remote/            (app target; .swift files are picked up automatically
   ./: TrueNAS_RemoteApp
   Demo/: DemoServer
   Jobs/: JobCenter
-  Models/: AuditLog, BootEnvironment, Certificate, Container, DataProtection, Dataset, Disk, InstalledApp, NetworkInterface, Service, Share, StoragePool, SystemInfo, TrueNASAlert, User, VirtualMachine
+  Models/: AuditLog, BootEnvironment, Certificate, Container, DataProtection, Dataset, Disk, HealthSummary, InstalledApp, LiveStats, NetworkInterface, ServerJob, Service, Share, StoragePool, SystemInfo, TrueNASAlert, User, VirtualMachine
   Networking/: CertificateTrust, ConnectionMonitor, KeychainManager, ServerEvents, SignIn, TrueNASNetworkManager+DataProtection, TrueNASNetworkManager+Dataset, TrueNASNetworkManager+Jobs, TrueNASNetworkManager+Network, TrueNASNetworkManager+Reporting, TrueNASNetworkManager+Services, TrueNASNetworkManager+Shares, TrueNASNetworkManager+Storage, TrueNASNetworkManager+System, TrueNASNetworkManager
   ViewModels/: DashboardViewModel, DataProtectionViewModel, Feedback, NetworkViewModel, ReportingViewModel, ServicesViewModel, SettingsViewModel, SharesViewModel, StorageViewModel, SystemViewModel, WatchSyncManager
-  Views/: AppSection, MainTabView
+  Views/: AppSection, MainTabView, SearchIndex
+  Views/Activity/: ActivityView
   Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, FeedbackViews, Haptics, ItemList, JobsBar, OfflineBanner, SegmentBar, ServerForm, StatusDot
-  Views/Dashboard/: CircularProgressRing, DashboardView, TemperatureChartView
+  Views/Dashboard/: CircularProgressRing, DashboardCardsEditor, DashboardView, TemperatureChartView
   Views/DataProtection/: DataProtectionView
   Views/Network/: NetworkView
   Views/Reporting/: ReportingView

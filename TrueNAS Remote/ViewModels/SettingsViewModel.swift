@@ -121,10 +121,12 @@ class SettingsViewModel {
     var temperatureUnit: TemperatureUnit = .celsius
 
     // ── Dashboard card visibility ────────────────────────────────────────────
-    var showPoolHealthCard    = true
-    var showTemperatureCard   = true
-    var showNetworkCard       = true
-    var showAlertBanner       = true
+    var dashboardCards = DashboardCard.allCases {
+        didSet { defaults.set(dashboardCards.map(\.rawValue), forKey: "dashboardCards") }
+    }
+    var hiddenCards: Set<DashboardCard> = [] {
+        didSet { defaults.set(hiddenCards.map(\.rawValue), forKey: "hiddenDashboardCards") }
+    }
 
     // ── Customisation (#20) ─────────────────────────────────────────────────
     var hapticsEnabled = true
@@ -152,10 +154,15 @@ class SettingsViewModel {
             rawValue: defaults.string(forKey: "temperatureUnit") ?? "") ?? .celsius
 
         // Dashboard cards
-        showPoolHealthCard  = defaults.object(forKey: "showPoolHealthCard")  as? Bool ?? true
-        showTemperatureCard = defaults.object(forKey: "showTemperatureCard") as? Bool ?? true
-        showNetworkCard     = defaults.object(forKey: "showNetworkCard")     as? Bool ?? true
-        showAlertBanner     = defaults.object(forKey: "showAlertBanner")     as? Bool ?? true
+        dashboardCards = DashboardCard.order(saved: defaults.stringArray(forKey: "dashboardCards") ?? [])
+        if let hidden = defaults.stringArray(forKey: "hiddenDashboardCards") {
+            hiddenCards = Set(hidden.compactMap(DashboardCard.init))
+        } else {
+            // Earlier versions kept one switch per card.
+            let switches: [(String, DashboardCard)] = [("showPoolHealthCard", .pools), ("showTemperatureCard", .temperature),
+                                                       ("showNetworkCard", .network), ("showAlertBanner", .alerts)]
+            hiddenCards = Set(switches.filter { defaults.object(forKey: $0.0) as? Bool == false }.map(\.1))
+        }
 
         // Customisation
         hapticsEnabled = defaults.object(forKey: "hapticsEnabled") as? Bool ?? true
@@ -223,10 +230,6 @@ class SettingsViewModel {
         defaults.set(refreshInterval,            forKey: "refreshInterval")
         defaults.set(accentColorOption.rawValue,  forKey: "accentColorOption")
         defaults.set(temperatureUnit.rawValue,    forKey: "temperatureUnit")
-        defaults.set(showPoolHealthCard,          forKey: "showPoolHealthCard")
-        defaults.set(showTemperatureCard,         forKey: "showTemperatureCard")
-        defaults.set(showNetworkCard,             forKey: "showNetworkCard")
-        defaults.set(showAlertBanner,             forKey: "showAlertBanner")
         defaults.set(hapticsEnabled,              forKey: "hapticsEnabled")
         defaults.set(compactMode,                 forKey: "compactMode")
 
