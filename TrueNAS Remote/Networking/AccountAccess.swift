@@ -13,6 +13,17 @@ final class AccountAccess {
     /// `nil` until known, or if it could not be read. Everything is then offered.
     private(set) var roles: Set<String>?
 
+    /// For example "25.10.3"; empty until known.
+    private(set) var version = ""
+
+    /// Checked against the 25.10 and 27.0 middleware source. Older releases lack
+    /// methods the app relies on, or take them differently.
+    nonisolated static func isSupported(version: String) -> Bool {
+        let parts = version.split(whereSeparator: { !$0.isNumber }).prefix(2).compactMap { Int($0) }
+        guard parts.count == 2 else { return true }     // unknown: say nothing
+        return (parts[0], parts[1]) >= (25, 10)
+    }
+
     nonisolated private struct Me: Decodable {
         struct Privilege: Decodable { let roles: [String] }
         let pwName: String
@@ -20,7 +31,9 @@ final class AccountAccess {
     }
 
     func refresh() async {
-        guard let me = try? await TrueNASNetworkManager.shared.call(method: "auth.me", as: Me.self) else { return }
+        let network = TrueNASNetworkManager.shared
+        version = (try? await network.call(method: "system.version_short", as: String.self)) ?? version
+        guard let me = try? await network.call(method: "auth.me", as: Me.self) else { return }
         username = me.pwName
         roles = Set(me.privilege.roles)
     }
@@ -28,6 +41,7 @@ final class AccountAccess {
     /// Call when switching servers: another server's roles must not apply.
     func reset() {
         username = ""
+        version = ""
         roles = nil
     }
 
@@ -82,7 +96,25 @@ private struct AccessNotice: ViewModifier {
     }
 }
 
+private struct VersionNotice: ViewModifier {
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            let version = AccountAccess.shared.version
+            if !AccountAccess.isSupported(version: version) {
+                Label("TrueNAS \(version) is older than this app supports (25.10). Some things may not work.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                    .padding(.horizontal, 12).padding(.bottom, 6)
+            }
+        }
+    }
+}
+
 extension View {
+    func versionNotice() -> some View { modifier(VersionNotice()) }
+
     /// Disables a control the account is not permitted to use.
     func requires(_ method: String, service: String? = nil) -> some View {
         disabled(!AccountAccess.shared.allows(method, service: service))
