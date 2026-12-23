@@ -110,6 +110,15 @@ nonisolated enum DemoServer {
         params.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [Any] }?.first
     }
 
+    /// Whether a query asks for a single object with {"get": true}.
+    private static func wantsOne(_ params: Data?) -> Bool {
+        let arguments = params.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [Any] } ?? []
+        return arguments.count > 1 && (arguments[1] as? [String: Any])?["get"] as? Bool == true
+    }
+
+    /// A made-up public key, in the form ssh uses.
+    private static let demoHostKey = "ssh-ed25519 \(Data("demo host key".utf8).base64EncodedString())"
+
     static func respond(method: String, params: Data?) throws -> Data {
         sentParams[method] = params.flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
         if UserDefaults.standard.string(forKey: "demoScenario") == "offline" {
@@ -408,8 +417,27 @@ nonisolated enum DemoServer {
         case "iscsi.extent.create", "iscsi.portal.create", "iscsi.initiator.create", "iscsi.target.create": return ["id": 9]
 
         case "pool.snapshottask.query":
-            return [["id": 1, "dataset": "tank/media", "recursive": true, "lifetime_value": 30, "lifetime_unit": "DAY",
-                     "enabled": true, "schedule": schedule("2", "0")]]
+            let task: [String: Any] = [
+                "id": 1, "dataset": "tank/media", "recursive": true, "exclude": [String](), "lifetime_value": 30, "lifetime_unit": "DAY",
+                "naming_schema": "auto-%Y-%m-%d_%H-%M", "allow_empty": true, "enabled": true, "vmware_sync": false, "state": ["state": "PENDING"],
+                "schedule": schedule("2", "0").merging(["begin": "00:00", "end": "23:59"]) { $1 }]
+            return wantsOne(params) ? task : [task]
+        case "pool.snapshottask.update_will_change_retention_for", "pool.snapshottask.delete_will_change_retention_for":
+            return ["tank/media": ["auto-1", "auto-2"]]
+        case "keychaincredential.query":
+            return [["id": 1, "name": "Backup key", "type": "SSH_KEY_PAIR", "attributes": ["private_key": "demo", "public_key": demoHostKey] as [String: Any]] as [String: Any],
+                    ["id": 2, "name": "Backup server", "type": "SSH_CREDENTIALS",
+                     "attributes": ["host": "backup.example.test", "port": 22, "username": "root", "private_key": 1, "remote_host_key": demoHostKey,
+                                    "connect_timeout": 10] as [String: Any]] as [String: Any]]
+        case "keychaincredential.used_by": return [["title": "Replication task Offsite copy", "unbind_method": "disable"]]
+        case "keychaincredential.remote_ssh_host_key_scan": return demoHostKey
+        case "keychaincredential.generate_ssh_key_pair": return ["private_key": "demo", "public_key": demoHostKey]
+        case "vmware.query":
+            return [["id": 1, "hostname": "esxi.example.test", "username": "root", "password": "demo-only", "datastore": "vms", "filesystem": "tank/media",
+                     "state": ["state": "SUCCESS"]] as [String: Any]]
+        case "vmware.match_datastores_with_datasets":
+            return ["datastores": [["name": "vms", "description": "", "filesystems": ["tank/media"]] as [String: Any]],
+                    "filesystems": [["type": "FILESYSTEM", "name": "tank/media", "description": ""]]] as [String: Any]
         case "replication.query":
             return [["id": 1, "name": "Offsite copy", "source_datasets": ["tank/media"], "target_dataset": "backup-pool/media",
                      "direction": "PUSH", "transport": "SSH", "enabled": true,
@@ -419,9 +447,13 @@ nonisolated enum DemoServer {
                      "credentials": ["name": "Demo bucket"], "enabled": true, "schedule": schedule("3", "30"),
                      "job": ["state": "FAILED", "time_started": date(20)]]]
         case "rsynctask.query":
-            return [["id": 1, "path": "/mnt/tank/private", "remotehost": "backup.example.test", "remoteport": 22,
-                     "remotepath": "/srv/backup", "direction": "PUSH", "enabled": false,
-                     "schedule": schedule("1", "15", dow: "7"), "job": ["state": "SUCCESS", "time_started": date(100)]]]
+            let task: [String: Any] = [
+                "id": 1, "path": "/mnt/tank/private", "dataset": "tank/private", "relative_path": "", "user": "admin", "mode": "SSH", "desc": "",
+                "remotehost": "backup.example.test", "remoteport": 22, "remotemodule": NSNull(), "ssh_credentials": NSNull(),
+                "remotepath": "/srv/backup", "direction": "PUSH", "enabled": false, "recursive": true, "times": true, "compress": true, "archive": false,
+                "delete": false, "quiet": false, "preserveperm": false, "preserveattr": false, "delayupdates": true, "extra": [String](), "locked": false,
+                "schedule": schedule("1", "15", dow: "7"), "job": ["state": "SUCCESS", "time_started": date(100)]]
+            return wantsOne(params) ? task : [task]
         case "pool.scrub.query":
             return [["id": 1, "pool": 1, "pool_name": "tank", "enabled": true, "threshold": 35, "schedule": schedule("00", "00", dow: "7")]]
 
