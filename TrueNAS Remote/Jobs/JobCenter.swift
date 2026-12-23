@@ -61,6 +61,25 @@ final class JobCenter {
         }
     }
 
+    /// Progress as the server announces it, ahead of the next poll. Completion is
+    /// still decided by `follow`.
+    func apply(event params: Data) {
+        nonisolated struct Event: Decodable {
+            struct Fields: Decodable {
+                struct Progress: Decodable { let percent: Double?; let description: String? }
+                let id: Int
+                let progress: Progress?
+                let abortable: Bool?
+            }
+            let fields: Fields
+        }
+        guard let fields = try? JSONDecoder().decode(Event.self, from: params).fields,
+              let i = jobs.firstIndex(where: { $0.id == fields.id }) else { return }
+        jobs[i].percent   = fields.progress?.percent ?? jobs[i].percent
+        jobs[i].detail    = fields.progress?.description ?? jobs[i].detail
+        jobs[i].abortable = fields.abortable ?? jobs[i].abortable
+    }
+
     func abort(_ job: Job) async throws {
         try await network.abortJob(job.id)
     }

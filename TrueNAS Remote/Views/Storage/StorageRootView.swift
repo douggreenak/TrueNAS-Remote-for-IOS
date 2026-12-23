@@ -48,6 +48,7 @@ struct StorageRootView: View {
             }
             .navigationTitle("Storage")
             .loadFailures(vm.failures)
+            .reload(on: "pool.query") { await vm.refresh(force: true) }
             .accessNotice("pool.scrub.scrub", "pool.snapshot.create", "pool.snapshot.delete")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
