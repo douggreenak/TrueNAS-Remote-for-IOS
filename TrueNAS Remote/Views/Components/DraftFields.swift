@@ -80,6 +80,7 @@ private struct FolderPicker: View {
                 else if folders == nil { ProgressView() }
                 else if folders?.isEmpty == true { Text("No folders inside").foregroundStyle(.secondary) }
             }
+            .tightTop()
             .navigationTitle((here as NSString).lastPathComponent)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {

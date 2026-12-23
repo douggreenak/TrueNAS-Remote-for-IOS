@@ -99,12 +99,14 @@ struct NFSShareForm: View {
             StringListSection(title: "Networks", prompt: "192.0.2.0/24", items: $draft.strings("networks"))
             StringListSection(title: "Hosts", prompt: "Name or address", footer: "With no networks and no hosts, everyone may connect.",
                               items: $draft.strings("hosts"))
+            Section("root Acts As") {
+                account("User", "maproot_user", errors)
+                account("Group", "maproot_group", errors)
+            }
             Section {
-                account("root acts as user", "maproot_user", errors)
-                account("root acts as group", "maproot_group", errors)
-                account("Everyone acts as user", "mapall_user", errors)
-                account("Everyone acts as group", "mapall_group", errors)
-            } header: { Text("Accounts") } footer: { Text("Use one pair or the other. Without them, root has no special rights and others keep their own.") }
+                account("User", "mapall_user", errors)
+                account("Group", "mapall_group", errors)
+            } header: { Text("Everyone Acts As") } footer: { Text("Use one pair or the other. Without them, root has no special rights and others keep their own.") }
             Section {
                 ChoiceToggles(choices: [("SYS", "System"), ("KRB5", "Kerberos"), ("KRB5I", "Kerberos, signed"), ("KRB5P", "Kerberos, encrypted")],
                               chosen: $draft.strings("security"))
@@ -170,6 +172,7 @@ struct NFSClientsView: View {
                 } } footer: { Text("NFSv3 clients may stay listed after they have gone.") }
             }
         }
+        .tightTop()
         .navigationTitle("NFS Clients")
         .toolbarTitleDisplayMode(.inline)
         .activityButton()

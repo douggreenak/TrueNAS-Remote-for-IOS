@@ -64,6 +64,9 @@ Params are a JSON array — `[]` when a method takes no arguments.
 | Network | `staticroute.query` | `[]` | static routes |
 | Shares | `sharing.smb.query` | `[]` | SMB shares; `guestok` under `options.guestok` in 25.x |
 | Shares | `sharing.smb.update` | `[id, {"enabled":bool}]` | enable/disable SMB share |
+| Shares | `sharing.smb.create/update` | `[{…}]` / `[id, {…}]` | `options` is replaced as a whole and depends on `purpose`; `SMBShare.changes` handles it |
+| Shares | `sharing.smb.getacl/setacl` | `[{share_name, share_acl}]` | `CUSTOM` is reported but refused |
+| Shares | `smb.status` | `["ALL"]` | sessions with their `share_connections` |
 | Shares | `sharing.nfs.query` | `[]` | NFS exports |
 | Shares | `iscsi.target.query` | `[]` | iSCSI targets |
 | Shares | `iscsi.extent.query` | `[]` | iSCSI extents |
@@ -156,6 +159,12 @@ This section overrides the 25.x table and quirks above where they differ.
 ## Navigation Structure
 
 Attach `.sheet` to the page, not to a `Section` or row: a sheet on a section often does not open.
+
+### Editing settings
+- `Draft` holds a server object under the server's own key names (`JSONValue`), so unknown settings survive. Send `draft.changes(from: original)`
+- `ConfigForm` edits `<service>.config`; `ServerForm` shows the server's complaints beside a `ValidatedField`; `DraftFields.swift` has the rows
+- Use `DestructiveRow` for destructive actions in lists, not `Button(role: .destructive)`, whose icon stays blue
+- Do not put a `Toggle` inside a `NavigationLink`: tapping it opens the link
 
 `AppSection` lists every section with its title, icon and screen. Names follow the web UI.
 
@@ -349,19 +358,19 @@ TrueNAS Remote/            (app target; .swift files are picked up automatically
   ./: TrueNAS_RemoteApp
   Demo/: DemoServer
   Jobs/: JobCenter
-  Models/: AuditLog, BootEnvironment, Certificate, Container, CronSchedule, DataProtection, Dataset, Disk, FileACL, HealthSummary, InstalledApp, LiveStats, NetworkInterface, PoolLayout, ServerJob, Service, Share, StoragePool, SystemInfo, TrueNASAlert, User, VirtualMachine
+  Models/: AuditLog, BootEnvironment, Certificate, Container, CronSchedule, DataProtection, Dataset, Disk, Draft, FileACL, HealthSummary, InstalledApp, LiveStats, NetworkInterface, PoolLayout, ServerJob, Service, Share, SMBPurpose, StoragePool, SystemInfo, TrueNASAlert, User, VirtualMachine
   Networking/: CertificateTrust, ConnectionMonitor, KeychainManager, ServerEvents, SignIn, TrueNASNetworkManager+DataProtection, TrueNASNetworkManager+Dataset, TrueNASNetworkManager+Jobs, TrueNASNetworkManager+Network, TrueNASNetworkManager+Permissions, TrueNASNetworkManager+Pools, TrueNASNetworkManager+Reporting, TrueNASNetworkManager+Services, TrueNASNetworkManager+Shares, TrueNASNetworkManager+Storage, TrueNASNetworkManager+System, TrueNASNetworkManager
   ViewModels/: DashboardViewModel, DataProtectionViewModel, Feedback, NetworkViewModel, ReportingViewModel, ServicesViewModel, SettingsViewModel, SharesViewModel, StorageViewModel, SystemViewModel, WatchSyncManager
   Views/: AppSection, MainTabView, SearchIndex
   Views/Activity/: ActivityView
-  Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, FeedbackViews, Haptics, InlineLabel, ItemList, JobsBar, OfflineBanner, ScheduleEditor, SegmentBar, ServerForm, SizeField, StatusDot, WrappingRow
+  Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, DraftFields, FeedbackViews, Haptics, InlineLabel, ItemList, JobsBar, OfflineBanner, ScheduleEditor, SegmentBar, ServerForm, SizeField, StatusDot, WrappingRow
   Views/Dashboard/: CircularProgressRing, DashboardCardsEditor, DashboardView, TemperatureChartView
   Views/DataProtection/: DataProtectionView, ScrubForms
   Views/Network/: NetworkView
   Views/Reporting/: ReportingView
   Views/Services/: ServicesView
   Views/Settings/: SettingsView, SetupWizardView
-  Views/Shares/: SharesView
+  Views/Shares/: NFSViews, SharesView, SMBViews
   Views/Storage/: DatasetForm, EncryptionView, PermissionsView, PoolActions, PoolDetailView, PoolWizard, QuotasView, SnapshotsView, StorageRootView
   Views/System/: SystemView
 TrueNAS Remote Watch App/  (watchOS app)

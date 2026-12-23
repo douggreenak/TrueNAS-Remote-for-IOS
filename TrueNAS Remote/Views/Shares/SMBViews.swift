@@ -253,6 +253,7 @@ struct SMBSessionsView: View {
                 }
             }
         }
+        .tightTop()
         .navigationTitle("SMB Sessions")
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
