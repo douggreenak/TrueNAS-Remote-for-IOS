@@ -774,7 +774,8 @@ final class DemoDecodingTests: XCTestCase {
     }
 
     func testDiskOperationsSendTheRightNames() async throws {
-        let spare = try XCTUnwrap(try await network.fetchUnusedDisks().first)
+        let unused = try await network.fetchUnusedDisks()
+        let spare = try XCTUnwrap(unused.first)
         _ = try await network.replaceDisk(pool: 2, guid: "2000", with: spare, force: true)
         XCTAssertEqual(try sent("pool.replace") as NSArray,
                        [2, ["label": "2000", "disk": "{serial}DEMO-SDG", "force": true] as [String: Any]] as NSArray)
@@ -803,14 +804,17 @@ final class DemoDecodingTests: XCTestCase {
     func testExportAndImport() async throws {
         DemoServer.jobDuration = 0
         defer { DemoServer.jobDuration = nil }
-        XCTAssertEqual(try await network.poolAttachments(id: 2).first, "SMB Share: media, private")
+        let attachments = try await network.poolAttachments(id: 2)
+        XCTAssertEqual(attachments.first, "SMB Share: media, private")
         _ = try await network.exportPool(id: 2, destroy: false, deleteConfiguration: false, restartServices: true)
         XCTAssertEqual(try sent("pool.export") as NSArray, [2, ["destroy": false, "cascade": false, "restart_services": true]] as NSArray)
-        XCTAssertEqual(try await network.fetchPools().map(\.name), ["tank"])
+        var pools = try await network.fetchPools()
+        XCTAssertEqual(pools.map(\.name), ["tank"])
         let found = try await network.jobResult(try await network.findImportablePools(), as: [ImportablePool].self)
         let backup = try XCTUnwrap(found.first { $0.name == "backup-pool" })
         _ = try await network.importPool(guid: backup.guid)
-        XCTAssertEqual(try await network.fetchPools().count, 2)
+        pools = try await network.fetchPools()
+        XCTAssertEqual(pools.count, 2)
     }
 
     func testNetworkRatesAreInBits() {
