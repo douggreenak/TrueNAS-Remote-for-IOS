@@ -52,6 +52,12 @@ final class AccountAccess {
 
     /// Roles, any one of which permits `method`. Taken from middleware 27.0.
     nonisolated static func rolesPermitting(_ method: String, service: String? = nil) -> Set<String> {
+        // Each of these also has a narrower role of its own.
+        if method.hasPrefix("iscsi.") {
+            let part = ["portal": "PORTAL", "initiator": "INITIATOR", "auth": "AUTH", "target": "TARGET", "extent": "EXTENT",
+                        "targetextent": "TARGETEXTENT", "global": "GLOBAL"][method.split(separator: ".")[1]] ?? ""
+            return ["SHARING_ISCSI_WRITE", "SHARING_ISCSI_\(part)_WRITE"]
+        }
         switch method {
         case "service.control":
             let sharing = ["cifs": "SHARING_SMB_WRITE", "nfs": "SHARING_NFS_WRITE",

@@ -49,34 +49,10 @@ extension TrueNASNetworkManager {
 
     // MARK: - iSCSI
     func fetchISCSITargets() async throws -> [ISCSITarget] {
-        struct Raw: Decodable {
-            let id: Int; let name: String; let alias: String?; let mode: String?
-        }
-        return try await call(method: "iscsi.target.query", as: [Raw].self).map {
-            ISCSITarget(id: $0.id, name: $0.name,
-                        iqn: "iqn.2005-10.org.freenas.ctl:\($0.name)",
-                        alias: $0.alias ?? "",
-                        mode: $0.mode ?? "ISCSI", groups: [])
-        }
+        try await call(method: "iscsi.target.query", as: [Draft].self).map { ISCSITarget(settings: $0) }
     }
 
     func fetchISCSIExtents() async throws -> [ISCSIExtent] {
-        // filesize is documented as string or integer.
-        struct Size: Decodable {
-            let bytes: Int64
-            init(from decoder: Decoder) throws {
-                let c = try decoder.singleValueContainer()
-                bytes = try (try? c.decode(Int64.self)) ?? Int64(c.decode(String.self)) ?? 0
-            }
-        }
-        struct Raw: Decodable {
-            let id: Int; let name: String; let type: String?
-            let path: String?; let filesize: Size?; let enabled: Bool?
-        }
-        return try await call(method: "iscsi.extent.query", as: [Raw].self).map {
-            ISCSIExtent(id: $0.id, name: $0.name, type: $0.type ?? "DISK",
-                        path: $0.path ?? "", size: $0.filesize?.bytes ?? 0,
-                        enabled: $0.enabled ?? true)
-        }
+        try await call(method: "iscsi.extent.query", as: [Draft].self).map { ISCSIExtent(settings: $0) }
     }
 }

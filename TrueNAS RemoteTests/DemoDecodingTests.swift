@@ -979,6 +979,43 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(try sent("sharing.nfs.update") as NSArray, [1, ["mapall_user": NSNull(), "ro": true] as [String: Any]] as NSArray)
     }
 
+    func testISCSISetupCreatesEverythingOnce() async throws {
+        let setup = ISCSISetup(name: "backup", volume: .new(parent: "tank", bytes: 1 << 30), portal: nil,
+                               initiators: ["iqn.1993-08.org.example:host1"], startsService: false)
+        XCTAssertTrue(setup.isComplete)
+        var done = ISCSISetup.Done()
+        try await setup.run(&done)
+        XCTAssertEqual(done.volume, "tank/backup")
+        XCTAssertTrue(done.isLinked)
+        let volume = try XCTUnwrap(try sent("pool.dataset.create").first as? [String: Any])
+        XCTAssertEqual(volume["type"] as? String, "VOLUME")
+        XCTAssertEqual(volume["volsize"] as? Int, 1 << 30)
+        let extent = try XCTUnwrap(try sent("iscsi.extent.create").first as? [String: Any])
+        XCTAssertEqual(extent["disk"] as? String, "zvol/tank/backup")
+        let target = try XCTUnwrap(try sent("iscsi.target.create").first as? [String: Any])
+        let group = try XCTUnwrap((target["groups"] as? [[String: Any]])?.first)
+        XCTAssertEqual(group["portal"] as? Int, 9)
+        XCTAssertEqual(group["initiator"] as? Int, 9)
+        XCTAssertEqual(try sent("iscsi.targetextent.create") as NSArray, [["target": 9, "extent": 9]] as NSArray)
+
+        // Trying again after a failed last step makes only what is missing.
+        DemoServer.sentParams = [:]
+        done.isLinked = false
+        try await setup.run(&done)
+        XCTAssertNil(DemoServer.sentParams["pool.dataset.create"])
+        XCTAssertNil(DemoServer.sentParams["iscsi.target.create"])
+        XCTAssertNotNil(DemoServer.sentParams["iscsi.targetextent.create"])
+
+        XCTAssertFalse(ISCSISetup(name: "Bad Name", volume: .existing("zvol/tank/a"), portal: 1, initiators: [], startsService: false).isComplete)
+    }
+
+    func testISCSIObjectsSendOnlyWhatTheServerTakes() throws {
+        let portal = Draft(["listen": .array([.object(["ip": .string("192.0.2.10"), "port": .int(3260)])])])
+        XCTAssertEqual(ObjectType.iscsiPortal.prepare(portal), Draft(["listen": .array([.object(["ip": .string("192.0.2.10")])])]))
+        let extent = Draft(["type": .string("DISK"), "disk": .string("zvol/tank/a"), "path": .string("zvol/tank/a"), "filesize": .string("0")])
+        XCTAssertEqual(ObjectType.iscsiExtent.prepare(extent), Draft(["type": .string("DISK"), "disk": .string("zvol/tank/a")]))
+    }
+
     func testNetworkRatesAreInBits() {
         XCTAssertEqual(NetworkInterface.rate(5_250_000), "42 Mb/s")
         XCTAssertEqual(NetworkInterface.rate(1_250_000_000), "10.0 Gb/s")

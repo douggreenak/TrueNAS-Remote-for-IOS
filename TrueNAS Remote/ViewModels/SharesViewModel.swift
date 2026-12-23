@@ -7,6 +7,12 @@ class SharesViewModel {
     var nfsShares    : [NFSShare]     = []
     var iscsiTargets : [ISCSITarget]  = []
     var iscsiExtents : [ISCSIExtent]  = []
+    var iscsiPortals : [Draft] = []
+    var iscsiInitiators: [Draft] = []
+    var iscsiAuths   : [Draft] = []
+    /// Which target offers which extent.
+    var iscsiLinks   : [Draft] = []
+    var iscsiBaseName = "iqn.2005-10.org.freenas.ctl"
     var isLoading    = false
     var errorMessage : String?
     var failures = LoadFailures()
@@ -34,6 +40,16 @@ class SharesViewModel {
         if let value = failures.value("NFS exports", await n) { nfsShares = value }
         if let value = failures.value("iSCSI targets", await t) { iscsiTargets = value }
         if let value = failures.value("iSCSI extents", await e) { iscsiExtents = value }
+        async let p = attempt { try await network.call(method: "iscsi.portal.query", as: [Draft].self) }
+        async let i = attempt { try await network.call(method: "iscsi.initiator.query", as: [Draft].self) }
+        async let a = attempt { try await network.call(method: "iscsi.auth.query", as: [Draft].self) }
+        async let l = attempt { try await network.call(method: "iscsi.targetextent.query", as: [Draft].self) }
+        async let g = attempt { try await network.fetchDraft("iscsi.global.config") }
+        if let value = failures.value("iSCSI portals", await p) { iscsiPortals = value }
+        if let value = failures.value("iSCSI initiators", await i) { iscsiInitiators = value }
+        if let value = failures.value("iSCSI accounts", await a) { iscsiAuths = value }
+        if let value = failures.value("iSCSI disks", await l) { iscsiLinks = value }
+        if let value = failures.value("iSCSI settings", await g), let name = value["basename"].string { iscsiBaseName = name }
         if failures.isComplete { lastLoaded = Date() }
     }
 

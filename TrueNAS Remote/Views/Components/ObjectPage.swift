@@ -1,0 +1,162 @@
+import SwiftUI
+
+/// A kind of thing the server keeps a list of, with `query`, `create`, `update` and `delete`.
+struct ObjectType {
+    /// Such as "iscsi.portal".
+    let service: String
+    let name: String
+    let plural: String
+    let icon: String
+    var explanation = ""
+    /// Attributes whose problems the form shows beside the field.
+    var shownFields: Set<String> = []
+    /// What a new one starts with.
+    let blank: Draft
+    let title: (Draft) -> String
+    var detail: (Draft) -> String = { _ in "" }
+    var isValid: (Draft) -> Bool = { _ in true }
+    /// Last changes to what is sent.
+    var prepare: (Draft) -> Draft = { $0 }
+    var deletionEffects: (Draft) -> [String] = { _ in [] }
+}
+
+/// Creates or edits one object.
+struct ObjectForm<Fields: View>: View {
+    let type: ObjectType
+    let object: Draft?
+    var saved: () async -> Void = {}
+    @ViewBuilder let fields: (Binding<Draft>, FormErrors) -> Fields
+    @State private var draft: Draft
+
+    init(type: ObjectType, object: Draft?, saved: @escaping () async -> Void = {},
+         @ViewBuilder fields: @escaping (Binding<Draft>, FormErrors) -> Fields) {
+        self.type = type
+        self.object = object
+        self.saved = saved
+        self.fields = fields
+        _draft = State(initialValue: object ?? type.blank)
+    }
+
+    private var changes: Draft { object.map { draft.changes(from: $0) } ?? draft }
+
+    var body: some View {
+        ServerForm(title: object == nil ? "New \(type.name)" : "Edit \(type.name)", submitLabel: object == nil ? "Create" : "Save",
+                   shownFields: type.shownFields, canSubmit: !changes.isEmpty && type.isValid(draft), isLong: true) {
+            let network = TrueNASNetworkManager.shared
+            if let id = object?["id"].int { try await network.update("\(type.service).update", id: Int(id), type.prepare(changes)) }
+            else { try await network.create("\(type.service).create", type.prepare(changes)) }
+            Notices.shared.show(object == nil ? "\(type.name) created" : "Changes saved")
+            await saved()
+        } fields: { fields($draft, $0) }
+    }
+}
+
+/// Lists every object of a type. Tapping one edits it, swiping deletes it.
+struct ObjectPage<Fields: View>: View {
+    let type: ObjectType
+    /// Called after any change, so that pages underneath stay current.
+    var changed: () async -> Void = {}
+    @ViewBuilder let fields: (Binding<Draft>, FormErrors) -> Fields
+    @State private var objects: [Draft] = []
+    @State private var failures = LoadFailures()
+    @State private var editing: Edited?
+    @State private var pending: PendingAction?
+    @State private var problem: String?
+
+    private struct Edited: Identifiable {
+        let object: Draft?
+        var id: Int64 { object?["id"].int ?? -1 }
+    }
+
+    var body: some View {
+        ListState(isEmpty: objects.isEmpty, failures: failures, sections: [type.plural],
+                  empty: EmptyText("No \(type.plural)", icon: type.icon, detail: type.explanation), refresh: load) {
+            List {
+                Section {
+                    ForEach(objects, id: \.["id"].int) { object in
+                        Button { editing = Edited(object: object) } label: { row(object) }
+                            .requires("\(type.service).update")
+                            .swipeActions {
+                                Button("Delete", systemImage: "trash", role: .destructive) { confirmDeletion(of: object) }
+                                    .requires("\(type.service).delete")
+                            }
+                            .contextMenu {
+                                Button("Delete", systemImage: "trash", role: .destructive) { confirmDeletion(of: object) }
+                                    .requires("\(type.service).delete")
+                            }
+                    }
+                } footer: { if !type.explanation.isEmpty { Text(type.explanation) } }
+            }
+        }
+        .tightTop()
+        .navigationTitle(type.plural)
+        .toolbarTitleDisplayMode(.inline)
+        .activityButton()
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Add \(type.name)", systemImage: "plus") { editing = Edited(object: nil) }.requires("\(type.service).create")
+            }
+        }
+        .accessNotice("\(type.service).create")
+        .confirmation($pending)
+        .sheet(item: $editing) { edited in
+            ObjectForm(type: type, object: edited.object, saved: reload, fields: fields)
+        }
+        .errorAlert($problem)
+        .task { await load() }
+    }
+
+    private func row(_ object: Draft) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: type.icon).foregroundStyle(.tint).frame(width: 24)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(type.title(object)).font(.body.weight(.medium)).foregroundStyle(Color.primary)
+                let detail = type.detail(object)
+                if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(Color.secondary) }
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+    }
+
+    private func load() async {
+        let result = await attempt { try await TrueNASNetworkManager.shared.call(method: "\(type.service).query", as: [Draft].self) }
+        if let value = failures.value(type.plural, result) { objects = value }
+    }
+
+    private func reload() async {
+        await load()
+        await changed()
+    }
+
+    private func confirmDeletion(of object: Draft) {
+        guard let id = object["id"].int else { return }
+        pending = PendingAction(title: "Delete \(type.name)", target: type.title(object), effects: type.deletionEffects(object), button: "Delete") {
+            Task {
+                do {
+                    try await TrueNASNetworkManager.shared.remove("\(type.service).delete", id: Int(id))
+                    Notices.shared.show("\(type.name) deleted")
+                } catch { problem = error.localizedDescription }
+                await reload()
+            }
+        }
+    }
+}
+
+/// Picks another object by its number.
+struct ReferencePicker: View {
+    let title: String
+    let key: String
+    @Binding var draft: Draft
+    let options: [(id: Int64, title: String)]
+    /// What null means. Without it one must be chosen.
+    var none: String?
+
+    var body: some View {
+        Picker(title, selection: Binding(get: { draft[key].int }, set: { draft[key] = $0.map(JSONValue.int) ?? .null })) {
+            if let none { Text(none).tag(Int64?.none) }
+            else if draft[key].int == nil { Text("Choose").tag(Int64?.none) }
+            ForEach(options, id: \.id) { Text($0.title).tag(Optional($0.id)) }
+        }
+    }
+}

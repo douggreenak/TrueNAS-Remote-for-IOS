@@ -104,6 +104,10 @@ extension TrueNASNetworkManager {
     func fetchDraft(_ method: String) async throws -> Draft { try await call(method: method, as: Draft.self) }
 
     func create(_ method: String, _ draft: Draft) async throws { try await send(method, [draft.any]) }
+    func createReturningID(_ method: String, _ draft: Draft) async throws -> Int64 {
+        struct Created: Decodable { let id: Int64 }
+        return try await call(method: method, params: JSONSerialization.data(withJSONObject: [draft.any]), as: Created.self).id
+    }
     func update(_ method: String, id: Int, _ changes: Draft) async throws { try await send(method, [id, changes.any]) }
     func updateConfig(_ method: String, _ changes: Draft) async throws { try await send(method, [changes.any]) }
     func remove(_ method: String, id: Int) async throws { try await send(method, [id]) }

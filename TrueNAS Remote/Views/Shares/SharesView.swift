@@ -7,6 +7,11 @@ struct SharesView: View {
     @State private var pending: PendingAction?
     @State private var isAdding = false
     @State private var openedShare: Int?
+    @State private var iscsiSheet: ISCSISheet?
+    @State private var iscsiPage: ISCSIPage?
+
+    private enum ISCSISheet: Int, Identifiable { case setup, target, extent, settings; var id: Int { rawValue } }
+    private enum ISCSIPage { case portals, initiators, auths, sessions }
     @State private var isConfiguring = false
     @State private var showsSessions = false
     @Environment(SharesViewModel.self)   private var vm
@@ -60,6 +65,19 @@ struct SharesView: View {
                     if vm.isLoading { ProgressView().controlSize(.small) }
                 }
                 ToolbarItem(placement: .primaryAction) {
+                    if segment == 2 {
+                        Menu("Manage iSCSI", systemImage: "ellipsis") {
+                            Button("Guided Setup", systemImage: "wand.and.stars") { iscsiSheet = .setup }.requires("iscsi.target.create")
+                            Button("Add Target", systemImage: "plus") { iscsiSheet = .target }.requires("iscsi.target.create")
+                            Button("Add Extent", systemImage: "plus") { iscsiSheet = .extent }.requires("iscsi.extent.create")
+                            Divider()
+                            Button("Portals", systemImage: "network") { iscsiPage = .portals }
+                            Button("Initiator Groups", systemImage: "desktopcomputer") { iscsiPage = .initiators }
+                            Button("CHAP Accounts", systemImage: "key") { iscsiPage = .auths }
+                            Button("Sessions", systemImage: "person.2") { iscsiPage = .sessions }
+                            Button("iSCSI Settings", systemImage: "gearshape") { iscsiSheet = .settings }.requires("iscsi.global.update")
+                        }
+                    }
                     if segment == 1 {
                         Menu("Manage NFS", systemImage: "ellipsis") {
                             Button("Add Export", systemImage: "plus") { isAdding = true }.requires("sharing.nfs.create")
@@ -79,6 +97,24 @@ struct SharesView: View {
             .task { await vm.refresh() }
             .sheet(isPresented: $isAdding) { if segment == 0 { SMBShareForm(share: nil, vm: vm) } else { NFSShareForm(share: nil, vm: vm) } }
             .sheet(isPresented: $isConfiguring) { if segment == 0 { SMBServiceForm() } else { NFSServiceForm() } }
+            .sheet(item: $iscsiSheet) { sheet in
+                let refresh: () async -> Void = { await vm.refresh(force: true) }
+                switch sheet {
+                case .setup:    ISCSISetupForm(vm: vm)
+                case .target:   ObjectForm(type: .iscsiTarget, object: nil, saved: refresh) { ISCSITargetFields(draft: $0, errors: $1, vm: vm) }
+                case .extent:   ObjectForm(type: .iscsiExtent, object: nil, saved: refresh) { ISCSIExtentFields(draft: $0, errors: $1) }
+                case .settings: ISCSIServiceForm()
+                }
+            }
+            .navigationDestination(item: $iscsiPage) { page in
+                let refresh: () async -> Void = { await vm.refresh(force: true) }
+                switch page {
+                case .portals:    ObjectPage(type: .iscsiPortal, changed: refresh) { ISCSIPortalFields(draft: $0, errors: $1) }
+                case .initiators: ObjectPage(type: .iscsiInitiator, changed: refresh) { ISCSIInitiatorFields(draft: $0, errors: $1) }
+                case .auths:      ObjectPage(type: .iscsiAuth, changed: refresh) { ISCSIAuthFields(draft: $0, errors: $1) }
+                case .sessions:   ISCSISessionsView()
+                }
+            }
             .navigationDestination(item: $openedShare) { SMBShareDetailView(id: $0) }
             .navigationDestination(isPresented: $showsSessions) { if segment == 0 { SMBSessionsView() } else { NFSClientsView() } }
             .errorAlert(Bindable(vm).errorMessage)
@@ -144,15 +180,17 @@ struct SharesView: View {
                 if !vm.iscsiTargets.isEmpty {
                     Section("Targets") {
                         ForEach(vm.iscsiTargets) { target in
-                            ISCSITargetRow(target: target)
-                                .compactListRow(isCompactMode)
+                            NavigationLink { ISCSITargetDetailView(id: target.id) } label: {
+                                ISCSITargetRow(target: target, disks: vm.iscsiLinks.filter { $0["target"].int == Int64(target.id) }.count)
+                            }
+                            .compactListRow(isCompactMode)
                         }
                     }
                 }
                 if !vm.iscsiExtents.isEmpty {
                     Section("Extents") {
                         ForEach(vm.iscsiExtents) { extent in
-                            ISCSIExtentRow(extent: extent)
+                            NavigationLink { ISCSIExtentDetailView(id: extent.id) } label: { ISCSIExtentRow(extent: extent) }
                                 .compactListRow(isCompactMode)
                         }
                     }
@@ -252,6 +290,7 @@ private struct NFSShareRow: View {
 // MARK: - iSCSI Rows
 private struct ISCSITargetRow: View {
     let target: ISCSITarget
+    let disks: Int
     @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
@@ -260,9 +299,8 @@ private struct ISCSITargetRow: View {
                 Image(systemName: "externaldrive.connected.to.line.below").foregroundStyle(.blue)
                 Text(target.name).font(.body.weight(.medium))
                 Spacer()
-                Text(target.mode).font(.caption).foregroundStyle(.secondary)
+                Text("\(disks) disk\(disks == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
             }
-            Text(target.iqn).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1)
             if !target.alias.isEmpty {
                 Text(target.alias).font(.caption).foregroundStyle(.secondary)
             }

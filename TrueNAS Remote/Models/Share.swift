@@ -50,33 +50,24 @@ struct NFSShare: Identifiable {
     }
 }
 
-// MARK: - iSCSI Target
+// MARK: - iSCSI
 struct ISCSITarget: Identifiable {
-    let id: Int
-    let name: String
-    let iqn: String          // e.g. "iqn.2005-10.org.freenas.ctl:target1"
-    let alias: String
-    var mode: String         // iSCSI, FC, or Both
-    var groups: [ISCSITargetGroup]
+    let settings: Draft
+    var id: Int { Int(settings["id"].int ?? 0) }
+    var name: String { settings.text("name") }
+    var alias: String { settings.text("alias") }
 }
 
-struct ISCSITargetGroup: Identifiable {
-    let id: Int
-    let portal: Int
-    let initiator: Int?
-    let authType: String     // None, CHAP, Mutual CHAP
-}
-
-// MARK: - iSCSI Extent
 struct ISCSIExtent: Identifiable {
-    let id: Int
-    let name: String
-    let type: String         // DISK or FILE
-    let path: String
-    let size: Int64
-    var enabled: Bool
+    let settings: Draft
+    var id: Int { Int(settings["id"].int ?? 0) }
+    var name: String { settings.text("name") }
+    /// DISK (a zvol) or FILE.
+    var type: String { settings.text("type") }
+    var path: String { settings["path"].string ?? settings.text("disk") }
+    /// Known only for files. The server reports it as text or number.
+    var size: Int64 { Int64(settings.text("filesize")) ?? 0 }
+    var enabled: Bool { settings["enabled"].bool ?? true }
 
-    var formattedSize: String {
-        ByteCountFormatter.string(fromByteCount: size, countStyle: .binary)
-    }
+    var formattedSize: String { ByteCountFormatter.string(fromByteCount: size, countStyle: .binary) }
 }

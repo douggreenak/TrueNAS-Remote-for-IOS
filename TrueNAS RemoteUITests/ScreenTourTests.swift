@@ -664,6 +664,64 @@ final class ScreenTourTests: XCTestCase {
     }
 
     @MainActor
+    func testISCSI() {
+        let app = launchDemo()
+        open("Shares", in: app)
+        hittable("iSCSI", in: app)?.tap()
+        XCTAssertTrue(app.buttons["Manage iSCSI"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("ISCSI", app)
+        app.buttons["Manage iSCSI"].tap()
+        attach("ISCSIMenu", app)
+        app.buttons["Guided Setup"].tap()
+        let setup = app.navigationBars["Set Up iSCSI"]
+        XCTAssertTrue(setup.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(setup.buttons["Create"].isEnabled)
+        app.textFields["setupName"].tap()
+        app.textFields["setupName"].typeText("backup")
+        attach("ISCSISetup", app)
+        XCTAssertTrue(setup.buttons["Create"].isEnabled, app.debugDescription)
+        setup.buttons["Create"].tap()
+        XCTAssertTrue(setup.waitForNonExistence(timeout: 20), app.debugDescription)
+        sleep(1)
+
+        for (item, title) in [("Portals", "Portals"), ("Initiator Groups", "Initiator Groups"), ("CHAP Accounts", "CHAP Accounts"), ("Sessions", "iSCSI Sessions")] {
+            app.buttons["Manage iSCSI"].tap()
+            app.buttons[item].tap()
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), app.debugDescription)
+            sleep(1)
+            attach("ISCSI-\(item)", app)
+            if item == "CHAP Accounts" {
+                app.buttons.containing(NSPredicate(format: "label CONTAINS 'hypervisor'")).firstMatch.tap()
+                let form = app.navigationBars["Edit CHAP Account"]
+                XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+                attach("ISCSIAccount", app)
+                form.buttons["Cancel"].tap()
+                XCTAssertTrue(form.waitForNonExistence(timeout: 10))
+            }
+            app.navigationBars[title].buttons.firstMatch.tap()
+            XCTAssertTrue(app.buttons["Manage iSCSI"].waitForExistence(timeout: 10), app.debugDescription)
+        }
+
+        app.staticTexts["vmstore"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["LUN 0"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("ISCSITarget", app)
+        app.buttons["Edit"].tap()
+        XCTAssertTrue(app.navigationBars["Edit Target"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("ISCSITargetForm", app)
+        app.navigationBars["Edit Target"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Edit Target"].waitForNonExistence(timeout: 10))
+        app.navigationBars["vmstore"].buttons.firstMatch.tap()
+
+        XCTAssertTrue(app.staticTexts["spare-disk"].waitForExistence(timeout: 10), app.debugDescription)
+        app.staticTexts["spare-disk"].tap()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("ISCSIExtent", app)
+        app.buttons["Edit"].tap()
+        XCTAssertTrue(app.navigationBars["Edit Extent"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("ISCSIExtentForm", app)
+    }
+
+    @MainActor
     func testNFSExports() {
         let app = launchDemo()
         open("Shares", in: app)
