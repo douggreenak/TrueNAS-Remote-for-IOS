@@ -85,7 +85,7 @@ actor TrueNASNetworkManager {
         while h.hasSuffix("/") { h.removeLast() }
         let cleanKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !h.isEmpty, !cleanKey.isEmpty else { throw NetworkError.notConfigured }
-        await _apply(host: h, apiKey: cleanKey)
+        _apply(host: h, apiKey: cleanKey)
         try await _ensureConnected()
     }
 

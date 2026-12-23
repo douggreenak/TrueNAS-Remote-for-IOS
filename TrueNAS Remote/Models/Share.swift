@@ -62,11 +62,3 @@ struct ISCSIExtent: Identifiable {
         ByteCountFormatter.string(fromByteCount: size, countStyle: .binary)
     }
 }
-
-// MARK: - iSCSI Initiator
-struct ISCSIInitiator: Identifiable {
-    let id: Int
-    let comment: String
-    var initiators: [String]
-    var authorizedNetworks: [String]
-}

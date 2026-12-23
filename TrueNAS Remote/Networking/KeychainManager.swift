@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-struct KeychainManager {
+nonisolated struct KeychainManager {
     static let hostURLKey = "hostURL"
     static let apiKeyKey  = "apiKey"
     private static let service = "com.truenas.remote"

@@ -24,7 +24,7 @@ struct SystemService: Identifiable {
     var state: ServiceState
     var startOnBoot: Bool
 
-    static let wellKnown: [String: String] = [
+    nonisolated static let wellKnown: [String: String] = [
         "cifs":        "SMB",
         "nfs":         "NFS",
         "ssh":         "SSH",

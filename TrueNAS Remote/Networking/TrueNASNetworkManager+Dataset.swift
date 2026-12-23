@@ -144,7 +144,7 @@ extension TrueNASNetworkManager {
 }
 
 // MARK: - Generic Codable value wrapper (used by DataProtection scrub task pool field)
-struct AnyCodable: Codable {
+nonisolated struct AnyCodable: Codable {
     let value: Any?
     init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()

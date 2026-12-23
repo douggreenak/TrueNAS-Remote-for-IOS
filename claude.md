@@ -9,7 +9,9 @@
 - **Charts**: Swift Charts (`import Charts`) for all time-series graphs
 - **Design target**: Native Apple look — SF Symbols, Materials, insetGrouped Lists,
   `.inline` NavBar titles, `ContentUnavailableView`, swipe actions, context menus
-- **Build**: Xcode 26.5, Swift 6, `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`
+- **Build**: Xcode 26.5 or later, Swift 5 language mode (Swift 6 is planned), `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`
+- **CI**: `.github/workflows/ci.yml` builds and tests every pull request
+- **Demo mode**: launch with `-demoMode YES` (Debug builds); `-demoScenario empty|error|offline|untrusted`
 
 ---
 
@@ -307,111 +309,30 @@ TabView (adaptive — sidebar on iPad, tab bar on iPhone)
 
 ---
 
-## File Structure (Target)
+## File Structure
 
 ```
-TrueNAS Remote/
-├── TrueNAS_RemoteApp.swift
-├── ContentView.swift (stub)
-│
-├── Models/
-│   ├── SystemInfo.swift          ← SystemInfo, TemperaturePoint
-│   ├── StoragePool.swift         ← StoragePool, PoolStatus, VDEV
-│   ├── Disk.swift                ← Disk, SmartStatus, SmartTestResult
-│   ├── Dataset.swift             ← Dataset, DatasetType, Zvol, Snapshot
-│   ├── NetworkInterface.swift    ← NetworkInterface, InterfaceType, TrafficSample
-│   ├── Share.swift               ← SMBShare, NFSShare, ISCSITarget, ISCSIExtent
-│   ├── DataProtection.swift      ← SnapshotTask, ReplicationTask, CloudSyncTask, RsyncTask, ScrubTask
-│   ├── Service.swift             ← AppService, ServiceState (system services)
-│   ├── VirtualMachine.swift      ← VirtualMachine, VMState
-│   ├── TrueNASApp.swift          ← TrueNASApp, AppStatus (installed apps)
-│   ├── Alert.swift               ← TrueNASAlert, AlertLevel
-│   ├── User.swift                ← TrueNASUser, TrueNASGroup
-│   ├── Certificate.swift         ← Certificate, CertificateAuthority
-│   ├── BootEnvironment.swift     ← BootEnvironment
-│   └── AuditLog.swift            ← AuditEntry
-│
-├── Networking/
-│   ├── KeychainManager.swift
-│   ├── TrueNASNetworkManager.swift        ← core request engine
-│   ├── TrueNASNetworkManager+System.swift
-│   ├── TrueNASNetworkManager+Storage.swift
-│   ├── TrueNASNetworkManager+Dataset.swift
-│   ├── TrueNASNetworkManager+Network.swift
-│   ├── TrueNASNetworkManager+Shares.swift
-│   ├── TrueNASNetworkManager+DataProtection.swift
-│   ├── TrueNASNetworkManager+Services.swift
-│   └── TrueNASNetworkManager+Reporting.swift
-│
-├── ViewModels/
-│   ├── DashboardViewModel.swift
-│   ├── StorageViewModel.swift
-│   ├── DatasetViewModel.swift
-│   ├── NetworkViewModel.swift
-│   ├── SharesViewModel.swift
-│   ├── DataProtectionViewModel.swift
-│   ├── ServicesViewModel.swift
-│   ├── AppsViewModel.swift
-│   ├── ReportingViewModel.swift
-│   ├── SystemViewModel.swift
-│   └── SettingsViewModel.swift
-│
-└── Views/
-    ├── MainTabView.swift
-    ├── Components/
-    │   ├── CircularProgressRing.swift
-    │   ├── StatusDot.swift
-    │   ├── HealthBadge.swift
-    │   ├── CapacityBar.swift
-    │   ├── MetricCard.swift
-    │   └── TimeRangePicker.swift
-    ├── Dashboard/
-    │   ├── DashboardView.swift
-    │   ├── PoolSummaryCard.swift
-    │   ├── NetworkSparklineCard.swift
-    │   └── TemperatureChartView.swift
-    ├── Storage/
-    │   ├── StorageRootView.swift      ← Pools / Disks / Datasets tabs
-    │   ├── PoolListView.swift
-    │   ├── PoolDetailView.swift
-    │   ├── VDEVTreeView.swift
-    │   ├── DiskListView.swift
-    │   ├── DiskDetailView.swift
-    │   ├── DatasetListView.swift
-    │   ├── DatasetDetailView.swift
-    │   └── SnapshotListView.swift
-    ├── Network/
-    │   ├── NetworkView.swift
-    │   ├── InterfaceDetailView.swift
-    │   └── GlobalNetworkView.swift
-    ├── Shares/
-    │   ├── SharesView.swift
-    │   ├── SMBSharesView.swift
-    │   ├── NFSSharesView.swift
-    │   └── ISCSIView.swift
-    ├── DataProtection/
-    │   ├── DataProtectionView.swift
-    │   ├── SnapshotTasksView.swift
-    │   ├── ReplicationView.swift
-    │   ├── CloudSyncView.swift
-    │   ├── RsyncView.swift
-    │   └── ScrubView.swift
-    ├── Services/
-    │   └── ServicesView.swift
-    ├── Apps/
-    │   └── AppsView.swift
-    ├── Reporting/
-    │   ├── ReportingView.swift
-    │   └── ReportingChartView.swift
-    └── System/
-        ├── SystemView.swift
-        ├── AlertsView.swift
-        ├── UpdateView.swift
-        ├── BootEnvironmentsView.swift
-        ├── UsersGroupsView.swift
-        ├── CertificatesView.swift
-        ├── AuditLogView.swift
-        └── GeneralInfoView.swift
+TrueNAS Remote/            (app target; .swift files are picked up automatically)
+  ./: TrueNAS_RemoteApp
+  Demo/: DemoServer
+  Jobs/: JobCenter
+  Models/: AuditLog, BootEnvironment, Certificate, DataProtection, Dataset, Disk, InstalledApp, NetworkInterface, Service, Share, StoragePool, SystemInfo, TrueNASAlert, User, VirtualMachine
+  Networking/: CertificateTrust, ConnectionMonitor, KeychainManager, TrueNASNetworkManager+DataProtection, TrueNASNetworkManager+Dataset, TrueNASNetworkManager+Jobs, TrueNASNetworkManager+Network, TrueNASNetworkManager+Reporting, TrueNASNetworkManager+Services, TrueNASNetworkManager+Shares, TrueNASNetworkManager+Storage, TrueNASNetworkManager+System, TrueNASNetworkManager
+  ViewModels/: DashboardViewModel, DataProtectionViewModel, Feedback, NetworkViewModel, ReportingViewModel, ServicesViewModel, SettingsViewModel, SharesViewModel, StorageViewModel, SystemViewModel, WatchSyncManager
+  Views/: MainTabView
+  Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, FeedbackViews, Haptics, JobsBar, OfflineBanner, StatusDot
+  Views/Dashboard/: CircularProgressRing, DashboardView, TemperatureChartView
+  Views/DataProtection/: DataProtectionView
+  Views/Network/: NetworkView
+  Views/Reporting/: ReportingView
+  Views/Services/: ServicesView
+  Views/Settings/: SettingsView, SetupWizardView
+  Views/Shares/: SharesView
+  Views/Storage/: PoolDetailView, StorageRootView
+  Views/System/: SystemView
+TrueNAS Remote Watch App/  (watchOS app)
+TrueNAS RemoteTests/       (decoding and logic tests, against demo data)
+TrueNAS RemoteUITests/     (screen tour and behaviour tests in demo mode)
 ```
 
 ---
