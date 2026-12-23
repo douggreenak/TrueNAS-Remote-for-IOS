@@ -12,7 +12,7 @@ struct MainTabView: View {
             Tab("Dashboard", systemImage: "gauge.with.dots.needle.bottom.50percent") {
                 NavigationStack { DashboardView() }
                     .toolbarTitleDisplayMode(.inline)
-                    .notices().jobsBar().offlineBanner()
+                    .versionNotice().notices().jobsBar().offlineBanner()
             }
             .customizationID("tab.dashboard")
 

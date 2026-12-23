@@ -243,6 +243,19 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(events.revision(of: ["app.query"]), before + 1)
     }
 
+    func testOldVersionsAreRecognised() async {
+        for version in ["25.10.0", "25.10.9", "27.0.1", "26.04", "", "master"] {
+            XCTAssertTrue(AccountAccess.isSupported(version: version), version)
+        }
+        XCTAssertFalse(AccountAccess.isSupported(version: "25.04.2"))
+        XCTAssertFalse(AccountAccess.isSupported(version: "24.10"))
+
+        defer { AccountAccess.shared.reset() }
+        UserDefaults.standard.set("old", forKey: "demoScenario")
+        await AccountAccess.shared.refresh()
+        XCTAssertEqual(AccountAccess.shared.version, "24.10.2")
+    }
+
     private func sent(_ method: String) throws -> [Any] {
         let text = try XCTUnwrap(DemoServer.sentParams[method], "\(method) was not called")
         return try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Any])
