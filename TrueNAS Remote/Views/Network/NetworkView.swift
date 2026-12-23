@@ -236,9 +236,9 @@ struct InterfaceRow: View {
                 if interface.linkState && interface.hasCounters {
                     HStack(spacing: 10) {
                         if interface.hasRateSample {
-                            Label(formatBps(interface.inBytesPerSec), systemImage: "arrow.down")
+                            InlineLabel(NetworkInterface.rate(interface.inBytesPerSec), systemImage: "arrow.down")
                                 .font(.caption2).foregroundStyle(.blue)
-                            Label(formatBps(interface.outBytesPerSec), systemImage: "arrow.up")
+                            InlineLabel(NetworkInterface.rate(interface.outBytesPerSec), systemImage: "arrow.up")
                                 .font(.caption2).foregroundStyle(.orange)
                         } else {
                             ProgressView().controlSize(.mini)
@@ -261,12 +261,6 @@ struct InterfaceRow: View {
 
     private var typeIcon: String { interface.type.icon }
 
-    private func formatBps(_ bps: Double) -> String {
-        let mbps = bps / 1_000_000
-        if mbps >= 1000 { return String(format: "%.1f Gbps", mbps / 1000) }
-        if mbps >= 1 { return String(format: "%.1f Mbps", mbps) }
-        return String(format: "%.0f Kbps", bps / 1000)
-    }
 }
 
 // MARK: - Net Sparkline
@@ -319,7 +313,7 @@ struct InterfaceDetailView: View {
                 HStack {
                     Text("Link State")
                     Spacer()
-                    Label(interface.linkState ? "Up" : "Down",
+                    InlineLabel(interface.linkState ? "Up" : "Down",
                           systemImage: interface.linkState ? "checkmark.circle.fill" : "xmark.circle.fill")
                         .foregroundStyle(interface.linkState ? .green : .red)
                         .font(.caption.bold())
@@ -350,8 +344,8 @@ struct InterfaceDetailView: View {
                     LabeledContent("Total Received", value: formatBytes(interface.inBytes))
                     LabeledContent("Total Sent",     value: formatBytes(interface.outBytes))
                     if interface.hasRateSample {
-                        LabeledContent("Current In",  value: formatBps(interface.inBytesPerSec))
-                        LabeledContent("Current Out", value: formatBps(interface.outBytesPerSec))
+                        LabeledContent("Current In",  value: NetworkInterface.rate(interface.inBytesPerSec))
+                        LabeledContent("Current Out", value: NetworkInterface.rate(interface.outBytesPerSec))
                     } else {
                         LabeledContent("Current In")  { ProgressView().controlSize(.small) }
                         LabeledContent("Current Out") { ProgressView().controlSize(.small) }
@@ -372,18 +366,18 @@ struct InterfaceDetailView: View {
                                 .annotation(position: .top, alignment: .leading, spacing: 4,
                                             overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                                     ChartPointTooltip(time: nearest.time, entries: [
-                                        ("In",  String(format: "%.1f MB/s", Double(nearest.inBytes) / 1e6),  .blue),
-                                        ("Out", String(format: "%.1f MB/s", Double(nearest.outBytes) / 1e6), .orange),
+                                        ("In",  NetworkInterface.rate(nearest.inBytes),  .blue),
+                                        ("Out", NetworkInterface.rate(nearest.outBytes), .orange),
                                     ])
                                 }
                         }
                         ForEach(interface.trafficHistory) { sample in
                             LineMark(x: .value("Time", sample.time),
-                                     y: .value("In MB/s", sample.inBytes / 1_000_000))
+                                     y: .value("In Mb/s", sample.inBytes * 8 / 1_000_000))
                                 .foregroundStyle(.blue)
                                 .interpolationMethod(.catmullRom)
                             LineMark(x: .value("Time", sample.time),
-                                     y: .value("Out MB/s", sample.outBytes / 1_000_000))
+                                     y: .value("Out Mb/s", sample.outBytes * 8 / 1_000_000))
                                 .foregroundStyle(.orange)
                                 .interpolationMethod(.catmullRom)
                         }
@@ -392,8 +386,8 @@ struct InterfaceDetailView: View {
                     .chartXSelection(value: $netChartSelection)
                     .frame(height: 120)
                     HStack(spacing: 16) {
-                        Label("In", systemImage: "circle.fill").foregroundStyle(.blue).font(.caption)
-                        Label("Out", systemImage: "circle.fill").foregroundStyle(.orange).font(.caption)
+                        InlineLabel("In", systemImage: "circle.fill").foregroundStyle(.blue).font(.caption)
+                        InlineLabel("Out", systemImage: "circle.fill").foregroundStyle(.orange).font(.caption)
                     }
                 }
             }
@@ -412,12 +406,6 @@ struct InterfaceDetailView: View {
         return String(format: "%.1f MB", mb)
     }
 
-    private func formatBps(_ bps: Double) -> String {
-        let mbps = bps / 1_000_000
-        if mbps >= 1000 { return String(format: "%.1f Gbps", mbps / 1000) }
-        if mbps >= 1 { return String(format: "%.1f Mbps", mbps) }
-        return String(format: "%.0f Kbps", bps / 1000)
-    }
 }
 
 

@@ -321,7 +321,8 @@ nonisolated enum DemoServer {
                     ["gid": 3000, "group": "family", "users": [3000], "builtin": false]]
         case "certificate.query":
             return [["id": 1, "name": "demo-cert", "common": "demo-nas.example.test", "issuer": "Demo CA",
-                     "san": ["DNS:demo-nas.example.test"], "key_type": "RSA", "key_length": 2048]]
+                     "san": ["DNS:demo-nas.example.test"], "key_type": "RSA", "key_length": 2048,
+                     "from": certificateDate(daysFromNow: -78), "until": certificateDate(daysFromNow: 12)]]
         case "audit.query":
             return (1...5).map { i in
                 ["audit_id": "audit-\(i)", "timestamp": date(Double(i)), "username": "alex", "service": "MIDDLEWARE",
@@ -355,6 +356,14 @@ nonisolated enum DemoServer {
     }
 
     // MARK: - Builders
+
+    private static func certificateDate(daysFromNow days: Double) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.timeZone = TimeZone(identifier: "UTC")
+        format.dateFormat = "EEE MMM d HH:mm:ss yyyy"
+        return format.string(from: Date(timeIntervalSinceNow: days * 86_400 + 3600))
+    }
 
     private static func alert(_ id: String, _ level: String, _ text: String, _ hoursAgo: Double) -> [String: Any] {
         ["uuid": id, "level": level, "formatted": text, "source": "Demo", "datetime": date(hoursAgo),

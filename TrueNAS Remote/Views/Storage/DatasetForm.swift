@@ -232,8 +232,8 @@ struct DatasetForm: View {
         } else {
             Section {
                 ValidatedField(key: "quota", errors: errors) { SizeField("Quota", bytes: $draft.quota) }
-                ValidatedField(key: "refquota", errors: errors) { SizeField("Quota without children", bytes: $draft.refquota) }
-            } header: { Text("Limits") } footer: { Text("Leave empty for no limit. The smallest quota is 1 GiB.") }
+                ValidatedField(key: "refquota", errors: errors) { SizeField("Quota for own data", bytes: $draft.refquota) }
+            } header: { Text("Limits") } footer: { Text("Own data leaves out snapshots and datasets inside it. Leave empty for no limit. The smallest quota is 1 GiB.") }
         }
     }
 
@@ -252,7 +252,7 @@ struct DatasetForm: View {
         choice("Checksum", "checksum", $draft.checksum, ["ON", "FLETCHER4", "SHA256", "SHA512", "BLAKE3"], errors)
         ValidatedField(key: "reservation", errors: errors) { SizeField("Reserved", bytes: $draft.reservation) }
         ValidatedField(key: "refreservation", errors: errors) {
-            SizeField("Reserved without children", bytes: $draft.refreservation)
+            SizeField("Reserved for own data", bytes: $draft.refreservation)
         }
     }
 

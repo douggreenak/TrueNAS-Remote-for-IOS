@@ -56,12 +56,11 @@ class NetworkViewModel {
                 var sampledThisRound = false
 
                 if iface.hasCounters, let p = prev, dt > 0.5 {
-                    // Guard against counter wrap-around (reboot / overflow)
+                    // Counters start again from zero after a reboot.
                     let inDelta  = max(0, iface.inBytes  - p.rx)
                     let outDelta = max(0, iface.outBytes - p.tx)
-                    // If delta > 1 GB in one interval something wrapped; skip that sample
-                    if inDelta  < 1_000_000_000 { inRate  = Double(inDelta)  / dt }
-                    if outDelta < 1_000_000_000 { outRate = Double(outDelta) / dt }
+                    inRate  = Double(inDelta)  / dt
+                    outRate = Double(outDelta) / dt
                     sampledThisRound = true
                 }
 

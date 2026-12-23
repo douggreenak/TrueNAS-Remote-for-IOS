@@ -22,6 +22,7 @@ struct EncryptionView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .tightTop()
         .navigationTitle("Encryption")
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
@@ -39,7 +40,7 @@ struct EncryptionView: View {
         Section {
             LabeledContent("Dataset", value: dataset.id)
             LabeledContent("Status") {
-                Label(dataset.encryption.isEncrypted ? (dataset.encryption.isLocked ? "Locked" : "Unlocked") : "Not encrypted",
+                InlineLabel(dataset.encryption.isEncrypted ? (dataset.encryption.isLocked ? "Locked" : "Unlocked") : "Not encrypted",
                       systemImage: dataset.encryption.icon)
                     .foregroundStyle(dataset.encryption.color)
             }

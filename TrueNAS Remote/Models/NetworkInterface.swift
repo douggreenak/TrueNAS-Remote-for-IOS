@@ -71,8 +71,13 @@ struct NetworkInterface: Identifiable {
     var primaryIP: String { ipv4Addresses.first ?? ipv6Addresses.first ?? "—" }
     var speedLabel: String { speed.map { "\($0) Mbps" } ?? "—" }
 
-    var inMbps:  Double { inBytesPerSec  * 8 / 1_000_000 }
-    var outMbps: Double { outBytesPerSec * 8 / 1_000_000 }
+    /// Bytes a second, written in bits as network speeds are.
+    static func rate(_ bytesPerSecond: Double) -> String {
+        let megabits = bytesPerSecond * 8 / 1_000_000
+        if megabits >= 1000 { return String(format: "%.1f Gb/s", megabits / 1000) }
+        if megabits >= 10 { return String(format: "%.0f Mb/s", megabits) }
+        return megabits >= 0.1 ? String(format: "%.1f Mb/s", megabits) : String(format: "%.0f kb/s", megabits * 1000)
+    }
 }
 
 // MARK: - Network Global Config

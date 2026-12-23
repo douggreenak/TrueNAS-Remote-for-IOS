@@ -22,7 +22,16 @@ nonisolated struct ServerJob: Decodable, Identifiable {
     let timeFinished: When?
 
     var isRunning: Bool { state == "RUNNING" || state == "WAITING" }
-    var title: String { description.flatMap { $0.isEmpty ? nil : $0 } ?? method }
+    var title: String { description.flatMap { $0.isEmpty ? nil : $0 } ?? Self.names[method] ?? method }
+
+    /// For methods that the server gives no description.
+    private static let names = [
+        "pool.scrub.scrub": "Pool scrub", "pool.dataset.lock": "Lock dataset", "pool.dataset.unlock": "Unlock dataset",
+        "pool.dataset.change_key": "Change dataset key", "pool.dataset.export_key": "Export dataset key",
+        "replication.run": "Replication", "cloudsync.sync": "Cloud sync", "rsynctask.run": "Rsync",
+        "service.control": "Change service", "app.start": "Start app", "app.stop": "Stop app",
+        "app.redeploy": "Redeploy app", "vm.stop": "Stop VM", "vm.restart": "Restart VM", "disk.wipe": "Wipe disk",
+    ]
     var stateLabel: String { state == "SUCCESS" ? "Succeeded" : state.capitalized }
 
     /// The line under the title.

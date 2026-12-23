@@ -134,6 +134,7 @@ struct StorageRootView: View {
                         .compactListRow(isCompactMode)
                 }
             }
+            .tightTop()
             .onChange(of: vm.datasets.count) { _, newCount in
                 guard newCount > 0 else { return }
                 let currentIDs = allDatasetIDs(in: vm.datasets)
@@ -202,11 +203,11 @@ struct DiskListRow: View {
                 Text(disk.model).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 HStack(spacing: 8) {
                     if disk.totalErrors > 0 {
-                        Label("\(disk.totalErrors) error(s)", systemImage: "exclamationmark.triangle.fill")
+                        InlineLabel("\(disk.totalErrors) error(s)", systemImage: "exclamationmark.triangle.fill")
                             .font(.caption2).foregroundStyle(.orange)
                     }
                     if let temp = disk.temperature {
-                        Label("\(temp)°C", systemImage: "thermometer")
+                        InlineLabel("\(temp)°C", systemImage: "thermometer")
                             .font(.caption2).foregroundStyle(tempColor(temp))
                     }
                 }
@@ -214,11 +215,11 @@ struct DiskListRow: View {
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
                 Text(formatBytes(disk.size)).font(.caption2).foregroundStyle(.secondary)
-                Label(disk.smartStatus == .passed ? "SMART OK"
-                      : disk.smartStatus == .failed ? "SMART FAIL" : "—",
-                      systemImage: disk.smartStatus.icon)
-                    .font(.caption2.bold())
-                    .foregroundStyle(disk.smartStatus.color)
+                if disk.smartStatus != .unknown {
+                    InlineLabel(disk.smartStatus == .passed ? "SMART OK" : "SMART FAIL", systemImage: disk.smartStatus.icon)
+                        .font(.caption2.bold())
+                        .foregroundStyle(disk.smartStatus.color)
+                }
             }
         }
         .padding(.vertical, isCompactMode ? 0 : 3)
@@ -362,9 +363,7 @@ struct DatasetTreeRow: View {
     }
 
     private func formatBytes(_ b: Int64) -> String {
-        let tb = Double(b) / 1e12; let gb = Double(b) / 1e9
-        if tb >= 1 { return String(format: "%.2f TB", tb) }
-        return String(format: "%.1f GB", gb)
+        ByteCountFormatter.string(fromByteCount: b, countStyle: .binary)
     }
 }
 
@@ -385,14 +384,16 @@ struct DiskDetailView: View {
             }
 
             Section("Health") {
-                HStack {
-                    Text("S.M.A.R.T.")
-                    Spacer()
-                    Label(disk.smartStatus.label, systemImage: disk.smartStatus.icon)
-                        .foregroundStyle(disk.smartStatus.color)
-                        .font(.caption.bold())
-                        .padding(.horizontal, 7).padding(.vertical, 3)
-                        .background(disk.smartStatus.color.opacity(0.1), in: Capsule())
+                if disk.smartStatus != .unknown {
+                    HStack {
+                        Text("S.M.A.R.T.")
+                        Spacer()
+                        InlineLabel(disk.smartStatus.label, systemImage: disk.smartStatus.icon)
+                            .foregroundStyle(disk.smartStatus.color)
+                            .font(.caption.bold())
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(disk.smartStatus.color.opacity(0.1), in: Capsule())
+                    }
                 }
                 if let temp = disk.temperature {
                     HStack {
@@ -591,9 +592,7 @@ struct DatasetDetailView: View {
     }
 
     private func formatBytes(_ b: Int64) -> String {
-        let tb = Double(b) / 1e12; let gb = Double(b) / 1e9
-        if tb >= 1 { return String(format: "%.2f TB", tb) }
-        return String(format: "%.1f GB", gb)
+        ByteCountFormatter.string(fromByteCount: b, countStyle: .binary)
     }
 }
 

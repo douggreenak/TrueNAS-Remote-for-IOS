@@ -249,7 +249,7 @@ private struct ISCSIExtentRow: View {
                 Text(extent.path).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            Text(formatBytes(extent.size)).font(.caption).foregroundStyle(.secondary)
+            if extent.size > 0 { Text(formatBytes(extent.size)).font(.caption).foregroundStyle(.secondary) }
         }
         .padding(.vertical, isCompactMode ? 0 : 2)
     }

@@ -32,6 +32,7 @@ struct SnapshotsView: View {
                     }
             }
         }
+        .tightTop()
         .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
         .overlay {
             if vm.isLoadingSnapshots && all.isEmpty {

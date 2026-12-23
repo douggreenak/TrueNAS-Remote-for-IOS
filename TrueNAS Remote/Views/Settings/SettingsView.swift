@@ -392,10 +392,10 @@ struct ServerEditSheet: View {
         case .testing:
             ProgressView().controlSize(.small)
         case .success:
-            Label("Connected", systemImage: "checkmark.circle.fill")
+            InlineLabel("Connected", systemImage: "checkmark.circle.fill")
                 .font(.caption.bold()).foregroundStyle(.green)
         case .failure:
-            Label("Failed", systemImage: "xmark.circle.fill")
+            InlineLabel("Failed", systemImage: "xmark.circle.fill")
                 .font(.caption.bold()).foregroundStyle(.red)
         }
     }

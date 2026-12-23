@@ -16,6 +16,11 @@
 
 ---
 
+### Layout and units
+- Use `InlineLabel` for small icon-and-text inside a list row; `Label` there leaves a wide gap and shortens the divider.
+- Add `.tightTop()` to a list or form whose first section has no header.
+- `reporting.get_data` units: interface kilobits/s, disk KiB/s, memory (available, not used) and ARC bytes. Show network speeds with `NetworkInterface.rate`, which takes bytes/s.
+
 ### Errors and confirmations
 - `.confirmation($pending)` runs its action after the sheet has closed; iOS drops an alert raised while a sheet is closing.
 - Every page that starts an action needs `.errorAlert(Bindable(vm).errorMessage)`, including pushed ones. Only the page on screen shows it.
@@ -334,7 +339,7 @@ TrueNAS Remote/            (app target; .swift files are picked up automatically
   ViewModels/: DashboardViewModel, DataProtectionViewModel, Feedback, NetworkViewModel, ReportingViewModel, ServicesViewModel, SettingsViewModel, SharesViewModel, StorageViewModel, SystemViewModel, WatchSyncManager
   Views/: AppSection, MainTabView, SearchIndex
   Views/Activity/: ActivityView
-  Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, FeedbackViews, Haptics, ItemList, JobsBar, OfflineBanner, SegmentBar, ServerForm, SizeField, StatusDot
+  Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, FeedbackViews, Haptics, InlineLabel, ItemList, JobsBar, OfflineBanner, SegmentBar, ServerForm, SizeField, StatusDot
   Views/Dashboard/: CircularProgressRing, DashboardCardsEditor, DashboardView, TemperatureChartView
   Views/DataProtection/: DataProtectionView
   Views/Network/: NetworkView
@@ -342,7 +347,7 @@ TrueNAS Remote/            (app target; .swift files are picked up automatically
   Views/Services/: ServicesView
   Views/Settings/: SettingsView, SetupWizardView
   Views/Shares/: SharesView
-  Views/Storage/: DatasetForm, PoolDetailView, QuotasView, SnapshotsView, StorageRootView
+  Views/Storage/: DatasetForm, EncryptionView, PoolDetailView, QuotasView, SnapshotsView, StorageRootView
   Views/System/: SystemView
 TrueNAS Remote Watch App/  (watchOS app)
 TrueNAS RemoteTests/       (decoding and logic tests, against demo data)

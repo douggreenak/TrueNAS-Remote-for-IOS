@@ -48,6 +48,8 @@ struct TemperatureChartView: View, Equatable {
             }
         }
         .chartYScale(domain: yRange)
+        // Only the plot: clipping the whole chart cuts the top label in half.
+        .chartPlotStyle { $0.clipped() }
         .chartXAxis {
             AxisMarks(values: .stride(by: .minute, count: 15)) { _ in
                 AxisGridLine()

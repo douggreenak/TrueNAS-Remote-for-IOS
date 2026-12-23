@@ -355,7 +355,7 @@ struct AppDetailView: View {
                     HStack {
                         Text("Update")
                         Spacer()
-                        Label("Available", systemImage: "arrow.up.circle.fill")
+                        InlineLabel("Available", systemImage: "arrow.up.circle.fill")
                             .foregroundStyle(.blue).font(.subheadline)
                     }
                 }
@@ -367,6 +367,7 @@ struct AppDetailView: View {
         .errorAlert(Bindable(vm).actionError)
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
+        .tightTop()
         .confirmationDialog(
             pendingAction == "stop" ? "Stop \(app.name)?" : "Restart \(app.name)?",
             isPresented: $showConfirm,
@@ -409,7 +410,7 @@ private struct ServiceRow: View {
                         .font(.caption)
                         .foregroundStyle(service.state == .running ? Color.green : Color.secondary)
                     if service.startOnBoot {
-                        Label("Auto-start", systemImage: "bolt.fill")
+                        InlineLabel("Auto-start", systemImage: "bolt.fill")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                 }
@@ -505,11 +506,11 @@ private struct VMRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(vm.name).font(.body.weight(.medium))
                 HStack(spacing: 8) {
-                    Label("\(vm.cpuCount) vCPU", systemImage: "cpu")
+                    InlineLabel("\(vm.cpuCount) vCPU", systemImage: "cpu")
                         .font(.caption).foregroundStyle(.secondary)
-                    Label(vm.formattedMemory, systemImage: "memorychip")
+                    InlineLabel(vm.formattedMemory, systemImage: "memorychip")
                         .font(.caption).foregroundStyle(.secondary)
-                    if vm.status.isRunning {
+                    if vm.status.isRunning, vm.uptime != nil {
                         Text(vm.formattedUptime)
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.green)
@@ -596,7 +597,7 @@ struct VMDetailView: View {
                             Text(virtualMachine.status.label)
                                 .font(.subheadline).foregroundStyle(virtualMachine.status.color)
                         }
-                        if virtualMachine.status.isRunning {
+                        if virtualMachine.status.isRunning, virtualMachine.uptime != nil {
                             Text("Up \(virtualMachine.formattedUptime)")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
@@ -663,6 +664,7 @@ struct VMDetailView: View {
         .errorAlert(Bindable(servicesVM).actionError)
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
+        .tightTop()
         .confirmationDialog(
             pendingAction == "stop" ? "Stop \(virtualMachine.name)?" : "Restart \(virtualMachine.name)?",
             isPresented: $showConfirm,
