@@ -76,6 +76,7 @@ struct VMDetailView: View {
                     if devices.contains(where: { DeviceKind.of($0) == .display && $0["attributes"].object?["web"]?.bool == true }) {
                         Button("Open Display", systemImage: "display") { openDisplay() }
                     }
+                    NavigationLink { ShellView(target: .virtualMachine(id: id, name: name)) } label: { Label("Serial Console", systemImage: "apple.terminal") }
                     Button("Pause", systemImage: "pause.fill") { run("vm.suspend", [id], done: "Paused") }.requires("vm.suspend")
                     Button("Restart", systemImage: "arrow.clockwise") {
                         confirm("Restart", ["It is asked to shut down, and switched off if it has not after its time limit.", "Then it starts again."]) { run("vm.restart", [id], isJob: true, done: "Restarted") }

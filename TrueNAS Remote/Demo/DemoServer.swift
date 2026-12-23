@@ -484,7 +484,12 @@ nonisolated enum DemoServer {
             if String(data: params ?? Data(), encoding: .utf8)?.contains("\"FILE\"") == true {
                 return firstArgument(params) as? String == "/mnt/tank/media" ? [["name": "installer.iso", "type": "FILE"]] : []
             }
-            return (folders[firstArgument(params) as? String ?? ""] ?? []).map { ["name": $0, "type": "DIRECTORY"] }
+            let here = firstArgument(params) as? String ?? ""
+            let files = here == "/mnt/tank/media" ? [["name": "installer.iso", "type": "FILE", "size": 734_003_200, "mode": 0o100644, "uid": 1000, "gid": 1000, "acl": false],
+                                                     ["name": ".hidden", "type": "FILE", "size": 12, "mode": 0o100600, "uid": 0, "gid": 0, "acl": false]] as [[String: Any]] : []
+            let isFiltered = String(data: params ?? Data(), encoding: .utf8)?.contains("DIRECTORY") == true
+            return (folders[here] ?? []).map { ["name": $0, "type": "DIRECTORY", "size": 4096, "mode": 0o040755] as [String: Any] } + (isFiltered ? [] : files)
+        case "filesystem.put": return startJob(seconds: 1)
         case "sharing.nfs.query":
             let export: [String: Any] = [
                 "id": 1, "path": "/mnt/tank/media", "aliases": [String](), "comment": "", "networks": ["192.0.2.0/24"], "hosts": [String](),
@@ -859,6 +864,9 @@ nonisolated enum DemoServer {
             jobLock.withLock { _ = exportedPools.remove(String(guid.dropFirst(5))) }
             return startJob(seconds: 1)
         case "filesystem.stat":
+            if (firstArgument(params) as? String)?.hasSuffix(".iso") == true {
+                return ["mode": 0o100644, "size": 734_003_200, "mtime": 1_780_000_000.5, "uid": 1000, "gid": 1000, "user": "alex", "group": "family", "type": "FILE"] as [String: Any]
+            }
             return ["mode": 0o40755, "uid": 0, "gid": 0, "type": "DIRECTORY"]
         case "filesystem.getacl":
             // tank/media has an NFSv4 list, tank/work a POSIX one and the rest plain permissions.

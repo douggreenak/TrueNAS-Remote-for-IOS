@@ -25,6 +25,7 @@ struct ContainerDetailView: View {
                 else if state == .stopped {
                     Button("Start", systemImage: "play.fill") { run("container.start", [id], isJob: false, done: "Started") }.requires("container.start")
                 } else {
+                    if state == .running { NavigationLink { ShellView(target: .container(id: id, name: name)) } label: { Label("Shell", systemImage: "apple.terminal") } }
                     Button("Restart", systemImage: "arrow.clockwise") {
                         confirm("Restart", ["It is asked to shut down, and stopped if it has not after its time limit.", "Then it starts again."]) { restart() }
                     }

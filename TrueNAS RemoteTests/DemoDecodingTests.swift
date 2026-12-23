@@ -94,6 +94,85 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(GraphInfo.short("sda | Type: HDD"), "sda")
     }
 
+    private func screen(_ text: String, columns: Int = 10, rows: Int = 3) -> Terminal {
+        var terminal = Terminal(columns: columns, rows: rows)
+        terminal.feed(Data(text.utf8))
+        return terminal
+    }
+
+    func testTerminalWrapsScrollsAndRemembers() {
+        let terminal = screen("one\r\ntwo\r\nthree\r\nabcdefghijkl")
+        XCTAssertEqual(terminal.screen.map { String($0.map(\.character)) }, ["three     ", "abcdefghij", "kl        "])
+        XCTAssertEqual(terminal.history.count, 2)
+        XCTAssertEqual(terminal.cursor.column, 2)
+        XCTAssertEqual(terminal.text, "one\ntwo\nthree\nabcdefghij\nkl")
+    }
+
+    func testTerminalMovesErasesAndColors() {
+        var terminal = screen("hello\u{1B}[1;2Hxy\u{1B}[K\u{1B}[3;1H\u{1B}[1;38;5;196;44mZ\u{1B}[0m")
+        XCTAssertEqual(terminal.text, "hxy\n\nZ")
+        XCTAssertEqual(terminal.screen[2][0].style, .init(foreground: .index(196), background: .index(4), isBold: true))
+        terminal.feed(Data("\u{1B}[6n".utf8))
+        XCTAssertEqual(terminal.takeReplies(), Data("\u{1B}[3;2R".utf8))
+        XCTAssertTrue(terminal.takeReplies().isEmpty)
+        XCTAssertEqual(TerminalPalette.value(.index(196)), 0xFF0000)
+    }
+
+    func testTerminalKeepsTheShellBehindAnEditor() {
+        var terminal = screen("shell\u{1B}[?1049h\u{1B}[Heditor\u{1B}[2;3r\u{1B}[3;1Ha\nb")
+        XCTAssertEqual(terminal.screen[0].first?.character, "e", "Scrolling part of the screen leaves the rest")
+        XCTAssertTrue(terminal.history.isEmpty)
+        terminal.feed(Data("\u{1B}[?1049l".utf8))
+        XCTAssertEqual(terminal.text, "shell")
+        XCTAssertEqual(terminal.cursor.column, 5)
+    }
+
+    func testTerminalTakesSplitAndBrokenText() {
+        var terminal = Terminal(columns: 10, rows: 2)
+        for byte in Data("é─\u{1B}]0;title\u{7}\u{1B}(0q\u{1B}(Bq".utf8) { terminal.feed(Data([byte])) }
+        XCTAssertEqual(terminal.text, "é──q")
+        terminal.feed(Data([0xE2, 0x94, 0x41]))
+        XCTAssertEqual(terminal.text, "é──q\u{FFFD}A")
+    }
+
+    func testTerminalSurvivesAnything() {
+        var generator = SystemRandomNumberGenerator()
+        let letters = Array("\u{1B}[?;0123456789ABCDHJKLMPSTXrmhl@\r\n\t\u{8}xé".utf8)
+        for _ in 0..<200 {
+            var terminal = Terminal(columns: 7, rows: 4)
+            for _ in 0..<10 {
+                terminal.feed(Data((0..<60).map { _ in letters.randomElement(using: &generator)! }))
+                terminal.resize(columns: .random(in: 1...12), rows: .random(in: 1...8))
+                XCTAssertEqual(terminal.screen.count, terminal.rows)
+                XCTAssertTrue(terminal.screen.allSatisfy { $0.count == terminal.columns })
+            }
+        }
+    }
+
+    func testTerminalKeys() {
+        XCTAssertEqual(TerminalKey.control("c"), Data([3]))
+        XCTAssertNil(TerminalKey.control("1"))
+        XCTAssertEqual(TerminalKey.up.bytes(application: true), Data("\u{1B}OA".utf8))
+    }
+
+    func testLargeUploadIsWrittenLikeASmallOne() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "a \"b\".txt")
+        try Data("content".utf8).write(to: file)
+        let body = try await TrueNASNetworkManager.multipartFile(Data("{}".utf8), file: file, boundary: "x")
+        XCTAssertEqual(try Data(contentsOf: body), TrueNASNetworkManager.multipart(Data("{}".utf8), file: Data("content".utf8), filename: file.lastPathComponent, boundary: "x"))
+        try FileManager.default.removeItem(at: body)
+        try FileManager.default.removeItem(at: file)
+    }
+
+    @MainActor
+    func testFileNamesAndPermissions() throws {
+        XCTAssertFalse(FilesView.isName("a/b"))
+        XCTAssertFalse(FilesView.isName(".."))
+        XCTAssertTrue(FilesView.isName("New folder"))
+        let file = try JSONDecoder().decode(ServerFile.self, from: Data(#"{"name": "a", "type": "FILE", "mode": 33188}"#.utf8))
+        XCTAssertEqual(file.permissions, "rw-r--r--")
+    }
+
     func testUploadPutsTheDescriptionFirst() throws {
         let body = TrueNASNetworkManager.multipart(Data(#"{"method":"config.upload"}"#.utf8), file: Data("DB".utf8), filename: "my\"\r\nX: file.db", boundary: "B")
         XCTAssertEqual(String(data: body, encoding: .utf8),

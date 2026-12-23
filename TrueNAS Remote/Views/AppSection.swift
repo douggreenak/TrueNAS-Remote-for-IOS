@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The parts of the app, named and grouped as in the TrueNAS web interface.
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    case dashboard, storage, datasets, shares, dataProtection, network
+    case dashboard, storage, datasets, files, shares, dataProtection, network, shell
     case credentials, apps, vms, containers, services, reporting, system, settings
 
     var id: Self { self }
@@ -12,6 +12,8 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .dashboard:      "Dashboard"
         case .storage:        "Storage"
         case .datasets:       "Datasets"
+        case .files:          "Files"
+        case .shell:          "Shell"
         case .shares:         "Shares"
         case .dataProtection: "Data Protection"
         case .network:        "Network"
@@ -31,6 +33,8 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .dashboard:      "gauge.with.dots.needle.bottom.50percent"
         case .storage:        "externaldrive.fill"
         case .datasets:       "square.stack.3d.up.fill"
+        case .files:          "folder.fill"
+        case .shell:          "apple.terminal.fill"
         case .shares:         "folder.fill.badge.person.crop"
         case .dataProtection: "shield.checkered"
         case .network:        "network"
@@ -49,9 +53,9 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     static let phoneTabs: [AppSection] = [.dashboard, .storage, .shares, .apps]
 
     static let groups: [(title: String, sections: [AppSection])] = [
-        ("Data",      [.storage, .datasets, .shares, .dataProtection]),
+        ("Data",      [.storage, .datasets, .files, .shares, .dataProtection]),
         ("Workloads", [.apps, .vms, .containers]),
-        ("System",    [.network, .credentials, .services, .reporting, .system]),
+        ("System",    [.network, .credentials, .services, .reporting, .system, .shell]),
         ("This App",  [.settings]),
     ]
 
@@ -60,6 +64,8 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .dashboard:      DashboardView()
         case .storage:        StorageRootView(title: title, shown: [0, 1])
         case .datasets:       StorageRootView(title: title, shown: [2])
+        case .files:          FilesView()
+        case .shell:          ShellView(target: .server)
         case .shares:         SharesView()
         case .dataProtection: DataProtectionView()
         case .network:        NetworkView()

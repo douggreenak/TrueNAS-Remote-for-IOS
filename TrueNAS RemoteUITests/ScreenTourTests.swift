@@ -976,7 +976,7 @@ final class ScreenTourTests: XCTestCase {
         let app = launchDemo()
         open("Apps", in: app)
         app.staticTexts["jellyfin"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["12%"].waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["CPU, 12%"].waitForExistence(timeout: 15), app.debugDescription)
         attach("AppDetail", app)
         app.buttons["Upgrade"].tap()
         XCTAssertTrue(app.navigationBars["Upgrade jellyfin"].waitForExistence(timeout: 10), app.debugDescription)
@@ -1061,7 +1061,7 @@ final class ScreenTourTests: XCTestCase {
         let app = launchDemo()
         open("Containers", in: app)
         app.staticTexts["pihole"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["4%"].waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["CPU, 4%"].waitForExistence(timeout: 15), app.debugDescription)
         attach("ContainerDetail", app)
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["Manage Containers"].tap()
@@ -1251,7 +1251,7 @@ final class ScreenTourTests: XCTestCase {
         XCTAssertTrue(first.waitForExistence(timeout: 10), app.debugDescription)
         attach("AuditLog", app)
         first.tap()
-        XCTAssertTrue(app.staticTexts["192.0.2.50"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Address, 192.0.2.50"].waitForExistence(timeout: 10), app.debugDescription)
         attach("AuditEntry", app)
         app.navigationBars.buttons.firstMatch.tap()
         open("Reporting", in: app)
@@ -1277,6 +1277,37 @@ final class ScreenTourTests: XCTestCase {
             attach(name.replacingOccurrences(of: " ", with: ""), app)
             app.navigationBars.buttons.firstMatch.tap()
         }
+    }
+
+    @MainActor
+    func testShell() {
+        let app = launchDemo()
+        open("Shell", in: app)
+        let terminal = app.descendants(matching: .any)["terminal"].firstMatch
+        XCTAssertTrue(terminal.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        app.typeText("pools\n")
+        let shows = expectation(for: NSPredicate(format: "value CONTAINS 'ONLINE'"), evaluatedWith: terminal)
+        wait(for: [shows], timeout: 10)
+        attach("Shell", app)
+        app.typeText("exit\n")
+        XCTAssertTrue(app.buttons["Connect Again"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    @MainActor
+    func testFiles() {
+        let app = launchDemo()
+        open("Files", in: app)
+        for folder in ["tank", "media"] {
+            XCTAssertTrue(app.staticTexts[folder].waitForExistence(timeout: 10), app.debugDescription)
+            app.staticTexts[folder].tap()
+        }
+        XCTAssertTrue(app.staticTexts["installer.iso"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.staticTexts[".hidden"].exists)
+        attach("Files", app)
+        app.staticTexts["installer.iso"].tap()
+        XCTAssertTrue(app.staticTexts["Permissions, rw-r--r--"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("FileDetails", app)
     }
 
     @MainActor

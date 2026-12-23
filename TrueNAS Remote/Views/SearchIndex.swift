@@ -44,6 +44,8 @@ struct SearchEntry: Identifiable, Hashable {
         .init(title: "Virtual Machines", section: .vms, keywords: "vm kvm guest windows iso display create"),
         .init(title: "Containers", section: .containers, keywords: "lxc instances incus jail images create"),
         .init(title: "Services", section: .services, keywords: "ssh ftp ups snmp smb nfs start on boot daemon"),
+        .init(title: "Files", section: .files, keywords: "browse upload download folder path"),
+        .init(title: "Shell", section: .shell, keywords: "terminal console command line ssh"),
         .init(title: "Reporting", section: .reporting, keywords: "graphs charts cpu load memory network disk arc temperature history"),
         .init(title: "Alerts", section: .system, tab: 0, keywords: "warnings critical notifications"),
         .init(title: "Boot Environments", section: .system, tab: 1, keywords: "rollback upgrade activate"),

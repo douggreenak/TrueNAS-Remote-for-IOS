@@ -56,6 +56,11 @@ struct AppLogView: View {
         .navigationTitle(container.serviceName)
         .toolbarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .primaryAction) { ShareLink(item: lines.joined(separator: "\n")) } }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                if container.state == "running" { NavigationLink { ShellView(target: .app(name: appID, container: container.id)) } label: { Label("Shell", systemImage: "apple.terminal") } }
+            }
+        }
         .task(id: ServerEvents.shared.connections) {
             lines = []
             let arguments = try? JSONSerialization.data(withJSONObject: ["app_name": appID, "container_id": container.id, "tail_lines": 500] as [String: Any])
