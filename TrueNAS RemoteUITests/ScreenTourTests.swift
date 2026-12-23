@@ -663,6 +663,42 @@ final class ScreenTourTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Share Access"].waitForNonExistence(timeout: 10))
     }
 
+    @MainActor
+    func testNFSExports() {
+        let app = launchDemo()
+        open("Shares", in: app)
+        hittable("NFS", in: app)?.tap()
+        let row = app.staticTexts["/mnt/tank/media"].firstMatch
+        app.buttons["Manage NFS"].tap()
+        app.buttons["NFS Settings"].tap()
+        let settings = app.navigationBars["NFS Settings"]
+        XCTAssertTrue(app.switches["NFSv4"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(settings.buttons["Save"].isEnabled)
+        app.switches["NFSv3"].switches.firstMatch.tap()
+        XCTAssertTrue(settings.buttons["Save"].isEnabled)
+        attach("NFSSettings", app)
+        settings.buttons["Save"].tap()
+        XCTAssertTrue(settings.waitForNonExistence(timeout: 10), app.debugDescription)
+        sleep(1)
+
+        app.buttons["Manage NFS"].tap()
+        app.buttons["Connected Clients"].tap()
+        XCTAssertTrue(app.staticTexts["192.0.2.61"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("NFSClients", app)
+        app.navigationBars["NFS Clients"].buttons.firstMatch.tap()
+
+        XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons.containing(NSPredicate(format: "label CONTAINS '192.0.2.0/24'")).firstMatch.tap()
+        let edit = app.buttons["Edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 10), app.debugDescription)
+        attach("NFSExport", app)
+        edit.tap()
+        XCTAssertTrue(app.navigationBars["Edit Export"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("NFSForm", app)
+        app.navigationBars["Edit Export"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Edit Export"].waitForNonExistence(timeout: 10))
+    }
+
     // MARK: - Every page, for looking at
 
     @MainActor

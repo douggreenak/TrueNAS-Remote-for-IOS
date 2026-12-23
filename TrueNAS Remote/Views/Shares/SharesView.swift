@@ -59,6 +59,13 @@ struct SharesView: View {
                     if vm.isLoading { ProgressView().controlSize(.small) }
                 }
                 ToolbarItem(placement: .primaryAction) {
+                    if segment == 1 {
+                        Menu("Manage NFS", systemImage: "ellipsis") {
+                            Button("Add Export", systemImage: "plus") { isAdding = true }.requires("sharing.nfs.create")
+                            Button("Connected Clients", systemImage: "desktopcomputer") { showsSessions = true }.requires("nfs.get_nfs3_clients")
+                            Button("NFS Settings", systemImage: "gearshape") { isConfiguring = true }.requires("nfs.update")
+                        }
+                    }
                     if segment == 0 {
                         Menu("Manage SMB", systemImage: "ellipsis") {
                             Button("Add Share", systemImage: "plus") { isAdding = true }.requires("sharing.smb.create")
@@ -69,9 +76,9 @@ struct SharesView: View {
                 }
             }
             .task { await vm.refresh() }
-            .sheet(isPresented: $isAdding) { SMBShareForm(share: nil, vm: vm) }
-            .sheet(isPresented: $isConfiguring) { SMBServiceForm() }
-            .navigationDestination(isPresented: $showsSessions) { SMBSessionsView() }
+            .sheet(isPresented: $isAdding) { if segment == 0 { SMBShareForm(share: nil, vm: vm) } else { NFSShareForm(share: nil, vm: vm) } }
+            .sheet(isPresented: $isConfiguring) { if segment == 0 { SMBServiceForm() } else { NFSServiceForm() } }
+            .navigationDestination(isPresented: $showsSessions) { if segment == 0 { SMBSessionsView() } else { NFSClientsView() } }
             .errorAlert(Bindable(vm).errorMessage)
     }
 
@@ -122,7 +129,7 @@ struct SharesView: View {
                  searchText: { [$0.path, $0.comment, $0.networksDisplay] },
                  sorts: [.text("Path") { $0.path }],
                  refresh: { await vm.refresh(force: true) }) { share in
-            NFSShareRow(share: share)
+            NavigationLink { NFSShareDetailView(id: share.id) } label: { NFSShareRow(share: share) }
         }
     }
 
@@ -212,14 +219,10 @@ private struct NFSShareRow: View {
                 if !share.comment.isEmpty {
                     Text(share.comment).font(.caption).foregroundStyle(.secondary)
                 }
-                HStack(spacing: 8) {
-                    ForEach(share.networks, id: \.self) { net in
-                        Text(net).font(.caption2.monospaced()).foregroundStyle(.secondary)
-                    }
-                }
+                Text(share.networksDisplay).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(2)
                 WrappingRow(spacing: 8) {
                     if share.readOnly { Tag("Read-only", color: .orange) }
-                    if share.alldirs  { Tag("All dirs",  color: .blue) }
+                    if !share.enabled { Tag("Disabled", color: .gray) }
                     if !share.mapallUser.isEmpty {
                         Tag("mapall:\(share.mapallUser)", color: .purple)
                     }

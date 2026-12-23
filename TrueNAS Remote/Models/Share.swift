@@ -32,20 +32,21 @@ struct SMBShare: Identifiable {
 
 // MARK: - NFS Share
 struct NFSShare: Identifiable {
-    let id: Int
-    let path: String
-    var enabled: Bool
-    var comment: String
-    var networks: [String]   // e.g. ["192.168.1.0/24"]
-    var hosts: [String]
-    var mapallUser: String
-    var mapallGroup: String
-    var readOnly: Bool
-    var alldirs: Bool
+    /// Everything the server knows about it, under the server's names.
+    let settings: Draft
+
+    var id: Int { Int(settings["id"].int ?? 0) }
+    var path: String { settings.text("path") }
+    var enabled: Bool { settings["enabled"].bool ?? true }
+    var comment: String { settings.text("comment") }
+    var networks: [String] { settings.strings("networks") }
+    var hosts: [String] { settings.strings("hosts") }
+    var mapallUser: String { settings.text("mapall_user") }
+    var readOnly: Bool { settings.bool("ro") }
+    var isLocked: Bool { settings.bool("locked") }
 
     var networksDisplay: String {
-        networks.isEmpty ? (hosts.isEmpty ? "Everyone" : hosts.joined(separator: ", "))
-                         : networks.joined(separator: ", ")
+        networks.isEmpty && hosts.isEmpty ? "Everyone" : (networks + hosts).joined(separator: ", ")
     }
 }
 

@@ -267,82 +267,41 @@ struct SMBSessionsView: View {
 // MARK: - Service settings
 
 struct SMBServiceForm: View {
-    @State private var draft = Draft()
-    @State private var original: Draft?
-    @State private var problem: String?
-    @State private var addresses: [String] = []
-
     var body: some View {
-        ServerForm(title: "SMB Settings", submitLabel: "Save",
-                   shownFields: ["netbiosname", "workgroup", "description", "guest", "admin_group", "encryption"],
-                   canSubmit: original.map { !draft.changes(from: $0).isEmpty } ?? false, isLong: true) {
-            guard let original else { return }
-            try await TrueNASNetworkManager.shared.updateConfig("smb.update", draft.changes(from: original))
-            Notices.shared.show("SMB settings saved")
-        } fields: { errors in
-            if let problem {
-                Section { Text(problem).foregroundStyle(.red) }
-            } else if original == nil {
-                Section { ProgressView() }
-            } else {
-                Section {
-                    field("Server name", "netbiosname", errors)
-                    field("Workgroup", "workgroup", errors)
-                    field("Description", "description", errors)
-                }
-                StringListSection(title: "Other Names", prompt: "Name", items: $draft.strings("netbiosalias"))
-                Section {
-                    if draft.has("minimum_protocol") {
-                        Picker("Oldest protocol", selection: $draft.text("minimum_protocol")) {
-                            Text("SMB 1 (insecure)").tag("SMB1"); Text("SMB 2").tag("SMB2"); Text("SMB 3").tag("SMB3")
-                        }
-                    } else {
-                        Toggle("Allow SMB 1 (insecure)", isOn: $draft.bool("enable_smb1"))
-                    }
-                    ValidatedField(key: "encryption", errors: errors) {
-                        Picker("Encryption", selection: $draft.text("encryption")) {
-                            Text("Default").tag("DEFAULT"); Text("If the client asks").tag("NEGOTIATE")
-                            Text("If the client can").tag("DESIRED"); Text("Required").tag("REQUIRED")
-                        }
-                    }
-                    Toggle("NTLMv1 sign-in (insecure)", isOn: $draft.bool("ntlmv1_auth"))
-                } header: { Text("Security") }
-                Section {
-                    Toggle("Apple extensions", isOn: $draft.bool("aapl_extensions"))
-                    Toggle("Multichannel", isOn: $draft.bool("multichannel"))
-                    Toggle("Local master browser", isOn: $draft.bool("localmaster"))
-                } footer: { Text("Time Machine and Final Cut Pro shares need the Apple extensions.") }
-                Section("Accounts") {
-                    field("Guest account", "guest", errors)
-                    field("Administrators group", "admin_group", errors, emptyAsNull: true)
-                }
-                if !addresses.isEmpty {
-                    Section {
-                        ForEach(addresses, id: \.self) { address in
-                            Toggle(address, isOn: Binding(get: { draft.strings("bindip").contains(address) }, set: { on in
-                                draft["bindip"] = .array((draft.strings("bindip").filter { $0 != address } + (on ? [address] : [])).map(JSONValue.string))
-                            }))
-                        }
-                    } header: { Text("Addresses") } footer: { Text("SMB answers on every address when none is chosen.") }
-                }
+        ConfigForm(title: "SMB Settings", service: "smb",
+                   shownFields: ["netbiosname", "workgroup", "description", "guest", "admin_group", "encryption"]) { $draft, errors in
+            Section {
+                TextSetting(title: "Server name", key: "netbiosname", draft: $draft, errors: errors)
+                TextSetting(title: "Workgroup", key: "workgroup", draft: $draft, errors: errors)
+                TextSetting(title: "Description", key: "description", draft: $draft, errors: errors)
             }
-        }
-        .task {
-            let network = TrueNASNetworkManager.shared
-            do {
-                draft = try await network.fetchDraft("smb.config")
-                original = draft
-                addresses = ((try? await network.fetchDraft("smb.bindip_choices"))?.values.keys.sorted() ?? [])
-            } catch { problem = error.localizedDescription }
-        }
-    }
-
-    private func field(_ title: String, _ key: String, _ errors: FormErrors, emptyAsNull: Bool = false) -> some View {
-        ValidatedField(key: key, errors: errors) {
-            LabeledContent(title) {
-                TextField("None", text: $draft.text(key, emptyAsNull: emptyAsNull))
-                    .multilineTextAlignment(.trailing).autocorrectionDisabled().textInputAutocapitalization(.never)
+            StringListSection(title: "Other Names", prompt: "Name", items: $draft.strings("netbiosalias"))
+            Section("Security") {
+                if draft.has("minimum_protocol") {
+                    Picker("Oldest protocol", selection: $draft.text("minimum_protocol")) {
+                        Text("SMB 1 (insecure)").tag("SMB1"); Text("SMB 2").tag("SMB2"); Text("SMB 3").tag("SMB3")
+                    }
+                } else {
+                    Toggle("Allow SMB 1 (insecure)", isOn: $draft.bool("enable_smb1"))
+                }
+                ValidatedField(key: "encryption", errors: errors) {
+                    Picker("Encryption", selection: $draft.text("encryption")) {
+                        Text("Default").tag("DEFAULT"); Text("If the client asks").tag("NEGOTIATE")
+                        Text("If the client can").tag("DESIRED"); Text("Required").tag("REQUIRED")
+                    }
+                }
+                Toggle("NTLMv1 sign-in (insecure)", isOn: $draft.bool("ntlmv1_auth"))
             }
+            Section {
+                Toggle("Apple extensions", isOn: $draft.bool("aapl_extensions"))
+                Toggle("Multichannel", isOn: $draft.bool("multichannel"))
+                Toggle("Local master browser", isOn: $draft.bool("localmaster"))
+            } footer: { Text("Time Machine and Final Cut Pro shares need the Apple extensions.") }
+            Section("Accounts") {
+                TextSetting(title: "Guest account", key: "guest", draft: $draft, errors: errors)
+                TextSetting(title: "Administrators group", key: "admin_group", draft: $draft, errors: errors, emptyAsNull: true)
+            }
+            BindAddressSection(service: "smb", draft: $draft)
         }
     }
 }
