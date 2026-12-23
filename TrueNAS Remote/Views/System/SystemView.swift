@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SystemView: View {
+    @State private var pending: PendingAction?
     @Environment(SystemViewModel.self)     private var vm
     @Environment(DashboardViewModel.self)  private var dashboard
     @Environment(SettingsViewModel.self)   private var settings
@@ -37,6 +38,7 @@ struct SystemView: View {
             }
             .navigationTitle("System")
             .loadFailures(vm.failures)
+            .confirmation($pending)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -179,7 +181,11 @@ struct SystemView: View {
                 List(vm.bootEnvironments) { env in
                     BootEnvRow(env: env,
                                isActivating: vm.activatingEnvID == env.id) {
-                        Task { await vm.activateBootEnv(env) }
+                        pending = PendingAction(
+                            title: "Activate", target: env.name,
+                            effects: ["The system starts from this boot environment at the next reboot.",
+                                      "Settings changed since it was created do not carry back."],
+                            button: "Activate at Next Boot") { Task { await vm.activateBootEnv(env) } }
                     }
                     .compactListRow(isCompactMode)
                 }
