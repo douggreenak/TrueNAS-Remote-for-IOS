@@ -73,7 +73,7 @@ struct SystemView: View {
             .navigationTitle(title)
             .onChange(of: segment) { _, new in builtSegments.insert(new) }
             .opensRequestedTab(title: title, shown: shown, segment: $segment)
-            .loadFailures(vm.failures, shownInPlace: ["alerts", "boot environments", "certificates", "the audit log"])
+            .loadFailures(vm.failures, shownInPlace: ["alerts", "boot environments"])
             .accessNotice("alert.dismiss", "boot.environment.activate")
             .confirmation($pending)
             .toolbarTitleDisplayMode(.inline)
@@ -130,10 +130,10 @@ struct SystemView: View {
                 usersView.opacity(segment == 2 ? 1 : 0).allowsHitTesting(segment == 2)
             }
             if builtSegments.contains(3) {
-                certsView.opacity(segment == 3 ? 1 : 0).allowsHitTesting(segment == 3)
+                CertificatesView().opacity(segment == 3 ? 1 : 0).allowsHitTesting(segment == 3)
             }
             if builtSegments.contains(4) {
-                auditView.opacity(segment == 4 ? 1 : 0).allowsHitTesting(segment == 4)
+                AuditLogView().opacity(segment == 4 ? 1 : 0).allowsHitTesting(segment == 4)
             }
             if builtSegments.contains(5) {
                 UpdatePage().opacity(segment == 5 ? 1 : 0).allowsHitTesting(segment == 5)
@@ -233,23 +233,6 @@ struct SystemView: View {
             }
         }
     }
-
-    // MARK: - Certificates
-    private var certsView: some View {
-        ItemList(items: vm.certificates, failures: vm.failures, section: "certificates",
-                 empty: EmptyText("No Certificates", icon: "lock.shield", detail: "No certificates installed."),
-                 searchText: { [$0.name, $0.commonName, $0.issuer] + $0.san },
-                 sorts: [.text("Name") { $0.name },
-                         SortOption(name: "Expires First") { ($0.until ?? .distantFuture) < ($1.until ?? .distantFuture) }],
-                 refresh: { await vm.refresh(force: true) }) { cert in
-            CertRow(cert: cert)
-        }
-    }
-
-    // MARK: - Audit Log
-    private var auditView: some View {
-        AuditLogView(entries: vm.auditLog, failures: vm.failures) { await vm.refresh(force: true) }
-    }
 }
 
 // MARK: - User Row
@@ -312,152 +295,6 @@ private struct GroupRow: View {
             Text(verbatim: "GID \(group.id)").font(.caption2.monospaced()).foregroundStyle(.secondary).fixedSize()
         }
         .padding(.vertical, isCompactMode ? 0 : 2)
-    }
-}
-
-// MARK: - Certificate Row
-private struct CertRow: View {
-    let cert: Certificate
-    @Environment(\.isCompactMode) private var isCompactMode
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "lock.shield.fill").foregroundStyle(cert.expiryColor).frame(width: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(cert.name).font(.body.weight(.medium))
-                Text(cert.commonName).font(.caption).foregroundStyle(.secondary)
-                HStack(spacing: 8) {
-                    Text(cert.keyType + " \(cert.keyLength)-bit")
-                        .font(.caption2).foregroundStyle(.secondary)
-                    if !cert.issuer.isEmpty && cert.issuer != "—" {
-                        Text(cert.issuer).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
-            }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(cert.expiryLabel)
-                    .font(.caption.bold())
-                    .foregroundStyle(cert.expiryColor)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(cert.expiryColor.opacity(0.1), in: Capsule())
-                if let until = cert.until {
-                    Text(until, format: .dateTime.month(.abbreviated).day().year())
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
-            }
-        }
-        .padding(.vertical, isCompactMode ? 0 : 2)
-    }
-}
-
-// MARK: - Audit Row
-private struct AuditRow: View {
-    let entry: AuditEntry
-    @Environment(\.isCompactMode) private var isCompactMode
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: entry.statusIcon)
-                .foregroundStyle(entry.statusColor)
-                .frame(width: 20)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(entry.event).font(.subheadline.weight(.medium))
-                    Text(entry.service).font(.caption2.bold())
-                        .padding(.horizontal, 5).padding(.vertical, 2)
-                        .background(Color.secondary.opacity(0.12), in: Capsule())
-                }
-                HStack(spacing: 8) {
-                    Text(entry.username).font(.caption).foregroundStyle(.secondary)
-                    // Only apply monospace for real IP addresses, not placeholder "—"
-                    if entry.address == "—" {
-                        Text(entry.address).font(.caption).foregroundStyle(.tertiary)
-                    } else {
-                        Text(entry.address).font(.caption.monospaced()).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            Spacer()
-            Text(entry.relativeTime).font(.caption2).foregroundStyle(.secondary)
-        }
-        .padding(.vertical, isCompactMode ? 0 : 2)
-    }
-}
-
-// MARK: - Searchable Audit Log View
-private struct AuditLogView: View {
-    let entries: [AuditEntry]
-    let failures: LoadFailures
-    let onRefresh: () async -> Void
-    @State private var searchText = ""
-    @State private var filterService = "All"
-    @Environment(\.isCompactMode) private var isCompactMode
-
-    init(entries: [AuditEntry], failures: LoadFailures, _ onRefresh: @escaping () async -> Void) {
-        self.entries   = entries
-        self.failures  = failures
-        self.onRefresh = onRefresh
-    }
-
-    private var services: [String] {
-        ["All"] + Array(Set(entries.map(\.service))).sorted()
-    }
-
-    private var filtered: [AuditEntry] {
-        entries.filter { entry in
-            let matchesSearch = matches(searchText, in: [entry.username, entry.event, entry.address])
-            let matchesService = filterService == "All" || entry.service == filterService
-            return matchesSearch && matchesService
-        }
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ListSearchBar(text: $searchText, prompt: "Search the audit log")
-            // Service filter chips — above the list, no Section wrapper
-            if services.count > 2 {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(services, id: \.self) { svc in
-                            Button {
-                                filterService = svc
-                            } label: {
-                                Text(svc)
-                                    .font(.caption.weight(filterService == svc ? .semibold : .regular))
-                                    .foregroundStyle(filterService == svc ? .white : .primary)
-                                    .padding(.horizontal, 10).padding(.vertical, 6)
-                                    .background(filterService == svc ? Color.accentColor : Color.secondary.opacity(0.15),
-                                                in: Capsule())
-                            }
-                        }
-                    }
-                    .padding(.horizontal)
-                    .padding(.vertical, 8)
-                }
-                Divider()
-            }
-
-            ListState(isEmpty: entries.isEmpty, failures: failures, sections: ["the audit log"],
-                      empty: EmptyText("No Events", icon: "doc.text.magnifyingglass",
-                                       detail: "Nothing has been recorded in the audit log."),
-                      refresh: onRefresh) {
-                List {
-                    Section(filtered.count == entries.count
-                            ? "\(filtered.count) events"
-                            : "\(filtered.count) of \(entries.count) events") {
-                        if filtered.isEmpty {
-                            ContentUnavailableView.search(text: searchText)
-                        } else {
-                            ForEach(filtered) { entry in
-                                AuditRow(entry: entry)
-                                    .compactListRow(isCompactMode)
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

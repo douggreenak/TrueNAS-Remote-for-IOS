@@ -1141,6 +1141,11 @@ private extension View {
                     AxisGridLine()
                     AxisValueLabel(format: .dateTime.weekday(.abbreviated))
                 }
+            case .month, .year:
+                AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+                    AxisGridLine()
+                    AxisValueLabel(format: range == .year ? .dateTime.month(.abbreviated) : .dateTime.month(.abbreviated).day())
+                }
             }
         }
     }

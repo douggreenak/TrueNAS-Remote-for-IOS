@@ -768,14 +768,43 @@ nonisolated enum DemoServer {
         case "api_key.query": return [Self.apiKey]
         case "api_key.create", "api_key.update": return Self.apiKey.merging(["key": "7-demo-key-not-real"]) { $1 }
         case "certificate.query":
-            return [["id": 1, "name": "demo-cert", "common": "demo-nas.example.test", "issuer": "Demo CA",
-                     "san": ["DNS:demo-nas.example.test"], "key_type": "RSA", "key_length": 2048,
-                     "from": certificateDate(daysFromNow: -78), "until": certificateDate(daysFromNow: 12)]]
+            let pem = "-----BEGIN DEMO-----\nnot a real one\n-----END DEMO-----\n"
+            let certificate: [String: Any] = ["id": 1, "name": "demo-cert", "common": "demo-nas.example.test", "issuer": "Demo CA", "cert_type_CSR": false, "acme": NSNull(), "digest_algorithm": "SHA256",
+                     "san": ["DNS:demo-nas.example.test"], "key_type": "RSA", "key_length": 2048, "certificate": pem, "privatekey": pem, "add_to_trusted_store": false, "fingerprint": "AA:BB:CC:DD",
+                     "from": certificateDate(daysFromNow: -78), "until": certificateDate(daysFromNow: 12)]
+            let request: [String: Any] = ["id": 2, "name": "demo-request", "common": "nas.example.test", "issuer": NSNull(), "cert_type_CSR": true, "acme": NSNull(), "digest_algorithm": "SHA256",
+                     "san": ["files.example.test"], "key_type": "EC", "key_length": 384, "CSR": pem, "privatekey": pem, "add_to_trusted_store": false, "from": NSNull(), "until": NSNull()]
+            return wantsOne(params) ? certificate : [certificate, request]
+        case "certificate.create", "certificate.update", "certificate.delete": return startJob(seconds: 1)
+        case "certificate.country_choices": return ["US": "United States", "DE": "Germany"]
+        case "certificate.ec_curve_choices": return ["SECP256R1": "SECP256R1", "SECP384R1": "SECP384R1"]
+        case "certificate.acme_server_choices":
+            return ["https://acme-v02.api.letsencrypt.org/directory": "Let's Encrypt Production Directory", "https://acme-staging-v02.api.letsencrypt.org/directory": "Let's Encrypt Staging Directory"]
+        case "acme.dns.authenticator.query": return [["id": 1, "name": "Our domains", "attributes": ["authenticator": "cloudflare", "api_token": "demo"]] as [String: Any]]
         case "audit.query":
-            return (1...5).map { i in
-                ["audit_id": "audit-\(i)", "timestamp": date(Double(i)), "username": "alex", "service": "MIDDLEWARE",
-                 "event": "AUTHENTICATION", "success": i != 3, "address": "192.0.2.50"] as [String: Any]
+            let options = (firstArgument(params) as? [String: Any])?["query-options"] as? [String: Any]
+            let offset = options?["offset"] as? Int ?? 0, limit = options?["limit"] as? Int ?? 100
+            guard offset < 120 else { return [Any]() }
+            return (offset + 1...min(offset + limit, 120)).map { i in
+                ["audit_id": "audit-\(i)", "timestamp": date(Double(i)), "username": "alex", "service": "MIDDLEWARE", "event_data": ["credentials": "LOGIN_PASSWORD", "error": NSNull()] as [String: Any],
+                 "event": i % 4 == 0 ? "METHOD_CALL" : "AUTHENTICATION", "success": i != 3, "address": "192.0.2.50"] as [String: Any]
             }
+        case "audit.config": return ["id": 1, "retention": 7, "reservation": 0, "quota": 0, "quota_fill_warning": 75, "quota_fill_critical": 95, "space": ["used": 40_000_000]] as [String: Any]
+        case "audit.export": return startJob(seconds: 1, result: "/audit/reports/alex/demo.csv.tar.gz")
+        case "reporting.graphs":
+            return [["name": "cpu", "title": "CPU Usage", "vertical_label": "%CPU", "identifiers": NSNull()], ["name": "processes", "title": "System Active Processes", "vertical_label": "Processes", "identifiers": NSNull()],
+                    ["name": "disk", "title": "Disk I/O ({identifier})", "vertical_label": "Kibibytes/s", "identifiers": ["sda | Type: HDD | Model: Demo", "sdb | Type: HDD | Model: Demo"]],
+                    ["name": "upsvoltage", "title": "UPS Voltage", "vertical_label": "Volts", "identifiers": [String]()]] as [[String: Any]]
+        case "reporting.exporters.query":
+            return [["id": 1, "name": "Graphite", "enabled": true, "attributes": ["exporter_type": "GRAPHITE", "destination_ip": "192.0.2.20", "destination_port": 2003, "prefix": "scale", "namespace": "nas", "update_every": 1,
+                     "buffer_on_failures": 10, "send_names_instead_of_ids": true, "matching_charts": "*"] as [String: Any]] as [String: Any]]
+        case "tn_connect.config": return ["id": 1, "enabled": true, "status": "CLAIM_TOKEN_MISSING", "status_reason": "Claim token is missing", "tier": NSNull()] as [String: Any]
+        case "truecommand.config": return ["id": 1, "enabled": false, "api_key": NSNull(), "status": "DISABLED", "status_reason": "TrueCommand service is disabled.", "remote_ip_address": NSNull()] as [String: Any]
+        case "truenas.license.info": return NSNull()
+        case "truenas.entitlements.info": return ["features": ["SUPPORT": ["entitled": true, "reason": "ENTITLED", "message": ""] as [String: Any]]]
+        case "support.is_available": return true
+        case "support.config": return ["id": 1, "enabled": false, "name": "", "title": "", "email": "", "phone": "", "secondary_name": "", "secondary_title": "", "secondary_email": "", "secondary_phone": ""] as [String: Any]
+        case "support.new_ticket": return startJob(seconds: 1)
 
         case "cloudsync.sync":
             return startJob(seconds: 60)

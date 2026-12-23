@@ -11,7 +11,7 @@ struct SystemSettingsView: View {
     @State private var isPreparingDebug = false
 
     private enum Sheet: String, Identifiable {
-        case email, web, place, console, syslog, kernel, sed, gpu, dataset, kmip, restart, shutDown
+        case trueCommand, email, web, place, console, syslog, kernel, sed, gpu, dataset, kmip, restart, shutDown
         var id: String { rawValue }
     }
 
@@ -47,6 +47,12 @@ struct SystemSettingsView: View {
                 row("Key Server (KMIP)", "key.horizontal", .kmip, "kmip.update")
                 row("Isolated GPUs", "square.stack.3d.up", .gpu, "system.advanced.update_gpu_pci_ids")
             }
+            Section("TrueNAS Services") {
+                NavigationLink { TrueNASConnectView() } label: { Label("TrueNAS Connect", systemImage: "link.icloud") }
+                row("TrueCommand", "command", .trueCommand, "truecommand.update")
+                NavigationLink { LicenseView() } label: { Label("License", systemImage: "checkmark.seal") }
+                NavigationLink { SupportView() } label: { Label("Support", systemImage: "questionmark.bubble") }
+            }
             Section("Server") {
                 Button { prepareDebug() } label: {
                     HStack {
@@ -62,6 +68,7 @@ struct SystemSettingsView: View {
         .listStyle(.insetGrouped)
         .sheet(item: $sheet, onDismiss: { Task { await load() } }) { sheet in
             switch sheet {
+            case .trueCommand: TrueCommandForm()
             case .email:    EmailForm()
             case .web:      WebInterfaceForm()
             case .place:    PlaceForm()

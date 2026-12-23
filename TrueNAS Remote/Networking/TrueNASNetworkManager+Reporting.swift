@@ -40,6 +40,10 @@ extension TrueNASNetworkManager {
         identifier: String? = nil,
         unit: String = "HOUR"
     ) async throws -> [ReportingSeries] {
+        try await fetchReporting(named: graph.rawValue, identifier: identifier, unit: unit)
+    }
+
+    func fetchReporting(named graph: String, identifier: String?, unit: String) async throws -> [ReportingSeries] {
 
         // ── Response ──────────────────────────────────────────────────────
         struct Response: Decodable {
@@ -78,7 +82,7 @@ extension TrueNASNetworkManager {
 
         // Build params: [[{"name": "cpu"}]] or [[{"name": "interface", "identifier": "em0"}]]
         // Omit "identifier" key entirely when nil (don't send "identifier": null)
-        var graphItem: [String: Any] = ["name": graph.rawValue]
+        var graphItem: [String: Any] = ["name": graph]
         if let id = identifier { graphItem["identifier"] = id }
         let params = try JSONSerialization.data(withJSONObject: [[graphItem], ["unit": unit]])
         let raw = try await call(method: "reporting.get_data", params: params)

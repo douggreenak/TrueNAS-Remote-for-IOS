@@ -154,6 +154,7 @@ extension TrueNASNetworkManager {
     }
 
     // MARK: - Certificates
+    /// Those a service can use, so not signing requests.
     func fetchCertificates() async throws -> [Certificate] {
         struct Raw: Decodable {
             let id: Int; let name: String
@@ -161,8 +162,9 @@ extension TrueNASNetworkManager {
             let issuer: String?; let san: [String]?
             let from: String?; let until: String?
             let keyType: String?; let keyLength: Int?
+            let certTypeCSR: Bool?
         }
-        return try await call(method: "certificate.query", as: [Raw].self).map { r in
+        return try await call(method: "certificate.query", as: [Raw].self).filter { $0.certTypeCSR != true }.map { r in
             Certificate(id: r.id, name: r.name,
                         commonName: r.common ?? r.name,
                         issuer: r.issuer ?? "—",
@@ -171,40 +173,6 @@ extension TrueNASNetworkManager {
                         until: r.until.flatMap(Certificate.date),
                         keyType: r.keyType ?? "RSA",
                         keyLength: r.keyLength ?? 2048)
-        }
-    }
-
-    // MARK: - Audit Log
-    func fetchAuditLog(limit: Int = 100) async throws -> [AuditEntry] {
-        struct AuditDate: Decodable {
-            let date: Date?
-            init(from decoder: Decoder) throws { date = try? decodeBSONDate(from: decoder) }
-        }
-        struct Raw: Decodable {
-            let auditId: String?
-            let timestamp: AuditDate?
-            let username: String?
-            let service: String?
-            let event: String?
-            let success: Bool?
-            let address: String?
-        }
-        // params: [{"query-options": {...}}]  — NOT [filters, options] (that format is rejected)
-        let params = try JSONSerialization.data(withJSONObject: [
-            ["query-options": ["limit": limit, "order_by": ["-message_timestamp"]]] as [String: Any]
-        ])
-        let raws = try await call(method: "audit.query", params: params, as: [Raw].self)
-        return raws.map { r in
-            AuditEntry(
-                id:        r.auditId ?? UUID().uuidString,
-                timestamp: r.timestamp?.date ?? Date(),
-                username:  r.username ?? "—",
-                service:   r.service  ?? "—",
-                event:     r.event    ?? "—",
-                success:   r.success  ?? true,
-                address:   r.address  ?? "—",
-                detail:    [:]
-            )
         }
     }
 }

@@ -7,8 +7,10 @@ class ReportingViewModel {
         case hour  = "HOUR"
         case day   = "DAY"
         case week  = "WEEK"
+        case month = "MONTH"
+        case year  = "YEAR"
         var label: String {
-            switch self { case .hour: return "1h"; case .day: return "24h"; case .week: return "7d" }
+            switch self { case .hour: return "1h"; case .day: return "24h"; case .week: return "7d"; case .month: return "30d"; case .year: return "1y" }
         }
     }
 

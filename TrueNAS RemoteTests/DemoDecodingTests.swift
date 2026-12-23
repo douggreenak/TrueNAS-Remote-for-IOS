@@ -45,7 +45,6 @@ final class DemoDecodingTests: XCTestCase {
         counts.append(try await network.fetchUsers().count)
         counts.append(try await network.fetchGroups().count)
         counts.append(try await network.fetchCertificates().count)
-        counts.append(try await network.fetchAuditLog().count)
         counts.append(try await network.fetchReporting(graph: .cpu).count)
         XCTAssertFalse(counts.contains(0), "A decoder returned nothing: \(counts)")
         _ = try await network.fetchNetworkConfig()
@@ -61,6 +60,38 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertTrue(telegram.isComplete(attributes))
         XCTAssertTrue(AlertServiceKind.all[0].isComplete(Draft(AlertServiceKind.all[0].blank)), "Email needs no address")
         XCTAssertEqual(AlertServiceKind.of("SNMPTrap")?.blank["community"], .null)
+    }
+
+    @MainActor
+    func testAuditFilterIsAppliedByTheServer() throws {
+        var filter = AuditFilter()
+        filter.user = "al"; filter.failuresOnly = true; filter.days = 1
+        let query = filter.query(offset: 100, now: Date(timeIntervalSince1970: 100_000))
+        let filters = try XCTUnwrap(query["query-filters"] as? [[Any]])
+        XCTAssertEqual(filters.map { $0[0] as? String }, ["username", "success", "message_timestamp"])
+        XCTAssertEqual(filters.last?.last as? Int, 13_600)
+        XCTAssertEqual((query["query-options"] as? [String: Any])?["offset"] as? Int, 100)
+        XCTAssertNil((filter.export(as: "CSV")["query-options"] as? [String: Any])?["limit"], "An export holds everything")
+    }
+
+    @MainActor
+    func testACMEOrderNeedsAProviderForEveryName() {
+        let request = Draft(["id": .int(2), "common": .string("a.test"), "san": .array([.string("a.test"), .string("b.test")])])
+        let kind = CertificateKind.acme(request)
+        var draft = kind.blank
+        draft["name"] = .string("x"); draft["tos"] = .bool(true); draft["dns_mapping"] = .object(["a.test": .int(1)])
+        XCTAssertFalse(kind.isComplete(draft))
+        draft["dns_mapping"] = .object(["a.test": .int(1), "b.test": .int(1)])
+        XCTAssertTrue(kind.isComplete(draft))
+        XCTAssertEqual(kind.prepared(draft)["csr_id"].int, 2)
+        var elliptic = CertificateKind.request.blank
+        elliptic["key_type"] = .string("EC")
+        XCTAssertEqual(CertificateKind.request.prepared(elliptic)["key_length"], .null)
+    }
+
+    func testGraphTitlesDropThePlaceholder() {
+        XCTAssertEqual(GraphInfo(name: "disk", title: "Disk I/O ({identifier})", verticalLabel: "", identifiers: nil).shortTitle, "Disk I/O")
+        XCTAssertEqual(GraphInfo.short("sda | Type: HDD"), "sda")
     }
 
     func testUploadPutsTheDescriptionFirst() throws {

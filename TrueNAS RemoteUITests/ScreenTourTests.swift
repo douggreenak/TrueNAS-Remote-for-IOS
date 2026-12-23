@@ -1214,6 +1214,72 @@ final class ScreenTourTests: XCTestCase {
     }
 
     @MainActor
+    func testCertificates() {
+        let app = launchDemo()
+        open("Credentials", in: app)
+        hittable("Certs", in: app)?.tap()
+        XCTAssertTrue(app.staticTexts["demo-cert"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("Certificates", app)
+        app.staticTexts["demo-cert"].tap()
+        XCTAssertTrue(app.buttons["Save Private Key"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("Certificate", app)
+        app.navigationBars.buttons.firstMatch.tap()
+        app.staticTexts["demo-request"].tap()
+        app.buttons["Get Certificate with ACME"].tap()
+        XCTAssertTrue(app.navigationBars["Get Certificate"].waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)
+        attach("CertificateACME", app)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Get Certificate"].waitForNonExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        for (item, title) in [("Import Certificate", "CertificateImport"), ("New Signing Request", "CertificateRequest")] {
+            app.buttons["Add Certificate"].tap()
+            app.buttons[item].tap()
+            XCTAssertTrue(app.navigationBars[item].waitForExistence(timeout: 10), app.debugDescription)
+            attach(title, app)
+            app.buttons["Cancel"].firstMatch.tap()
+            XCTAssertTrue(app.navigationBars[item].waitForNonExistence(timeout: 10))
+        }
+    }
+
+    @MainActor
+    func testAuditAndGraphs() {
+        let app = launchDemo()
+        open("System", in: app)
+        hittable("Audit", in: app)?.tap()
+        let first = app.staticTexts["Authentication"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 10), app.debugDescription)
+        attach("AuditLog", app)
+        first.tap()
+        XCTAssertTrue(app.staticTexts["192.0.2.50"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("AuditEntry", app)
+        app.navigationBars.buttons.firstMatch.tap()
+        open("Reporting", in: app)
+        for _ in 0..<8 where !app.buttons["All Graphs"].isHittable { app.swipeUp() }
+        app.buttons["All Graphs"].tap()
+        XCTAssertTrue(app.staticTexts["Disk I/O"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.staticTexts["UPS Voltage"].exists)
+        attach("AllGraphs", app)
+        app.staticTexts["Disk I/O"].tap()
+        XCTAssertTrue(app.staticTexts["Average"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("Graph", app)
+    }
+
+    @MainActor
+    func testTrueNASServices() {
+        let app = launchDemo()
+        open("System", in: app)
+        hittable("Settings", in: app)?.tap()
+        for (name, content) in [("TrueNAS Connect", "Link to Your Account"), ("License", "Add License"), ("Support", "Contact Support")] {
+            for _ in 0..<5 where !app.buttons[name].isHittable { app.swipeUp() }
+            app.buttons[name].tap()
+            XCTAssertTrue(app.buttons[content].waitForExistence(timeout: 10), app.debugDescription)
+            attach(name.replacingOccurrences(of: " ", with: ""), app)
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+    }
+
+    @MainActor
     func testNetworkChanges() {
         let app = launchDemo()
         open("Network", in: app)

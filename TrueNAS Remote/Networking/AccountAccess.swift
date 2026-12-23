@@ -70,6 +70,15 @@ final class AccountAccess {
         if method.hasPrefix("cronjob.") || method.hasPrefix("initshutdownscript.") { return ["SYSTEM_CRON_WRITE"] }
         if method.hasPrefix("tunable.") { return ["SYSTEM_TUNABLE_WRITE"] }
         if method.hasPrefix("alertservice.") || method.hasPrefix("alertclasses.") { return ["ALERT_WRITE"] }
+        if method == "audit.export" { return ["SYSTEM_AUDIT_READ"] }
+        if method.hasPrefix("audit.") { return ["SYSTEM_AUDIT_WRITE"] }
+        if method.hasPrefix("certificate.") { return ["CERTIFICATE_WRITE"] }
+        if method.hasPrefix("acme.dns.authenticator.") { return ["NETWORK_INTERFACE_WRITE"] }
+        if method.hasPrefix("reporting.") { return ["REPORTING_WRITE"] }
+        if method.hasPrefix("tn_connect.") { return ["TRUENAS_CONNECT_WRITE"] }
+        if method.hasPrefix("truecommand.") { return ["TRUECOMMAND_WRITE"] }
+        if method == "support.new_ticket" { return ["SUPPORT_WRITE", "READONLY_ADMIN"] }
+        if method.hasPrefix("support.") { return ["SUPPORT_WRITE"] }
         if method.hasPrefix("ipmi.") { return ["IPMI_WRITE"] }
         if method.hasPrefix("vm.device.") { return ["VM_DEVICE_WRITE"] }
         if method.hasPrefix("vm.") { return ["VM_WRITE"] }
