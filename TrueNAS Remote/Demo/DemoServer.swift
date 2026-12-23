@@ -333,9 +333,30 @@ nonisolated enum DemoServer {
         case "nfs.get_nfs4_clients":
             return [["id": "4", "info": ["address": "192.0.2.61:871", "name": "Linux NFSv4.2 player"], "states": [String]()] as [String: Any]]
         case "iscsi.target.query":
-            return [["id": 1, "name": "vmstore", "alias": "VM storage", "mode": "ISCSI"]]
+            let group: [String: Any] = ["portal": 1, "initiator": 1, "authmethod": "CHAP", "auth": 1]
+            return [["id": 1, "name": "vmstore", "alias": "VM storage", "mode": "ISCSI", "groups": [group], "auth_networks": [String]()] as [String: Any]]
         case "iscsi.extent.query":
-            return [["id": 1, "name": "vmstore-extent", "type": "DISK", "path": "zvol/tank/vmstore", "filesize": "0", "enabled": true]]
+            func extent(_ id: Int, _ name: String) -> [String: Any] {
+                ["id": id, "name": name, "type": "DISK", "disk": "zvol/tank/\(name)", "path": "zvol/tank/\(name)", "filesize": "0", "enabled": true,
+                 "blocksize": 512, "rpm": "SSD", "ro": false, "comment": "", "serial": "10983c4500f\(id)", "locked": false]
+            }
+            return [extent(1, "vmstore"), extent(2, "spare-disk")]
+        case "iscsi.targetextent.query": return [["id": 1, "target": 1, "extent": 1, "lunid": 0]]
+        case "iscsi.portal.query":
+            return [["id": 1, "tag": 1, "comment": "Main", "listen": [["ip": "0.0.0.0", "port": 3260] as [String: Any]]] as [String: Any]]
+        case "iscsi.initiator.query":
+            return [["id": 1, "comment": "Hypervisors", "initiators": ["iqn.1993-08.org.example:host1"]] as [String: Any]]
+        case "iscsi.auth.query":
+            return [["id": 1, "tag": 1, "user": "hypervisor", "secret": "demo-password", "peeruser": "", "peersecret": "", "discovery_auth": "NONE"] as [String: Any]]
+        case "iscsi.global.config":
+            return ["id": 1, "basename": "iqn.2005-10.org.freenas.ctl", "isns_servers": [String](), "listen_port": 3260,
+                    "pool_avail_threshold": NSNull(), "alua": false, "iser": false] as [String: Any]
+        case "iscsi.global.sessions":
+            return [["initiator": "iqn.1993-08.org.example:host1", "initiator_addr": "192.0.2.70", "initiator_alias": "host1",
+                     "target": "iqn.2005-10.org.freenas.ctl:vmstore"]]
+        case "iscsi.portal.listen_ip_choices": return ["0.0.0.0": "0.0.0.0", "::": "::", "192.0.2.10": "192.0.2.10"]
+        case "iscsi.extent.disk_choices": return ["zvol/tank/unused": "tank/unused (100G)"]
+        case "iscsi.extent.create", "iscsi.portal.create", "iscsi.initiator.create", "iscsi.target.create": return ["id": 9]
 
         case "pool.snapshottask.query":
             return [["id": 1, "dataset": "tank/media", "recursive": true, "lifetime_value": 30, "lifetime_unit": "DAY",
