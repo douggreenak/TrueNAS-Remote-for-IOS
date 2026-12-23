@@ -440,6 +440,42 @@ final class ScreenTourTests: XCTestCase {
         attach("ResilverForm", app)
     }
 
+    @MainActor
+    func testPermissions() {
+        let app = launchDemo()
+        open("Datasets", in: app)
+        app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'media'")).firstMatch.tap()
+        let link = app.buttons["Permissions"]
+        scroll(to: link, in: app)
+        link.tap()
+        let edit = app.buttons["Edit Access List"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 10), app.debugDescription)
+        attach("Permissions", app)
+        scroll(to: edit, in: app)
+        edit.tap()
+        XCTAssertTrue(app.navigationBars["Access List"].waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)
+        attach("AccessList", app)
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'family'")).firstMatch.tap()
+        XCTAssertTrue(app.textFields["entryAccount"].waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)
+        attach("AccessEntry", app)
+        app.navigationBars["family"].buttons.firstMatch.tap()
+        app.buttons["Cancel"].tap()
+
+        let replace = app.buttons["Replace with Unix Permissions"]
+        scroll(to: replace, in: app)
+        replace.tap()
+        let write = app.buttons["Group write"]
+        XCTAssertTrue(write.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(write.isSelected)
+        write.tap()
+        XCTAssertTrue(write.isSelected)
+        attach("UnixPermissions", app)
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Permissions saved"].waitForExistence(timeout: 15), app.debugDescription)
+    }
+
     // MARK: - Every page, for looking at
 
     @MainActor

@@ -60,6 +60,8 @@ final class AccountAccess {
              "pool.resilver.update":      return ["POOL_WRITE"]
         case "pool.scrub.create", "pool.scrub.update",
              "pool.scrub.delete":         return ["POOL_SCRUB_WRITE"]
+        case "filesystem.setacl",
+             "filesystem.setperm":        return ["FILESYSTEM_ATTRS_WRITE"]
         case "disk.update", "disk.wipe":  return ["DISK_WRITE"]
         case "pool.dataset.create", "pool.dataset.update", "pool.dataset.set_quota",
              "pool.dataset.lock", "pool.dataset.unlock", "pool.dataset.change_key",

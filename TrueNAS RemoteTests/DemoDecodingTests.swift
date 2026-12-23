@@ -714,6 +714,52 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(try sent("disk.update") as NSArray, ["{serial}DEMO-SDA", ["hddstandby": "30"]] as NSArray)
     }
 
+    func testUnixMode() {
+        var mode = UnixMode(0o40755)
+        XCTAssertEqual(mode.octal, "755")
+        XCTAssertEqual(mode.words(for: 1), "Read, Execute")
+        mode[1, 1] = true
+        mode[2, 0] = false
+        mode[2, 2] = false
+        XCTAssertEqual(mode.octal, "770")
+        XCTAssertEqual(UnixMode(0o42770).octal, "2770")   // the set-group bit survives
+        XCTAssertEqual(UnixMode(0o7).octal, "007")
+    }
+
+    func testAccessListSurvivesSavingUnchanged() async throws {
+        let acl = try await network.fetchACL(path: "/mnt/tank/media")
+        XCTAssertEqual(acl.kind, .nfs4)
+        XCTAssertFalse(acl.isTrivial)
+        XCTAssertEqual(acl.entries.map(\.title), ["Owner", "Owning Group", "Everyone", "family", "User 3001"])
+        XCTAssertEqual(acl.entries.last?.summary, "Custom (3 of 5)")
+        _ = try await network.setACL(path: "/mnt/tank/media", kind: acl.kind, entries: acl.entries, user: nil, group: nil,
+                                     scope: PermissionScope(recursive: false, childDatasets: true))
+        let call = try XCTUnwrap(try sent("filesystem.setacl").first as? [String: Any])
+        XCTAssertNil(call["user"])
+        XCTAssertEqual(call["options"] as? [String: Bool], ["recursive": false, "traverse": false])   // traverse alone is refused
+        let entries = try XCTUnwrap(call["dacl"] as? [[String: Any]])
+        XCTAssertEqual(entries[3] as NSDictionary, ["tag": "GROUP", "id": 3000, "type": "ALLOW", "perms": ["BASIC": "MODIFY"],
+                                                    "flags": ["BASIC": "INHERIT"]] as NSDictionary)
+        XCTAssertEqual(entries[4]["type"] as? String, "DENY")
+        XCTAssertEqual((entries[4]["perms"] as? [String: Bool])?["DELETE"], true)
+        XCTAssertNil(entries[0]["id"])
+    }
+
+    func testPosixListAndUnixPermissions() async throws {
+        let acl = try await network.fetchACL(path: "/mnt/tank/work")
+        XCTAssertEqual(acl.kind, .posix)
+        XCTAssertEqual(acl.entries.filter(\.isDefault).count, 3)
+        XCTAssertEqual(acl.entries.first?.summary, "Read, Write, Execute")
+        XCTAssertNil(acl.entries[0].parameters(for: .posix)["type"])
+        _ = try await network.setMode(path: "/mnt/tank/work", mode: UnixMode(0o750), user: "alex", group: nil,
+                                      scope: PermissionScope(recursive: true, childDatasets: false))
+        XCTAssertEqual(try sent("filesystem.setperm") as NSArray,
+                       [["path": "/mnt/tank/work", "mode": "750", "user": "alex",
+                         "options": ["stripacl": true, "recursive": true, "traverse": false]] as [String: Any]] as NSArray)
+        let presets = try await network.fetchACLPresets(path: "/mnt/tank/work")
+        XCTAssertEqual(presets.first?.title, "NFSv4 Open")
+    }
+
     func testNetworkRatesAreInBits() {
         XCTAssertEqual(NetworkInterface.rate(5_250_000), "42 Mb/s")
         XCTAssertEqual(NetworkInterface.rate(1_250_000_000), "10.0 Gb/s")
