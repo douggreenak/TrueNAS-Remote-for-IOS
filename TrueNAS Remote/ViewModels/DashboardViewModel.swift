@@ -13,6 +13,20 @@ class DashboardViewModel {
     var isLoadingCharts = false   // true while background reporting fetch is running
     var hasLoadedChartsOnce = false   // false until refreshCharts() completes once — gates ring/gauge placeholders
     var errorMessage    : String?
+
+    enum UpdateCheck: Equatable { case unknown, current, available(String), failed(String) }
+    private(set) var update = UpdateCheck.unknown
+    @ObservationIgnored private var updateCheckedAt: Date?
+
+    var availableUpdate: String? {
+        if case .available(let version) = update { version } else { nil }
+    }
+
+    /// Bytes per second over all interfaces; `nil` until live figures arrive.
+    private(set) var received: Double?
+    private(set) var sent: Double?
+    private(set) var liveTemperature: Double?
+    @ObservationIgnored private var liveAt = Date.distantPast
     var failures = LoadFailures()
 
     @ObservationIgnored private let network = TrueNASNetworkManager.shared
@@ -51,6 +65,33 @@ class DashboardViewModel {
         if !isLoadingCharts {
             Task { await self.refreshCharts() }
         }
+    }
+
+    /// The server asks TrueNAS for this, so it is checked at most once an hour.
+    func checkForUpdate(force: Bool = false) async {
+        if !force, let last = updateCheckedAt, Date().timeIntervalSince(last) < 3600 { return }
+        updateCheckedAt = Date()
+        switch await attempt({ try await network.fetchAvailableUpdate() }) {
+        case .success(let version): update = version.map { .available($0) } ?? .current
+        case .failure(let error):
+            updateCheckedAt = nil
+            if !(error is CancellationError) { update = .failed(error.localizedDescription) }
+        }
+    }
+
+    func apply(_ live: LiveStats) {
+        if let usage = live.cpu?["cpu"]?.usage { systemInfo.cpuUsage = usage }
+        liveTemperature = live.cpu?["cpu"]?.temp
+        // Zeros mean the server has no figures yet.
+        if let memory = live.memory, let total = memory.physicalMemoryTotal, total > 0,
+           let available = memory.physicalMemoryAvailable {
+            systemInfo.memoryUsed = max(0, total - available)
+            systemInfo.memoryZFSCache = memory.arcSize ?? systemInfo.memoryZFSCache
+            hasLoadedChartsOnce = true
+        }
+        received = live.receivedPerSecond
+        sent = live.sentPerSecond
+        liveAt = Date()
     }
 
     // MARK: - Slow path (reporting charts)
@@ -117,11 +158,13 @@ class DashboardViewModel {
         // between any of these lines) lets @Observable coalesce them into a single
         // render pass, cutting chart-completion renders from ~4 down to 2.
         if let pts = cpuSeries?.points,       !pts.isEmpty { cpuHistory              = pts }
-        if let v   = cpuSeries?.points.last?.value          { systemInfo.cpuUsage     = v   }
+        // Live figures are newer than the last point of a chart.
+        let isLive = Date().timeIntervalSince(liveAt) < 15
+        if !isLive, let v = cpuSeries?.points.last?.value    { systemInfo.cpuUsage     = v   }
         if let pts = newMemHist,               !pts.isEmpty { memoryHistory           = pts }
-        if let v   = newMemUsed                              { systemInfo.memoryUsed   = v   }
+        if !isLive, let v = newMemUsed                       { systemInfo.memoryUsed   = v   }
         if let pts = arcSeries?.points,        !pts.isEmpty { arcHistory              = pts }
-        if let v   = newArcCache                             { systemInfo.memoryZFSCache = v }
+        if !isLive, let v = newArcCache                      { systemInfo.memoryZFSCache = v }
         if let pts = tempSeries?.points,       !pts.isEmpty { temperatures            = pts }
         if !newNetSeries.isEmpty   { networkSeries   = newNetSeries }
         isLoadingCharts = false   // render 2: spinner clears + all chart data visible
@@ -134,6 +177,12 @@ class DashboardViewModel {
     func resetCaches() {
         cachedPrimaryInterface = nil
         hasLoadedChartsOnce = false
+        update = .unknown
+        updateCheckedAt = nil
+        received = nil
+        sent = nil
+        liveTemperature = nil
+        liveAt = .distantPast
     }
 
     // MARK: - Range-aware chart history (for detail views, #11)

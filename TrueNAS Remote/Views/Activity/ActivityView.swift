@@ -9,7 +9,8 @@ struct ActivityView: View {
     private let center = JobCenter.shared
 
     init() {
-        _page = State(initialValue: JobCenter.shared.runningCount > 0 ? .jobs : .alerts)
+        _page = State(initialValue: Navigator.shared.activityPage
+            ?? (JobCenter.shared.runningCount > 0 ? .jobs : .alerts))
     }
 
     var body: some View {
@@ -55,7 +56,7 @@ private struct ActivityButton: ViewModifier {
         let running = center.runningCount, alerts = system.activeAlerts.count
         content.toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { Navigator.shared.showsActivity = true } label: {
+                Button { Navigator.shared.showActivity() } label: {
                     HStack(spacing: 6) {
                         if running > 0 {
                             HStack(spacing: 2) {

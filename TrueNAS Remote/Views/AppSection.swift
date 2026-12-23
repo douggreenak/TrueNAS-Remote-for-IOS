@@ -88,6 +88,13 @@ final class Navigator {
     var place: Place = .section(.dashboard)
     var browsePath = NavigationPath()
     var showsActivity = false
+    /// The page Activity opens on; `nil` picks jobs while any are running.
+    @ObservationIgnored private(set) var activityPage: ActivityView.Page?
+
+    func showActivity(_ page: ActivityView.Page? = nil) {
+        activityPage = page
+        showsActivity = true
+    }
     /// Set by `MainTabView`: whether there is a Browse tab or a full sidebar.
     @ObservationIgnored var hasBrowse = true
 

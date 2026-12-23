@@ -16,29 +16,38 @@ struct DashboardView: View {
     /// Manually managed so it can be cancelled when the tab goes off-screen.
     @State private var pollingTask: Task<Void, Never>?
     @State private var showServerSwitcher = false
+    @State private var showCardsEditor = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                updateBanner
-                if settings.showAlertBanner    { alertBanner }
-                systemCard
-                metricsGrid
-                if settings.showNetworkCard    { networkCard }
-                if settings.showPoolHealthCard { poolHealthSection }
-                if settings.showTemperatureCard { temperatureSection }
+                healthCard
+                ForEach(settings.dashboardCards.filter { !settings.hiddenCards.contains($0) }) { card in
+                    view(for: card)
+                }
+                Button("Edit Cards", systemImage: "slider.horizontal.3") { showCardsEditor = true }
+                    .font(.subheadline)
+                    .buttonStyle(.bordered)
+                    .padding(.top, 4)
             }
             .padding()
         }
         .pageLoading(vm.isLoading && vm.systemInfo.memoryTotal == 0)
         .refreshable {
             await vm.refresh()
+            await storage.refreshPoolsOnly()
+            await system.refreshAlerts()
+            await vm.checkForUpdate(force: true)
             await vm.refreshCharts()
         }
         .navigationTitle("Dashboard")
         .loadFailures(vm.failures)
-        .reload(on: "alert.list", "pool.query") { await vm.refresh() }
+        .reload(on: "pool.query") { await storage.refreshPoolsOnly() }
+        .task(id: ServerEvents.shared.connections) { await ServerEvents.shared.followLive() }
+        .onChange(of: ServerEvents.shared.liveAt) {
+            if let live = ServerEvents.shared.live { vm.apply(live) }
+        }
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
         .toolbar {
@@ -71,6 +80,7 @@ struct DashboardView: View {
         .onChange(of: settings.serverSwitchToken) { _, _ in
             // Invalidate all per-server staleness caches then reload
             vm.resetCaches()
+            storage.pools = []
             storage.invalidateCache()
             system.invalidateCache()
             services.invalidateCache()
@@ -85,24 +95,31 @@ struct DashboardView: View {
         .sheet(isPresented: $showServerSwitcher) {
             ServerSwitcherSheet(settings: settings)
         }
+        .sheet(isPresented: $showCardsEditor) {
+            NavigationStack {
+                DashboardCardsEditor()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showCardsEditor = false } }
+                    }
+            }
+        }
     }
 
     private func startPolling() {
         guard pollingTask == nil || pollingTask?.isCancelled == true else { return }
         pollingTask = Task {
             // Fast path: system.info first, then fire chart refresh in background
+            async let pools: Void = storage.refreshPoolsOnly()
             await vm.refresh()
+            await pools
             await waitForChartsThenSyncToWatch()   // avoid pushing a 0%-CPU/RAM first snapshot
-            // Load pool health data if the card is visible and pools haven't been fetched yet.
-            // Using a lightweight "pools only" fetch to avoid triggering the full disk scan.
-            if settings.showPoolHealthCard && storage.pools.isEmpty {
-                Task { await storage.refreshPoolsOnly() }
-            }
+            Task { await vm.checkForUpdate() }
             // Polling loop — only runs while tab is visible and auto-refresh is enabled
             while !Task.isCancelled && settings.refreshInterval > 0 {
                 try? await Task.sleep(for: .seconds(settings.refreshInterval))
                 guard !Task.isCancelled else { return }
                 await vm.refresh()
+                await storage.refreshPoolsOnly()
                 syncToWatch()   // push updated snapshot to Watch after each poll
             }
         }
@@ -141,47 +158,103 @@ struct DashboardView: View {
         ))
     }
 
-    // MARK: - Update Banner
-    @ViewBuilder private var updateBanner: some View {
-        if vm.systemInfo.updateAvailable, let v = vm.systemInfo.updateVersion {
-            HStack(spacing: 10) {
-                Image(systemName: "arrow.up.circle.fill").foregroundStyle(.blue).font(.title3)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Update Available").font(.subheadline.bold())
-                    Text(v).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(.blue.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(.blue.opacity(0.3), lineWidth: 1))
+    @ViewBuilder private func view(for card: DashboardCard) -> some View {
+        switch card {
+        case .alerts:      alertsCard
+        case .system:      systemCard
+        case .usage:       metricsGrid
+        case .pools:       poolHealthSection
+        case .network:     networkCard
+        case .temperature: temperatureSection
         }
     }
 
-    // MARK: - Alert Banner
-    @ViewBuilder private var alertBanner: some View {
-        if !system.activeAlerts.isEmpty {
-            let top = system.activeAlerts.prefix(2)
-            let extra = system.activeAlerts.count - 2
-            VStack(spacing: 6) {
-                ForEach(top) { alert in
-                    HStack(spacing: 10) {
-                        Image(systemName: alert.level.icon).foregroundStyle(alert.level.color)
-                        Text(alert.message).font(.caption).lineLimit(2)
-                        Spacer()
-                        Text(alert.relativeTime).font(.caption2).foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(alert.level.color.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
+    // MARK: - Health
+    @ViewBuilder private var healthCard: some View {
+        let poolsFailed = storage.failures.items.contains { $0.section == "pools" }
+        let alertsFailed = system.failures.items.contains { $0.section == "alerts" }
+        let isChecking = (storage.pools.isEmpty && !poolsFailed && !storage.failures.loaded.contains("pools"))
+            || (system.alerts.isEmpty && !alertsFailed && !system.failures.loaded.contains("alerts"))
+        let health = HealthSummary(pools: poolsFailed ? nil : storage.pools, alerts: alertsFailed ? nil : system.alerts)
+        VStack(alignment: .leading, spacing: 10) {
+            if isChecking {
+                HStack(spacing: 12) {
+                    ProgressView()
+                    Text("Checking health…").font(.headline)
                 }
-                if extra > 0 {
-                    Text("+ \(extra) more alert\(extra == 1 ? "" : "s")")
-                        .font(.caption2.bold())
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .padding(.trailing, 4)
+            } else {
+                HStack(spacing: 12) {
+                    Image(systemName: health.level.icon).foregroundStyle(health.level.color).font(.title)
+                    Text(health.title).font(.headline)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("health")
+                ForEach(health.issues) { issue in
+                    Button {
+                        switch issue.destination {
+                        case .storage: Navigator.shared.open(.storage)
+                        case .alerts:  Navigator.shared.showActivity(.alerts)
+                        }
+                    } label: { issueRow(issue.text, color: issue.level.color) }
                 }
             }
+            if let version = vm.availableUpdate {
+                Button {
+                    if let entry = SearchEntry.all.first(where: { $0.title == "Update" }) { Navigator.shared.open(entry) }
+                } label: { issueRow("Update available: \(version)", color: .blue) }
+            }
+        }
+        .buttonStyle(.plain)
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(isChecking ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(health.level.color.opacity(0.12)),
+                    in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func issueRow(_ text: String, color: Color) -> some View {
+        HStack(spacing: 10) {
+            Circle().fill(color).frame(width: 8, height: 8)
+            Text(text).font(.subheadline)
+            Spacer()
+            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+    }
+
+    /// A card's title, which opens the section the card is about.
+    private func cardHeader(_ card: DashboardCard, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Label(card.title, systemImage: card.icon).font(.callout.weight(.semibold))
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("card.\(card.rawValue)")
+    }
+
+    // MARK: - Alerts
+    @ViewBuilder private var alertsCard: some View {
+        let active = system.activeAlerts
+        if !active.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                cardHeader(.alerts) { Navigator.shared.showActivity(.alerts) }
+                ForEach(active.prefix(3)) { alert in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: alert.level.icon).foregroundStyle(alert.level.color)
+                        Text(alert.message).font(.caption).lineLimit(2)
+                        Spacer(minLength: 4)
+                        Text(alert.relativeTime).font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                if active.count > 3 {
+                    Text("+ \(active.count - 3) more").font(.caption2.bold()).foregroundStyle(.secondary)
+                }
+            }
+            .dashboardCard()
         }
     }
 
@@ -289,7 +362,15 @@ struct DashboardView: View {
 
     // MARK: - Network Card
     @ViewBuilder private var networkCard: some View {
-        MetricCard(title: "Network I/O", icon: "network") {
+        VStack(alignment: .leading, spacing: 12) {
+            cardHeader(.network) { Navigator.shared.open(.network) }
+            if let received = vm.received, let sent = vm.sent {
+                HStack(spacing: 16) {
+                    Label(Self.rate(received), systemImage: "arrow.down")
+                    Label(Self.rate(sent), systemImage: "arrow.up")
+                }
+                .font(.subheadline.monospacedDigit())
+            }
             if vm.networkSeries.isEmpty {
                 Text("No data")
                     .font(.caption).foregroundStyle(.tertiary)
@@ -316,21 +397,18 @@ struct DashboardView: View {
                 }
             }
         }
+        .dashboardCard()
+    }
+
+    private static func rate(_ bytesPerSecond: Double) -> String {
+        String(format: bytesPerSecond * 8 >= 1_000_000 ? "%.0f Mb/s" : "%.1f Mb/s", bytesPerSecond * 8 / 1_000_000)
     }
 
     // MARK: - Pool Health
     private var poolHealthSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("Storage Pools", systemImage: "externaldrive.fill")
-                    .font(.callout.weight(.semibold))
-                Spacer()
-                if !storage.pools.isEmpty {
-                    Text("\(storage.pools.count) pool\(storage.pools.count == 1 ? "" : "s")")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            if storage.isLoading && storage.pools.isEmpty {
+            cardHeader(.pools) { Navigator.shared.open(.storage) }
+            if storage.pools.isEmpty && !storage.failures.loaded.contains("pools") && storage.failures.items.isEmpty {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text("Loading pools…").font(.caption).foregroundStyle(.secondary)
@@ -386,16 +464,17 @@ struct DashboardView: View {
 
     // MARK: - Temperature
     private var temperatureSection: some View {
-        MetricCard(title: "CPU Temperature", icon: "thermometer.medium") {
+        VStack(alignment: .leading, spacing: 12) {
+            cardHeader(.temperature) { Navigator.shared.open(.reporting) }
             if vm.temperatures.isEmpty {
                 Text("No data").font(.caption).foregroundStyle(.tertiary)
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    if let latest = vm.temperatures.last {
+                    if let latest = vm.liveTemperature ?? vm.temperatures.last?.value {
                         HStack {
-                            Text(String(format: "%.0f °C", latest.value))
+                            Text(String(format: "%.0f °C", latest))
                                 .font(.title3.bold().monospacedDigit())
-                                .foregroundStyle(latest.value > 80 ? .red : latest.value > 60 ? .orange : .primary)
+                                .foregroundStyle(latest > 80 ? .red : latest > 60 ? .orange : .primary)
                             Text("current")
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
@@ -409,12 +488,21 @@ struct DashboardView: View {
                 }
             }
         }
+        .dashboardCard()
     }
 
     // MARK: - Color helpers
     // CPU changes color with load; RAM stays purple (high usage is normal with ZFS ARC)
     private func cpuColor(_ pct: Double) -> Color {
         pct > 85 ? .red : pct > 60 ? .orange : .blue
+    }
+}
+
+private extension View {
+    func dashboardCard() -> some View {
+        padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
     }
 }
 

@@ -69,6 +69,20 @@ nonisolated enum DemoServer {
           "time_started": date(30), "time_finished": date(26)]]
     }
 
+    /// One `reporting.realtime` notification.
+    static func liveEvent() -> Data {
+        let event: [String: Any] = [
+            "msg": "added", "collection": #"reporting.realtime:{"interval":3}"#,
+            "fields": ["cpu": ["cpu": ["usage": 23.5, "temp": 48], "cpu0": ["usage": 31, "temp": NSNull()]],
+                       "memory": ["physical_memory_total": 64 * gib, "physical_memory_available": 24 * gib,
+                                  "arc_size": 22 * gib, "arc_free_memory": 0, "arc_available_memory": 0],
+                       "interfaces": ["eno1": ["link_state": "LINK_STATE_UP", "speed": 1000,
+                                               "received_bytes_rate": 5_250_000, "sent_bytes_rate": 1_500_000],
+                                      "eno2": ["link_state": "LINK_STATE_DOWN", "speed": 0,
+                                               "received_bytes_rate": 0, "sent_bytes_rate": 0]]]]
+        return (try? JSONSerialization.data(withJSONObject: event)) ?? Data()
+    }
+
     private static func firstArgument(_ params: Data?) -> Any? {
         params.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [Any] }?.first
     }
@@ -142,6 +156,12 @@ nonisolated enum DemoServer {
         case "system.info":
             return ["version": "27.0.0", "hostname": "demo-nas", "uptime_seconds": 1_234_567,
                     "physmem": 64 * gib, "system_serial": "DEMO-0001", "loadavg": [1.4, 1.1, 0.9]]
+
+        case "update.status":
+            return ["code": "NORMAL", "error": NSNull(), "update_download_progress": NSNull(),
+                    "status": ["current_version": ["train": "TrueNAS-27", "profile": "GENERAL", "matches_profile": true],
+                               "new_version": ["version": "27.0.1", "manifest": [String: Any](),
+                                               "release_notes": NSNull(), "release_notes_url": ""]]]
 
         case "alert.dismiss", "alert.restore":
             if let id = firstArgument(params) as? String {

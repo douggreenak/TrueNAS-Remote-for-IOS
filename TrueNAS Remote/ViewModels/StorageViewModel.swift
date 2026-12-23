@@ -118,7 +118,6 @@ class StorageViewModel {
     /// Used by the Dashboard pool-health section so it can show pool status
     /// without triggering the full disk + temperature fetch.
     func refreshPoolsOnly() async {
-        guard pools.isEmpty else { return }  // already have data, skip
         if let value = failures.value("pools", await attempt { try await network.fetchPools() }) {
             pools = value
         }

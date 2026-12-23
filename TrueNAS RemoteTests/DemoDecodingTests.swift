@@ -454,4 +454,40 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertTrue(SearchEntry.matching("  ").isEmpty)
         XCTAssertTrue(SearchEntry.matching("zzz").isEmpty)
     }
+
+    func testHealthSummary() async throws {
+        let pools = try await TrueNASNetworkManager.shared.fetchPools()
+        let alerts = try await TrueNASNetworkManager.shared.fetchAlerts()
+        let bad = HealthSummary(pools: pools, alerts: alerts)
+        XCTAssertEqual(bad.level, .critical)
+        XCTAssertTrue(bad.issues.contains { $0.text == "backup-pool is degraded" }, "\(bad.issues)")
+        XCTAssertEqual(HealthSummary(pools: pools.filter { $0.status.isHealthy }, alerts: []).level, .healthy)
+        // Not knowing must not look like good news.
+        XCTAssertEqual(HealthSummary(pools: nil, alerts: []).level, .unknown)
+        XCTAssertEqual(HealthSummary(pools: [], alerts: nil).level, .unknown)
+    }
+
+    func testDashboardOrderKeepsNewCards() {
+        XCTAssertEqual(DashboardCard.order(saved: []), DashboardCard.allCases)
+        let order = DashboardCard.order(saved: ["network", "gone", "alerts", "network"])
+        XCTAssertEqual(Array(order.prefix(2)), [.network, .alerts])
+        XCTAssertEqual(Set(order), Set(DashboardCard.allCases))
+        XCTAssertEqual(order.count, DashboardCard.allCases.count)
+    }
+
+    func testLiveFiguresReachTheDashboard() throws {
+        ServerEvents.shared.receive(DemoServer.liveEvent())
+        let dashboard = DashboardViewModel()
+        dashboard.apply(try XCTUnwrap(ServerEvents.shared.live))
+        XCTAssertEqual(dashboard.systemInfo.cpuUsage, 23.5)
+        XCTAssertEqual(dashboard.systemInfo.memoryUsed, 40 * 1_073_741_824)
+        XCTAssertEqual(dashboard.received, 5_250_000)
+        XCTAssertEqual(dashboard.liveTemperature, 48)
+    }
+
+    func testUpdateCheck() async {
+        let dashboard = DashboardViewModel()
+        await dashboard.checkForUpdate()
+        XCTAssertEqual(dashboard.availableUpdate, "27.0.1")
+    }
 }

@@ -218,15 +218,11 @@ struct SettingsView: View {
 
     private var dashboardCardsSection: some View {
         Section {
-            @Bindable var bvm = vm
-            Toggle("Alert Banner",       isOn: $bvm.showAlertBanner)
-            Toggle("Pool Health",        isOn: $bvm.showPoolHealthCard)
-            Toggle("Network Sparkline",  isOn: $bvm.showNetworkCard)
-            Toggle("Temperature",        isOn: $bvm.showTemperatureCard)
-        } header: {
-            Text("Dashboard Cards")
+            NavigationLink { DashboardCardsEditor() } label: {
+                Label("Dashboard Cards", systemImage: "rectangle.grid.1x2")
+            }
         } footer: {
-            Text("Hide sections you don't need to keep the Dashboard focused.")
+            Text("Choose which cards the Dashboard shows, and their order.")
         }
     }
 

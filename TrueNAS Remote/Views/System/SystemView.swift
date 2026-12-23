@@ -49,7 +49,7 @@ struct SystemView: View {
                                     .padding(.horizontal, 5).padding(.vertical, 2)
                                     .background(Color.red, in: Capsule())
                             }
-                            if i == 5 && dashboard.systemInfo.updateAvailable {
+                            if i == 5 && dashboard.availableUpdate != nil {
                                 Circle().fill(Color.blue).frame(width: 7, height: 7)
                             }
                         }
@@ -194,39 +194,21 @@ struct SystemView: View {
             }
 
             Section("Update Status") {
-                if dashboard.systemInfo.updateAvailable {
-                    HStack(spacing: 12) {
-                        Image(systemName: "arrow.up.circle.fill")
-                            .foregroundStyle(.blue).font(.title2)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Update Available").font(.headline)
-                            if let v = dashboard.systemInfo.updateVersion {
-                                Text(v).font(.subheadline).foregroundStyle(.secondary)
-                            }
-                        }
-                        Spacer()
+                switch dashboard.update {
+                case .unknown:
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text("Checking for updates…").foregroundStyle(.secondary)
                     }
-                    .padding(.vertical, 4)
-                    Button {
-                        // Update requires TrueNAS web UI interaction
-                    } label: {
-                        Label("Download & Install", systemImage: "arrow.down.circle.fill")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(true)
+                case .current:
+                    updateRow("checkmark.circle.fill", .green, "Up to date", "No updates available")
+                case .available(let version):
+                    updateRow("arrow.up.circle.fill", .blue, "Update Available", version)
                     Text("Updates must be applied from the TrueNAS web interface.")
                         .font(.caption).foregroundStyle(.secondary)
-                } else {
-                    HStack(spacing: 12) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(.green).font(.title2)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Up to date").font(.headline)
-                            Text("No updates available").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 4)
+                case .failed(let reason):
+                    updateRow("exclamationmark.triangle.fill", .orange, "Could not check for updates", reason)
+                    Button("Try Again") { Task { await dashboard.checkForUpdate(force: true) } }
                 }
             }
 
@@ -236,6 +218,19 @@ struct SystemView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .task(id: segment) { if segment == 5 { await dashboard.checkForUpdate() } }
+        .refreshable { await dashboard.checkForUpdate(force: true) }
+    }
+
+    private func updateRow(_ icon: String, _ color: Color, _ title: String, _ detail: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundStyle(color).font(.title2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
 
