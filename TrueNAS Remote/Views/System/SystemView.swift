@@ -29,7 +29,6 @@ struct SystemView: View {
                 guard segment < tabs.count - 1 else { return .ignored }
                 segment += 1; return .handled
             }
-            .pageLoading(vm.isLoading && vm.alerts.isEmpty && vm.users.isEmpty)
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     tabBar
@@ -37,7 +36,7 @@ struct SystemView: View {
                 }
             }
             .navigationTitle("System")
-            .loadFailures(vm.failures)
+            .loadFailures(vm.failures, shownInPlace: ["alerts", "boot environments", "certificates", "the audit log"])
             .accessNotice("alert.dismiss", "boot.environment.activate")
             .confirmation($pending)
             .toolbarTitleDisplayMode(.inline)
@@ -126,152 +125,127 @@ struct SystemView: View {
 
     // MARK: - Alerts
     private var alertsView: some View {
-        Group {
-            if vm.isLoading && vm.alerts.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if vm.alerts.isEmpty {
-                ContentUnavailableView("No Alerts",
-                    systemImage: "checkmark.circle.fill",
-                    description: Text("System is healthy."))
-            } else {
-                List {
-                    let active = vm.activeAlerts
-                    if !active.isEmpty {
-                        Section("Active (\(active.count))") {
-                            ForEach(active) { alert in
-                                AlertRow(alert: alert) {
+        ListState(isEmpty: vm.alerts.isEmpty, failures: vm.failures, sections: ["alerts"],
+                  empty: EmptyText("No Alerts", icon: "checkmark.circle.fill", detail: "System is healthy."),
+                  refresh: { await vm.refresh(force: true) }) {
+            List {
+                let active = vm.activeAlerts
+                if !active.isEmpty {
+                    Section("Active (\(active.count))") {
+                        ForEach(active) { alert in
+                            AlertRow(alert: alert) {
+                                Task { await vm.dismissAlert(alert) }
+                            }
+                            .requires("alert.dismiss")
+                            .compactListRow(isCompactMode)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button {
                                     Task { await vm.dismissAlert(alert) }
+                                } label: {
+                                    Label("Dismiss", systemImage: "checkmark.circle")
                                 }
                                 .requires("alert.dismiss")
-                                .compactListRow(isCompactMode)
-                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                    Button {
-                                        Task { await vm.dismissAlert(alert) }
-                                    } label: {
-                                        Label("Dismiss", systemImage: "checkmark.circle")
-                                    }
-                                    .requires("alert.dismiss")
-                                    .tint(.blue)
-                                }
-                            }
-                        }
-                    }
-                    let dismissed = vm.alerts.filter { $0.dismissed }
-                    if !dismissed.isEmpty {
-                        Section("Dismissed") {
-                            ForEach(dismissed) { alert in
-                                AlertRow(alert: alert, onDismiss: nil)
-                                    .compactListRow(isCompactMode)
-                                    .opacity(0.5)
+                                .tint(.blue)
                             }
                         }
                     }
                 }
-                .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh(force: true) }
+                let dismissed = vm.alerts.filter { $0.dismissed }
+                if !dismissed.isEmpty {
+                    Section("Dismissed") {
+                        ForEach(dismissed) { alert in
+                            AlertRow(alert: alert, onDismiss: nil)
+                                .compactListRow(isCompactMode)
+                                .opacity(0.5)
+                        }
+                    }
+                }
             }
         }
     }
 
     // MARK: - Boot Environments
     private var bootEnvsView: some View {
-        Group {
-            if vm.bootEnvironments.isEmpty {
-                ContentUnavailableView("No Boot Environments",
-                    systemImage: "externaldrive.badge.timemachine",
-                    description: Text("No boot environments found."))
-            } else {
-                List(vm.bootEnvironments) { env in
-                    BootEnvRow(env: env,
-                               isActivating: vm.activatingEnvID == env.id) {
-                        pending = PendingAction(
-                            title: "Activate", target: env.name,
-                            effects: ["The system starts from this boot environment at the next reboot.",
-                                      "Settings changed since it was created do not carry back."],
-                            button: "Activate at Next Boot") { Task { await vm.activateBootEnv(env) } }
-                    }
-                    .requires("boot.environment.activate")
-                    .compactListRow(isCompactMode)
-                }
-                .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh(force: true) }
+        ItemList(items: vm.bootEnvironments, failures: vm.failures, section: "boot environments",
+                 empty: EmptyText("No Boot Environments", icon: "externaldrive.badge.timemachine", detail: "No boot environments found."),
+                 searchText: { [$0.name] },
+                 sorts: [.newest("Newest") { $0.created },
+                         .text("Name") { $0.name },
+                         .largest("Size") { $0.size }],
+                 refresh: { await vm.refresh(force: true) }) { env in
+            BootEnvRow(env: env,
+                       isActivating: vm.activatingEnvID == env.id) {
+                pending = PendingAction(
+                    title: "Activate", target: env.name,
+                    effects: ["The system starts from this boot environment at the next reboot.",
+                              "Settings changed since it was created do not carry back."],
+                    button: "Activate at Next Boot") { Task { await vm.activateBootEnv(env) } }
             }
+            .requires("boot.environment.activate")
         }
     }
 
     // MARK: - Users & Groups
     private var usersView: some View {
-        Group {
-            if vm.isLoading && vm.users.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                List {
-                    let regularUsers = vm.users.filter { !$0.builtIn }
-                    let builtinUsers = vm.users.filter { $0.builtIn }
-                    if !regularUsers.isEmpty {
-                        Section("Users (\(regularUsers.count))") {
-                            ForEach(regularUsers) { user in
-                                UserRow(user: user)
-                                    .compactListRow(isCompactMode)
-                            }
-                        }
-                    }
-                    if !builtinUsers.isEmpty {
-                        Section("Built-in Users (\(builtinUsers.count))") {
-                            ForEach(builtinUsers) { user in
-                                UserRow(user: user)
-                                    .compactListRow(isCompactMode)
-                            }
-                        }
-                    }
-                    let regularGroups = vm.groups.filter { !$0.builtIn }
-                    let builtinGroups = vm.groups.filter { $0.builtIn }
-                    if !regularGroups.isEmpty {
-                        Section("Groups (\(regularGroups.count))") {
-                            ForEach(regularGroups) { group in
-                                GroupRow(group: group)
-                                    .compactListRow(isCompactMode)
-                            }
-                        }
-                    }
-                    if !builtinGroups.isEmpty {
-                        Section("Built-in Groups (\(builtinGroups.count))") {
-                            ForEach(builtinGroups) { group in
-                                GroupRow(group: group)
-                                    .compactListRow(isCompactMode)
-                            }
+        ListState(isEmpty: vm.users.isEmpty && vm.groups.isEmpty, failures: vm.failures, sections: ["users", "groups"],
+                  empty: EmptyText("No Users", icon: "person.2", detail: "No users or groups found."),
+                  refresh: { await vm.refresh(force: true) }) {
+            List {
+                let regularUsers = vm.users.filter { !$0.builtIn }
+                let builtinUsers = vm.users.filter { $0.builtIn }
+                if !regularUsers.isEmpty {
+                    Section("Users (\(regularUsers.count))") {
+                        ForEach(regularUsers) { user in
+                            UserRow(user: user)
+                                .compactListRow(isCompactMode)
                         }
                     }
                 }
-                .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh(force: true) }
+                if !builtinUsers.isEmpty {
+                    Section("Built-in Users (\(builtinUsers.count))") {
+                        ForEach(builtinUsers) { user in
+                            UserRow(user: user)
+                                .compactListRow(isCompactMode)
+                        }
+                    }
+                }
+                let regularGroups = vm.groups.filter { !$0.builtIn }
+                let builtinGroups = vm.groups.filter { $0.builtIn }
+                if !regularGroups.isEmpty {
+                    Section("Groups (\(regularGroups.count))") {
+                        ForEach(regularGroups) { group in
+                            GroupRow(group: group)
+                                .compactListRow(isCompactMode)
+                        }
+                    }
+                }
+                if !builtinGroups.isEmpty {
+                    Section("Built-in Groups (\(builtinGroups.count))") {
+                        ForEach(builtinGroups) { group in
+                            GroupRow(group: group)
+                                .compactListRow(isCompactMode)
+                        }
+                    }
+                }
             }
         }
     }
 
     // MARK: - Certificates
     private var certsView: some View {
-        Group {
-            if vm.isLoading && vm.certificates.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if vm.certificates.isEmpty {
-                ContentUnavailableView("No Certificates",
-                    systemImage: "lock.shield",
-                    description: Text("No certificates installed."))
-            } else {
-                List(vm.certificates) { cert in
-                    CertRow(cert: cert)
-                        .compactListRow(isCompactMode)
-                }
-                .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh(force: true) }
-            }
+        ItemList(items: vm.certificates, failures: vm.failures, section: "certificates",
+                 empty: EmptyText("No Certificates", icon: "lock.shield", detail: "No certificates installed."),
+                 searchText: { [$0.name, $0.commonName, $0.issuer] + $0.san },
+                 sorts: [.text("Name") { $0.name },
+                         SortOption(name: "Expires First") { $0.until < $1.until }],
+                 refresh: { await vm.refresh(force: true) }) { cert in
+            CertRow(cert: cert)
         }
     }
 
     // MARK: - Audit Log
     private var auditView: some View {
-        AuditLogView(entries: vm.auditLog) { await vm.refresh(force: true) }
+        AuditLogView(entries: vm.auditLog, failures: vm.failures) { await vm.refresh(force: true) }
     }
 
     // MARK: - Update
@@ -535,13 +509,15 @@ private struct AuditRow: View {
 // MARK: - Searchable Audit Log View
 private struct AuditLogView: View {
     let entries: [AuditEntry]
-    let onRefresh: (() async -> Void)?
+    let failures: LoadFailures
+    let onRefresh: () async -> Void
     @State private var searchText = ""
     @State private var filterService = "All"
     @Environment(\.isCompactMode) private var isCompactMode
 
-    init(entries: [AuditEntry], _ onRefresh: (() async -> Void)? = nil) {
+    init(entries: [AuditEntry], failures: LoadFailures, _ onRefresh: @escaping () async -> Void) {
         self.entries   = entries
+        self.failures  = failures
         self.onRefresh = onRefresh
     }
 
@@ -551,10 +527,7 @@ private struct AuditLogView: View {
 
     private var filtered: [AuditEntry] {
         entries.filter { entry in
-            let matchesSearch = searchText.isEmpty ||
-                entry.username.localizedCaseInsensitiveContains(searchText) ||
-                entry.event.localizedCaseInsensitiveContains(searchText) ||
-                entry.address.localizedCaseInsensitiveContains(searchText)
+            let matchesSearch = matches(searchText, in: [entry.username, entry.event, entry.address])
             let matchesService = filterService == "All" || entry.service == filterService
             return matchesSearch && matchesService
         }
@@ -562,6 +535,7 @@ private struct AuditLogView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            ListSearchBar(text: $searchText, prompt: "Search the audit log")
             // Service filter chips — above the list, no Section wrapper
             if services.count > 2 {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -585,24 +559,26 @@ private struct AuditLogView: View {
                 Divider()
             }
 
-            List {
-                Section(filtered.count == entries.count
-                        ? "\(filtered.count) events"
-                        : "\(filtered.count) of \(entries.count) events") {
-                    if filtered.isEmpty {
-                        ContentUnavailableView.search(text: searchText)
-                    } else {
-                        ForEach(filtered) { entry in
-                            AuditRow(entry: entry)
-                                .compactListRow(isCompactMode)
+            ListState(isEmpty: entries.isEmpty, failures: failures, sections: ["the audit log"],
+                      empty: EmptyText("No Events", icon: "doc.text.magnifyingglass",
+                                       detail: "Nothing has been recorded in the audit log."),
+                      refresh: onRefresh) {
+                List {
+                    Section(filtered.count == entries.count
+                            ? "\(filtered.count) events"
+                            : "\(filtered.count) of \(entries.count) events") {
+                        if filtered.isEmpty {
+                            ContentUnavailableView.search(text: searchText)
+                        } else {
+                            ForEach(filtered) { entry in
+                                AuditRow(entry: entry)
+                                    .compactListRow(isCompactMode)
+                            }
                         }
                     }
                 }
             }
-            .listStyle(.insetGrouped)
-            .refreshable { await onRefresh?() }
         }
-        .searchable(text: $searchText, prompt: "Search by user, event, address…")
     }
 }
 

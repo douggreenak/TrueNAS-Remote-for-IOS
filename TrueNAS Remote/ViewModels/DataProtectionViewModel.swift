@@ -37,7 +37,7 @@ class DataProtectionViewModel {
         if let value = failures.value("cloud sync", await cs) { cloudSync = value }
         if let value = failures.value("rsync tasks", await rs) { rsyncTasks = value }
         if let value = failures.value("scrub schedules", await sc) { scrubTasks = value }
-        if failures.items.isEmpty { lastLoaded = Date() }
+        if failures.isComplete { lastLoaded = Date() }
     }
 
     /// Clears the staleness timestamp so the next tab visit re-fetches from the server.

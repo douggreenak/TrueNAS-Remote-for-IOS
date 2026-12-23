@@ -26,7 +26,6 @@ struct DataProtectionView: View {
                 guard segment < tabs.count - 1 else { return .ignored }
                 segment += 1; return .handled
             }
-            .pageLoading(vm.isLoading && allEmpty)
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     tabBar
@@ -34,7 +33,8 @@ struct DataProtectionView: View {
                 }
             }
             .navigationTitle("Data Protection")
-            .loadFailures(vm.failures)
+            .loadFailures(vm.failures, shownInPlace: ["snapshot tasks", "replication", "cloud sync",
+                                                      "rsync tasks", "scrub schedules"])
             .accessNotice("pool.snapshottask.run", "replication.run", "cloudsync.sync", "rsynctask.run")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
@@ -46,12 +46,6 @@ struct DataProtectionView: View {
             .alert("Error", isPresented: .constant(vm.errorMessage != nil)) {
                 Button("OK") { vm.errorMessage = nil }
             } message: { Text(vm.errorMessage ?? "") }
-    }
-
-    private var allEmpty: Bool {
-        vm.snapshotTasks.isEmpty && vm.replication.isEmpty &&
-        vm.cloudSync.isEmpty    && vm.rsyncTasks.isEmpty  &&
-        vm.scrubTasks.isEmpty
     }
 
     // MARK: - Tab Bar
@@ -117,129 +111,89 @@ struct DataProtectionView: View {
 
     // MARK: - Snapshot Tasks
     private var snapshotsList: some View {
-        Group {
-            if vm.isLoading && vm.snapshotTasks.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if vm.snapshotTasks.isEmpty {
-                ContentUnavailableView("No Snapshot Tasks",
-                    systemImage: "camera.badge.clock",
-                    description: Text("No periodic snapshot tasks configured."))
-            } else {
-                List(vm.snapshotTasks) { task in
-                    SnapshotTaskRow(task: task,
-                                   isRunning: vm.runningIDs.contains(task.id)) {
-                        Haptics.impact()
-                        Task { await vm.runSnapshotTask(task) }
-                    }
-                    .compactListRow(isCompactMode)
-                }
-                .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh(force: true) }
+        ItemList(items: vm.snapshotTasks, failures: vm.failures, section: "snapshot tasks",
+                 empty: EmptyText("No Snapshot Tasks", icon: "camera.badge.clock", detail: "No periodic snapshot tasks configured."),
+                 searchText: { [$0.dataset, $0.schedule] },
+                 sorts: [.text("Dataset") { $0.dataset },
+                         .newest("Last Run") { $0.lastRun }],
+                 refresh: { await vm.refresh(force: true) }) { task in
+            SnapshotTaskRow(task: task,
+                           isRunning: vm.runningIDs.contains(task.id)) {
+                Haptics.impact()
+                Task { await vm.runSnapshotTask(task) }
             }
         }
     }
 
     // MARK: - Replication (tappable for detail)
     private var replicationList: some View {
-        Group {
-            if vm.isLoading && vm.replication.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if vm.replication.isEmpty {
-                ContentUnavailableView("No Replication Tasks",
-                    systemImage: "arrow.triangle.2.circlepath",
-                    description: Text("No replication tasks configured."))
-            } else {
-                List(vm.replication) { task in
-                    NavigationLink(destination: ReplicationDetailView(task: task) {
-                        Haptics.impact()
-                        Task { await vm.runReplication(task) }
-                    }) {
-                        ReplicationRow(task: task,
-                                       isRunning: vm.runningIDs.contains(task.id)) {
-                            Haptics.impact()
-                            Task { await vm.runReplication(task) }
-                        }
-                    }
-                    .compactListRow(isCompactMode)
+        ItemList(items: vm.replication, failures: vm.failures, section: "replication",
+                 empty: EmptyText("No Replication Tasks", icon: "arrow.triangle.2.circlepath", detail: "No replication tasks configured."),
+                 searchText: { [$0.name, $0.sourcePath, $0.targetPath] },
+                 sorts: [.text("Name") { $0.name },
+                         .newest("Last Run") { $0.lastRun }],
+                 refresh: { await vm.refresh(force: true) }) { task in
+            NavigationLink(destination: ReplicationDetailView(task: task) {
+                Haptics.impact()
+                Task { await vm.runReplication(task) }
+            }) {
+                ReplicationRow(task: task,
+                               isRunning: vm.runningIDs.contains(task.id)) {
+                    Haptics.impact()
+                    Task { await vm.runReplication(task) }
                 }
-                .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh(force: true) }
             }
         }
     }
 
     // MARK: - Cloud Sync (tappable for detail)
     private var cloudSyncList: some View {
-        Group {
-            if vm.isLoading && vm.cloudSync.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if vm.cloudSync.isEmpty {
-                ContentUnavailableView("No Cloud Sync Tasks",
-                    systemImage: "cloud.fill",
-                    description: Text("No cloud sync tasks configured."))
-            } else {
-                List(vm.cloudSync) { task in
-                    NavigationLink(destination: CloudSyncDetailView(task: task) {
-                        Haptics.impact()
-                        Task { await vm.runCloudSync(task) }
-                    }) {
-                        CloudSyncRow(task: task,
-                                     isRunning: vm.runningIDs.contains(task.id),
-                                     onRun: {
-                                         Haptics.impact()
-                                         Task { await vm.runCloudSync(task) }
-                                     },
-                                     onAbort: { Task { await vm.abortCloudSync(task) } })
-                    }
-                    .compactListRow(isCompactMode)
-                }
-                .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh(force: true) }
+        ItemList(items: vm.cloudSync, failures: vm.failures, section: "cloud sync",
+                 empty: EmptyText("No Cloud Sync Tasks", icon: "cloud.fill", detail: "No cloud sync tasks configured."),
+                 searchText: { [$0.description, $0.path, $0.provider] },
+                 sorts: [.text("Name") { $0.description },
+                         .newest("Last Run") { $0.lastRun }],
+                 refresh: { await vm.refresh(force: true) }) { task in
+            NavigationLink(destination: CloudSyncDetailView(task: task) {
+                Haptics.impact()
+                Task { await vm.runCloudSync(task) }
+            }) {
+                CloudSyncRow(task: task,
+                             isRunning: vm.runningIDs.contains(task.id),
+                             onRun: {
+                                 Haptics.impact()
+                                 Task { await vm.runCloudSync(task) }
+                             },
+                             onAbort: { Task { await vm.abortCloudSync(task) } })
             }
         }
     }
 
     // MARK: - Rsync
     private var rsyncList: some View {
-        Group {
-            if vm.isLoading && vm.rsyncTasks.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if vm.rsyncTasks.isEmpty {
-                ContentUnavailableView("No Rsync Tasks",
-                    systemImage: "arrow.left.arrow.right",
-                    description: Text("No rsync tasks configured."))
-            } else {
-                List(vm.rsyncTasks) { task in
-                    RsyncRow(task: task,
-                             isRunning: vm.runningIDs.contains(task.id)) {
-                        Haptics.impact()
-                        Task { await vm.runRsync(task) }
-                    }
-                    .compactListRow(isCompactMode)
-                }
-                .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh(force: true) }
+        ItemList(items: vm.rsyncTasks, failures: vm.failures, section: "rsync tasks",
+                 empty: EmptyText("No Rsync Tasks", icon: "arrow.left.arrow.right", detail: "No rsync tasks configured."),
+                 searchText: { [$0.path, $0.remoteHost, $0.remotePath] },
+                 sorts: [.text("Path") { $0.path },
+                         .newest("Last Run") { $0.lastRun }],
+                 refresh: { await vm.refresh(force: true) }) { task in
+            RsyncRow(task: task,
+                     isRunning: vm.runningIDs.contains(task.id)) {
+                Haptics.impact()
+                Task { await vm.runRsync(task) }
             }
         }
     }
 
     // MARK: - Scrub
     private var scrubList: some View {
-        Group {
-            if vm.isLoading && vm.scrubTasks.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if vm.scrubTasks.isEmpty {
-                ContentUnavailableView("No Scrub Tasks",
-                    systemImage: "sparkles",
-                    description: Text("No scrub tasks configured."))
-            } else {
-                List(vm.scrubTasks) { task in
-                    ScrubRow(task: task)
-                        .compactListRow(isCompactMode)
-                }
-                .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh(force: true) }
-            }
+        ItemList(items: vm.scrubTasks, failures: vm.failures, section: "scrub schedules",
+                 empty: EmptyText("No Scrub Tasks", icon: "sparkles", detail: "No scrub tasks configured."),
+                 searchText: { [$0.poolName, $0.schedule] },
+                 sorts: [.text("Pool") { $0.poolName },
+                         .newest("Last Run") { $0.lastRun }],
+                 refresh: { await vm.refresh(force: true) }) { task in
+            ScrubRow(task: task)
         }
     }
 }

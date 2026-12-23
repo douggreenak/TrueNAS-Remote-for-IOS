@@ -57,7 +57,7 @@ class ReportingViewModel {
         if let value = failures.value("ARC size", await arc) { arcSeries = value }
         if let value = failures.value("CPU temperature", await temp) { tempSeries = value }
         if let value = failures.value("system load", await load) { loadSeries = value }
-        if failures.items.isEmpty {
+        if failures.isComplete {
             lastLoaded      = Date()
             lastLoadedRange = selectedRange
         }

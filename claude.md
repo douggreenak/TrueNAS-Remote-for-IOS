@@ -10,6 +10,7 @@
 - **Design target**: Native Apple look — SF Symbols, Materials, insetGrouped Lists,
   `.inline` NavBar titles, `ContentUnavailableView`, swipe actions, context menus
 - **Build**: Xcode 26.5 or later, Swift 6 language mode, `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`
+- **Lists**: use `ItemList` (flat, with search and sort) or `ListState` (sectioned); both tell loading, failed and empty apart from the view model's `LoadFailures`
 - **CI**: `.github/workflows/ci.yml` builds and tests every pull request
 - **Demo mode**: launch with `-demoMode YES` (Debug builds); `-demoScenario empty|error|offline|untrusted|readonly|old`
 
@@ -320,7 +321,7 @@ TrueNAS Remote/            (app target; .swift files are picked up automatically
   Networking/: CertificateTrust, ConnectionMonitor, KeychainManager, TrueNASNetworkManager+DataProtection, TrueNASNetworkManager+Dataset, TrueNASNetworkManager+Jobs, TrueNASNetworkManager+Network, TrueNASNetworkManager+Reporting, TrueNASNetworkManager+Services, TrueNASNetworkManager+Shares, TrueNASNetworkManager+Storage, TrueNASNetworkManager+System, TrueNASNetworkManager
   ViewModels/: DashboardViewModel, DataProtectionViewModel, Feedback, NetworkViewModel, ReportingViewModel, ServicesViewModel, SettingsViewModel, SharesViewModel, StorageViewModel, SystemViewModel, WatchSyncManager
   Views/: MainTabView
-  Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, FeedbackViews, Haptics, JobsBar, OfflineBanner, StatusDot
+  Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, FeedbackViews, Haptics, ItemList, JobsBar, OfflineBanner, ServerForm, StatusDot
   Views/Dashboard/: CircularProgressRing, DashboardView, TemperatureChartView
   Views/DataProtection/: DataProtectionView
   Views/Network/: NetworkView

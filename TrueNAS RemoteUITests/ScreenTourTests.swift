@@ -93,8 +93,42 @@ final class ScreenTourTests: XCTestCase {
         app.launch()
         open("Shares", in: app)
         XCTAssertTrue(app.staticTexts["Could not load SMB shares"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["No SMB Shares"].exists)
+        XCTAssertTrue(app.buttons["Try Again"].firstMatch.exists)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "Failures"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    @MainActor
+    func testEmptyListSaysSo() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demoMode", "YES", "-demoScenario", "empty"]
+        app.launch()
+        open("Shares", in: app)
+        XCTAssertTrue(app.staticTexts["No SMB Shares"].waitForExistence(timeout: 30), app.debugDescription)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Empty"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    @MainActor
+    func testSearchNarrowsAList() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demoMode", "YES"]
+        app.launch()
+        open("Shares", in: app)
+        let search = app.textFields["Search SMB shares"]
+        XCTAssertTrue(search.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["media"].exists)
+        search.tap()
+        search.typeText("priv")
+        XCTAssertTrue(app.staticTexts["media"].waitForNonExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["private"].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Search"
         shot.lifetime = .keepAlways
         add(shot)
     }

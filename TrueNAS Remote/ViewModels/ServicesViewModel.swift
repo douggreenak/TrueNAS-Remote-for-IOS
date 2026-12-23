@@ -37,7 +37,7 @@ class ServicesViewModel {
         if let value = failures.value("services", await s) { services = value }
         if let value = failures.value("virtual machines", await v) { vms = value }
         if let value = failures.value("apps", await a) { apps = value }
-        if failures.items.isEmpty { lastLoaded = Date() }
+        if failures.isComplete { lastLoaded = Date() }
     }
 
     /// Clears the staleness timestamp so the next tab visit re-fetches from the server.

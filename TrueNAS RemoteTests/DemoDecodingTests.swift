@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import TrueNAS_Remote
 
@@ -192,6 +193,54 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(failures.items.map(\.section), ["services"])
         XCTAssertEqual(failures.value("services", good), 1)
         XCTAssertTrue(failures.items.isEmpty)
+    }
+
+    func testListsTellFailedFromEmpty() async {
+        func phase(_ failures: LoadFailures, isEmpty: Bool = true) -> ListPhase {
+            ListPhase(isEmpty: isEmpty, failures: failures, sections: ["targets", "extents"])
+        }
+        let none = await attempt { @MainActor in 0 }
+        let bad = await attempt { @MainActor () throws -> Int in throw NetworkError.rpcError(1, "no permission") }
+        let cancelled = await attempt { @MainActor () throws -> Int in throw CancellationError() }
+
+        var failures = LoadFailures()
+        XCTAssertEqual(phase(failures), .loading)
+        _ = failures.value("targets", none)
+        XCTAssertEqual(phase(failures), .loading)
+        _ = failures.value("extents", cancelled)
+        XCTAssertEqual(phase(failures), .loading)
+        XCTAssertFalse(failures.isComplete)    // so that the next visit loads it
+        _ = failures.value("extents", bad)
+        guard case .failed(let section, _) = phase(failures) else { return XCTFail("Expected a failure") }
+        XCTAssertEqual(section, "extents")
+        XCTAssertEqual(phase(failures, isEmpty: false), .content)
+        _ = failures.value("extents", none)
+        XCTAssertEqual(phase(failures), .empty)
+        XCTAssertTrue(failures.isComplete)
+    }
+
+    func testListsAreSearchedAndSorted() async throws {
+        let disks = try await network.fetchDisks()
+        func names(_ query: String, _ sort: SortOption<Disk>) -> [String] {
+            ItemList<Disk, EmptyView>.arrange(disks, query: query, searchText: { [$0.id, $0.serial] }, sort: sort).map(\.id)
+        }
+        XCTAssertEqual(names(" demo-sdb ", .text("Name") { $0.id }), ["sdb"])
+        XCTAssertEqual(names("", .text("Name") { $0.id }).count, disks.count)
+        XCTAssertEqual(names("", .largest("Last") { $0.id }).first, "sdg")
+        XCTAssertTrue(names("nothing", .text("Name") { $0.id }).isEmpty)
+
+        let numbered = SortOption<String>.text("Name") { $0 }
+        XCTAssertEqual(["disk10", "disk2"].sorted(by: numbered.precedes), ["disk2", "disk10"])
+        let dated = SortOption<Date?>.newest("Last Run") { $0 }
+        XCTAssertEqual([nil, Date(timeIntervalSince1970: 1)].sorted(by: dated.precedes).last, .some(nil))
+    }
+
+    func testDatasetFailureIsNotShownAsEmpty() async {
+        UserDefaults.standard.set("error", forKey: "demoScenario")
+        let storage = StorageViewModel()
+        await storage.refreshDatasets()
+        XCTAssertEqual(storage.failures.items.map(\.section), ["datasets"])
+        XCTAssertNil(storage.errorMessage)
     }
 
     func testFailuresReachTheScreens() async {

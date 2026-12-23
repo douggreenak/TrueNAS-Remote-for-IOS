@@ -83,7 +83,7 @@ class StorageViewModel {
                             readErrors: disk.readErrors, writeErrors: disk.writeErrors,
                             checksumErrors: disk.checksumErrors, smartResults: disk.smartResults)
             }
-            if failures.items.isEmpty { lastLoaded = Date() }
+            if failures.isComplete { lastLoaded = Date() }
         }
     }
 
@@ -134,11 +134,10 @@ class StorageViewModel {
            Date().timeIntervalSince(last) < 30 { return }
         isLoadingDatasets = true
         defer { isLoadingDatasets = false }
-        do {
-            datasets = try await network.fetchDatasets(pool: pool)
+        if let value = failures.value("datasets", await attempt { try await network.fetchDatasets(pool: pool) }) {
+            datasets = value
             datasetsLastLoaded = Date()
         }
-        catch { errorMessage = error.localizedDescription }
     }
 
     func refreshSnapshots(dataset: String) async {

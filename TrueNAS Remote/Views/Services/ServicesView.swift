@@ -28,19 +28,18 @@ struct ServicesView: View {
                 guard segment < tabs.count - 1 else { return .ignored }
                 segment += 1; return .handled
             }
-            .pageLoading(vm.isLoading && vm.services.isEmpty && vm.vms.isEmpty && vm.apps.isEmpty)
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     tabBar
                     // Search bar only visible on the Services tab
                     if segment == 1 {
-                        ServicesSearchBar(text: $searchText)
+                        ListSearchBar(text: $searchText, prompt: "Search services")
                     }
                     Divider()
                 }
             }
             .navigationTitle("Services")
-            .loadFailures(vm.failures)
+            .loadFailures(vm.failures, shownInPlace: ["services", "virtual machines", "apps"])
             .reload(on: "app.query", "vm.query", "service.query") { await vm.refresh(force: true) }
             .accessNotice("service.control", "app.start", "vm.start")
             .toolbarTitleDisplayMode(.inline)
@@ -117,116 +116,77 @@ struct ServicesView: View {
 
     // MARK: - Apps List
     private var appsList: some View {
-        Group {
-            if vm.isLoading && vm.apps.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if vm.apps.isEmpty {
-                ContentUnavailableView("No Apps",
-                    systemImage: "square.grid.2x2",
-                    description: Text("No apps installed."))
-            } else {
-                List(vm.apps) { app in
-                    NavigationLink(destination: AppDetailView(app: app, vm: vm)) {
-                        AppListRow(app: app)
-                    }
-                    .compactListRow(isCompactMode)
-                }
-                .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh(force: true) }
+        ItemList(items: vm.apps, failures: vm.failures, section: "apps",
+                 empty: EmptyText("No Apps", icon: "square.grid.2x2", detail: "No apps installed."),
+                 searchText: { [$0.name, $0.description] },
+                 sorts: [.text("Name") { $0.name },
+                         .text("Status") { $0.status.label }],
+                 refresh: { await vm.refresh(force: true) }) { app in
+            NavigationLink(destination: AppDetailView(app: app, vm: vm)) {
+                AppListRow(app: app)
             }
         }
     }
 
     // MARK: - Services List
     private var filteredServices: [SystemService] {
-        searchText.isEmpty ? vm.services :
-        vm.services.filter { $0.displayName.localizedCaseInsensitiveContains(searchText) ||
-                              $0.name.localizedCaseInsensitiveContains(searchText) }
+        vm.services.filter { matches(searchText, in: [$0.displayName, $0.name]) }
     }
 
     private var servicesList: some View {
-        List {
-            let running = filteredServices.filter { $0.state == .running }
-            let stopped = filteredServices.filter { $0.state != .running }
-            if !running.isEmpty {
-                Section("Running (\(running.count))") {
-                    ForEach(running) { svc in
-                        ServiceRow(service: svc,
-                                   isActing: vm.actingServiceIDs.contains(svc.id)) { action in
-                            Haptics.impact(.medium)
-                            Task { await vm.controlService(svc, action: action) }
+        ListState(isEmpty: vm.services.isEmpty, failures: vm.failures, sections: ["services"],
+                  empty: EmptyText("No Services", icon: "gearshape", detail: "No system services found."),
+                  refresh: { await vm.refresh(force: true) }) {
+            List {
+                let running = filteredServices.filter { $0.state == .running }
+                let stopped = filteredServices.filter { $0.state != .running }
+                if !running.isEmpty {
+                    Section("Running (\(running.count))") {
+                        ForEach(running) { svc in
+                            ServiceRow(service: svc,
+                                       isActing: vm.actingServiceIDs.contains(svc.id)) { action in
+                                Haptics.impact(.medium)
+                                Task { await vm.controlService(svc, action: action) }
+                            }
+                            .compactListRow(isCompactMode)
                         }
-                        .compactListRow(isCompactMode)
+                    }
+                }
+                if !stopped.isEmpty {
+                    Section("Stopped (\(stopped.count))") {
+                        ForEach(stopped) { svc in
+                            ServiceRow(service: svc,
+                                       isActing: vm.actingServiceIDs.contains(svc.id)) { action in
+                                Haptics.impact(.medium)
+                                Task { await vm.controlService(svc, action: action) }
+                            }
+                            .compactListRow(isCompactMode)
+                        }
                     }
                 }
             }
-            if !stopped.isEmpty {
-                Section("Stopped (\(stopped.count))") {
-                    ForEach(stopped) { svc in
-                        ServiceRow(service: svc,
-                                   isActing: vm.actingServiceIDs.contains(svc.id)) { action in
-                            Haptics.impact(.medium)
-                            Task { await vm.controlService(svc, action: action) }
-                        }
-                        .compactListRow(isCompactMode)
-                    }
-                }
+            .overlay {
+                if filteredServices.isEmpty { ContentUnavailableView.search(text: searchText) }
             }
         }
-        .listStyle(.insetGrouped)
-        .refreshable { await vm.refresh(force: true) }
     }
 
     // MARK: - VMs List
     private var vmList: some View {
-        Group {
-            if vm.isLoading && vm.vms.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if vm.vms.isEmpty {
-                ContentUnavailableView("No Virtual Machines",
-                    systemImage: "desktopcomputer",
-                    description: Text("No VMs configured."))
-            } else {
-                List(vm.vms) { vm_ in
-                    NavigationLink(destination: VMDetailView(virtualMachine: vm_, servicesVM: vm)) {
-                        VMRow(vm: vm_,
-                              isActing: vm.actingVMIDs.contains(vm_.id)) { action in
-                            Haptics.impact(.medium)
-                            Task { await vm.controlVM(vm_, action: action) }
-                        }
-                    }
-                    .compactListRow(isCompactMode)
+        ItemList(items: vm.vms, failures: vm.failures, section: "virtual machines",
+                 empty: EmptyText("No Virtual Machines", icon: "desktopcomputer", detail: "No VMs configured."),
+                 searchText: { [$0.name, $0.description] },
+                 sorts: [.text("Name") { $0.name },
+                         .text("Status") { $0.status.label }],
+                 refresh: { await vm.refresh(force: true) }) { vm_ in
+            NavigationLink(destination: VMDetailView(virtualMachine: vm_, servicesVM: vm)) {
+                VMRow(vm: vm_,
+                      isActing: vm.actingVMIDs.contains(vm_.id)) { action in
+                    Haptics.impact(.medium)
+                    Task { await vm.controlVM(vm_, action: action) }
                 }
-                .listStyle(.insetGrouped)
-                .refreshable { await vm.refresh(force: true) }
             }
         }
-    }
-}
-
-// MARK: - Search Bar Component
-private struct ServicesSearchBar: View {
-    @Binding var text: String
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary).font(.subheadline)
-            TextField("Search daemons…", text: $text)
-                .autocorrectionDisabled()
-                #if os(iOS)
-                .textInputAutocapitalization(.never)
-                #endif
-            if !text.isEmpty {
-                Button { text = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                }.buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
-        .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(.bar)
     }
 }
 
