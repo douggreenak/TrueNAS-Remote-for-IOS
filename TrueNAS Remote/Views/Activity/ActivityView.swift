@@ -69,6 +69,8 @@ private struct ActivityButton: ViewModifier {
                     }
                 }
                 .badge(alerts)
+                // The badge would cover the bell at larger sizes.
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .accessibilityLabel("Activity")
                 .accessibilityValue("\(running) running, \(alerts) alerts")
                 .accessibilityIdentifier("activity")

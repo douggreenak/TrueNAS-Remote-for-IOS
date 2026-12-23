@@ -4,20 +4,36 @@ extension TrueNASNetworkManager {
 
     // MARK: - SMB
     func fetchSMBShares() async throws -> [SMBShare] {
-        struct Raw: Decodable {
-            let id: Int; let name: String; let path: String
-            let enabled: Bool?; let comment: String?
-            let readonly: Bool?; let ro: Bool?; let browsable: Bool?
-            let options: Options?
-            let guestok: Bool?          // fallback for older API versions
-            struct Options: Decodable { let guestok: Bool? }
-        }
-        return try await call(method: "sharing.smb.query", as: [Raw].self).map {
-            SMBShare(id: $0.id, name: $0.name, path: $0.path,
-                     enabled: $0.enabled ?? true, comment: $0.comment ?? "",
-                     readOnly: $0.readonly ?? $0.ro ?? false, browsable: $0.browsable ?? true,
-                     guestOk: $0.options?.guestok ?? $0.guestok ?? false)
-        }
+        try await call(method: "sharing.smb.query", as: [Draft].self).map { SMBShare(settings: $0) }
+    }
+
+    func fetchSMBAccess(share: String) async throws -> [SMBAccess] {
+        let params = try JSONSerialization.data(withJSONObject: [["share_name": share]])
+        let json = try await call(method: "sharing.smb.getacl", params: params, as: Draft.self)
+        return (json["share_acl"].array ?? []).map { SMBAccess(Draft($0.object ?? [:])) }
+    }
+
+    /// Replaces the whole list. Every entry must have a level.
+    func setSMBAccess(share: String, _ entries: [SMBAccess]) async throws {
+        let list = entries.compactMap(\.parameters)
+        guard list.count == entries.count else { throw NetworkError.decodingError("Choose a level for every entry first.") }
+        try await send("sharing.smb.setacl", [["share_name": share, "share_acl": list] as [String: Any]])
+    }
+
+    /// Local accounts that may use SMB.
+    func fetchSMBAccounts() async throws -> [SMBAccount] {
+        struct User: Decodable { let username: String; let uid: Int }
+        struct Group: Decodable { let group: String; let gid: Int }
+        let params = try JSONSerialization.data(withJSONObject: [[["smb", "=", true], ["local", "=", true]]] as [Any])
+        async let users = call(method: "user.query", params: params, as: [User].self)
+        async let groups = call(method: "group.query", params: params, as: [Group].self)
+        return try await users.map { SMBAccount(name: $0.username, number: $0.uid, isGroup: false) }
+            + groups.map { SMBAccount(name: $0.group, number: $0.gid, isGroup: true) }
+    }
+
+    func fetchSMBSessions() async throws -> [SMBSession] {
+        let params = try JSONSerialization.data(withJSONObject: ["ALL"])
+        return try await call(method: "smb.status", params: params, as: [Draft].self).map { SMBSession($0) }
     }
 
     func toggleSMBShare(id: Int, enabled: Bool) async throws {

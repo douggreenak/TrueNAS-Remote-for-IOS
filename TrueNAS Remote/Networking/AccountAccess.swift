@@ -60,7 +60,8 @@ final class AccountAccess {
             return Set(["SERVICE_WRITE", service.flatMap { sharing[$0] }].compactMap { $0 })
         case "app.start":                 return ["APPS_WRITE"]
         case "vm.start":                  return ["VM_WRITE"]
-        case "sharing.smb.update":        return ["SHARING_SMB_WRITE"]
+        case "sharing.smb.create", "sharing.smb.update", "sharing.smb.delete", "sharing.smb.setacl",
+             "smb.update":                return ["SHARING_SMB_WRITE"]
         case "pool.export", "pool.import_pool", "pool.replace", "pool.offline", "pool.online", "pool.detach",
              "pool.attach", "pool.remove", "pool.expand", "pool.upgrade", "pool.update", "pool.create", "pool.reimport",
              "pool.prefetch",
