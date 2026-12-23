@@ -12,6 +12,10 @@ final class ConnectionMonitor {
     private(set) var isRetrying = false
     /// A certificate waiting for the user to approve or refuse.
     var untrusted: CertificateTrust.Rejection?
+    /// A sign-in waiting for a two-factor code.
+    struct CodeRequest: Equatable { let username: String; let rejected: Bool }
+    private(set) var codeRequest: CodeRequest?
+    @ObservationIgnored private var codeReply: CheckedContinuation<String?, Never>?
     /// Screens able to show the question, front-most last.
     var presenters: [UUID] = []
 
@@ -20,6 +24,22 @@ final class ConnectionMonitor {
 
     func report(_ reason: String?) { offlineReason = reason }
     func askToTrust(_ rejection: CertificateTrust.Rejection) { untrusted = rejection }
+
+    /// Waits for the user's code; `nil` if they cancel.
+    func askForCode(username: String, rejected: Bool) async -> String? {
+        answerCode(nil)
+        return await withCheckedContinuation {
+            codeReply = $0
+            codeRequest = CodeRequest(username: username, rejected: rejected)
+        }
+    }
+
+    func answerCode(_ code: String?) {
+        codeRequest = nil
+        let reply = codeReply
+        codeReply = nil
+        reply?.resume(returning: code)
+    }
 
     /// Rechecks the connection when the device moves between networks.
     func start() {

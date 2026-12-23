@@ -27,14 +27,14 @@ struct SettingsView: View {
                     vm.switchToServer(profile)
                 }
             }
-            .certificatePrompt()
+            .connectionPrompts()
         }
         .sheet(item: $serverToEdit) { server in
             ServerEditSheet(mode: .edit(server)) { updated in
                 vm.updateServer(updated)
                 serverToEdit = nil
             }
-            .certificatePrompt()
+            .connectionPrompts()
         }
     }
 
@@ -235,7 +235,7 @@ struct SettingsView: View {
         Section("About") {
             LabeledContent("App Version", value: "1.0.0")
             LabeledContent("Protocol",    value: "WebSocket API (JSON-RPC 2.0)")
-            LabeledContent("Compatible",  value: "TrueNAS SCALE 25.x")
+            LabeledContent("Compatible",  value: "TrueNAS 25.10 and later")
         }
     }
 }
@@ -254,10 +254,7 @@ struct ServerEditSheet: View {
     @Environment(SettingsViewModel.self) private var vm
     @Environment(\.dismiss) private var dismiss
 
-    @State private var name       = ""
-    @State private var hostURL    = ""
-    @State private var apiKey     = ""
-    @State private var id         = UUID()
+    @State private var profile    = SettingsViewModel.ServerProfile()
     @State private var testStatus: SettingsViewModel.ConnectionStatus = .untested
     @State private var isTesting  = false
 
@@ -267,10 +264,7 @@ struct ServerEditSheet: View {
         self.mode   = mode
         self.onSave = onSave
         if case .edit(let profile) = mode {
-            _name    = State(initialValue: profile.name)
-            _hostURL = State(initialValue: profile.hostURL)
-            _apiKey  = State(initialValue: profile.apiKey)
-            _id      = State(initialValue: profile.id)
+            _profile = State(initialValue: profile)
         }
     }
 
@@ -279,27 +273,30 @@ struct ServerEditSheet: View {
             Form {
                 // ── Server Details ──────────────────────────────────────
                 Section {
-                    TextField("Display Name (optional)", text: $name)
+                    TextField("Display Name (optional)", text: $profile.name)
                         .autocorrectionDisabled()
                     TextField("Server URL",
-                              text: $hostURL,
+                              text: $profile.hostURL,
                               prompt: Text("https://192.168.1.100"))
                         .autocorrectionDisabled()
                         #if os(iOS)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         #endif
-                        .onChange(of: hostURL) { _, _ in testStatus = .untested }
-                    SecureField("API Key", text: $apiKey)
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        #endif
-                        .onChange(of: apiKey) { _, _ in testStatus = .untested }
                 } header: {
                     Text("Server Details")
                 } footer: {
                     Text("Display name is optional — the URL is used as the label if left blank.")
+                }
+
+                Section {
+                    SignInFields(profile: $profile)
+                } header: {
+                    Text("Sign In")
+                } footer: {
+                    Text(profile.usesPassword
+                         ? "The password is kept in this device's Keychain. If the account uses two-factor authentication, the app asks for a code when it signs in."
+                         : "The API key is kept in this device's Keychain.")
                 }
 
                 // ── Test Connection ─────────────────────────────────────
@@ -309,7 +306,7 @@ struct ServerEditSheet: View {
                         isTesting = true
                         testStatus = .testing
                         Task {
-                            testStatus = await vm.testServerConnection(host: hostURL, apiKey: apiKey)
+                            testStatus = await vm.testServerConnection(profile)
                             isTesting = false
                         }
                     } label: {
@@ -319,9 +316,7 @@ struct ServerEditSheet: View {
                             testStatusView
                         }
                     }
-                    .disabled(hostURL.trimmingCharacters(in: .whitespaces).isEmpty
-                              || apiKey.isEmpty
-                              || isTesting)
+                    .disabled(!profile.canConnect || isTesting)
                 } header: {
                     Text("Connection")
                 } footer: {
@@ -331,11 +326,9 @@ struct ServerEditSheet: View {
                 }
 
                 // ── Set as Active ───────────────────────────────────────
-                if case .edit = mode, id != vm.activeServerID {
+                if case .edit = mode, profile.id != vm.activeServerID {
                     Section {
                         Button {
-                            let profile = SettingsViewModel.ServerProfile(
-                                id: id, name: name, hostURL: hostURL, apiKey: apiKey)
                             vm.updateServer(profile)
                             vm.switchToServer(profile)
                             dismiss()
@@ -344,14 +337,14 @@ struct ServerEditSheet: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .tint(Color.accentColor)
-                        .disabled(hostURL.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(profile.hostURL.trimmingCharacters(in: .whitespaces).isEmpty)
                     } footer: {
                         Text("Saves changes and switches the app to use this server.")
                     }
                 }
 
                 // ── API Key Setup ───────────────────────────────────────
-                Section {
+                if !profile.usesPassword { Section {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("To generate a TrueNAS API key:")
                             .font(.subheadline).fontWeight(.medium)
@@ -365,18 +358,19 @@ struct ServerEditSheet: View {
                     }
                     .padding(.vertical, 2)
 
-                    if !hostURL.isEmpty,
-                       let url = URL(string: hostURL.hasSuffix("/")
-                           ? hostURL + "ui/apikeys"
-                           : hostURL + "/ui/apikeys") {
+                    if !profile.hostURL.isEmpty,
+                       let url = URL(string: profile.hostURL.hasSuffix("/")
+                           ? profile.hostURL + "ui/apikeys"
+                           : profile.hostURL + "/ui/apikeys") {
                         Link(destination: url) {
                             Label("Open API Keys Page in Browser", systemImage: "key.fill")
                         }
                     }
                 } header: {
                     Text("API Key Setup")
-                }
+                } }
             }
+            .onChange(of: profile) { _, _ in testStatus = .untested }
             .navigationTitle(isAdd ? "Add Server" : "Edit Server")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
@@ -385,12 +379,10 @@ struct ServerEditSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        let profile = SettingsViewModel.ServerProfile(
-                            id: id, name: name, hostURL: hostURL, apiKey: apiKey)
                         onSave(profile)
                         dismiss()
                     }
-                    .disabled(hostURL.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(profile.hostURL.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
         }
@@ -408,6 +400,35 @@ struct ServerEditSheet: View {
         case .failure:
             Label("Failed", systemImage: "xmark.circle.fill")
                 .font(.caption.bold()).foregroundStyle(.red)
+        }
+    }
+}
+
+/// Chooses between an API key and a password, with the fields for either.
+struct SignInFields: View {
+    @Binding var profile: SettingsViewModel.ServerProfile
+
+    var body: some View {
+        Picker("Sign in with", selection: $profile.usesPassword) {
+            Text("API Key").tag(false)
+            Text("Password").tag(true)
+        }
+        .pickerStyle(.segmented)
+        if profile.usesPassword {
+            TextField("Username", text: $profile.username)
+                .textContentType(.username)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+            SecureField("Password", text: $profile.password)
+                .textContentType(.password)
+        } else {
+            SecureField("API Key", text: $profile.apiKey)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
         }
     }
 }

@@ -102,6 +102,41 @@ final class ScreenTourTests: XCTestCase {
     }
 
     @MainActor
+    func testSignInAsksForACode() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demoMode", "YES"]
+        app.launch()
+        open("Settings", in: app)
+        app.buttons["Add Server"].firstMatch.tap()
+        let url = app.textFields["https://192.168.1.100"]
+        XCTAssertTrue(url.waitForExistence(timeout: 30), app.debugDescription)
+        url.tap()
+        url.typeText("https://demo-nas")
+        app.buttons["Password"].firstMatch.tap()
+        let username = app.textFields["Username"]
+        XCTAssertTrue(username.waitForExistence(timeout: 10), app.debugDescription)
+        username.tap()
+        username.typeText("otp")
+        app.secureTextFields["Password"].tap()
+        app.secureTextFields["Password"].typeText("secret")
+        app.buttons["Test Connection"].firstMatch.tap()
+
+        let prompt = app.alerts["Two-Factor Code"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: 30), app.debugDescription)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Code"
+        shot.lifetime = .keepAlways
+        add(shot)
+        prompt.textFields.firstMatch.typeText("123456")
+        prompt.buttons["Sign In"].tap()
+        XCTAssertTrue(app.staticTexts["Connected"].waitForExistence(timeout: 30), app.debugDescription)
+        let done = XCTAttachment(screenshot: app.screenshot())
+        done.name = "SignedIn"
+        done.lifetime = .keepAlways
+        add(done)
+    }
+
+    @MainActor
     func testEmptyListSaysSo() {
         let app = XCUIApplication()
         app.launchArguments = ["-demoMode", "YES", "-demoScenario", "empty"]

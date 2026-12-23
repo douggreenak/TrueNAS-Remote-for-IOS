@@ -69,6 +69,7 @@ nonisolated enum DemoServer {
             Task { @MainActor in ConnectionMonitor.shared.askToTrust(rejection) }
             throw NetworkError.untrustedCertificate(rejection)
         }
+        if method == "auth.login_ex" { return try signIn(params) }
         // As the server would reject a snapshot name ZFS cannot use.
         if method == "pool.snapshot.create", let text = sentParams[method],
            text.contains("@") {
@@ -89,6 +90,22 @@ nonisolated enum DemoServer {
         return try JSONSerialization.data(withJSONObject: result, options: .fragmentsAllowed)
     }
 
+    /// The password "wrong" is refused, and the user "otp" needs the code 123456.
+    private static func signIn(_ params: Data?) throws -> Data {
+        let data = firstArgument(params) as? [String: Any] ?? [:]
+        let accepted: [String: Any] = ["response_type": "SUCCESS", "user_info": NSNull(),
+                                       "authenticator": "LEVEL_1", "reconnect_token": "demo-token"]
+        let reply: [String: Any] = switch data["mechanism"] as? String {
+        case "PASSWORD_PLAIN" where data["password"] as? String == "wrong": ["response_type": "AUTH_ERR"]
+        case "PASSWORD_PLAIN" where data["username"] as? String == "otp":
+            ["response_type": "OTP_REQUIRED", "username": "otp"]
+        case "OTP_TOKEN" where data["otp_token"] as? String != "123456": ["response_type": "AUTH_ERR"]
+        case "TOKEN_PLAIN" where data["token"] as? String != "demo-token": ["response_type": "AUTH_ERR"]
+        default: accepted
+        }
+        return try JSONSerialization.data(withJSONObject: reply)
+    }
+
     // MARK: - Fixtures
 
     private static let gib: Int64 = 1_073_741_824
@@ -104,6 +121,8 @@ nonisolated enum DemoServer {
 
     private static func result(for method: String, params: Data?) throws -> Any {
         switch method {
+        case "auth.login_with_api_key":
+            return firstArgument(params) as? String != "wrong"
         case "system.info":
             return ["version": "27.0.0", "hostname": "demo-nas", "uptime_seconds": 1_234_567,
                     "physmem": 64 * gib, "system_serial": "DEMO-0001", "loadavg": [1.4, 1.1, 0.9]]
