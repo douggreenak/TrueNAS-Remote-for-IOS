@@ -63,6 +63,7 @@ final class AccountAccess {
         if method == "truesearch.query" { return ["READONLY_ADMIN"] }
         if method == "user.renew_2fa_secret" { return ["FULL_ADMIN"] }
         if method.hasPrefix("user.") || method.hasPrefix("group.") { return ["ACCOUNT_WRITE"] }
+        if method.hasPrefix("directoryservices.") || method.hasPrefix("kerberos.") || method.hasPrefix("idmap.") { return ["DIRECTORY_SERVICE_WRITE"] }
         if method.hasPrefix("privilege.") { return ["PRIVILEGE_WRITE"] }
         if method.hasPrefix("api_key.") { return ["API_KEY_WRITE"] }
         if method.hasPrefix("nvmet.") { return ["SHARING_NVME_TARGET_WRITE"] }

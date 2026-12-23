@@ -17,7 +17,7 @@ struct SystemView: View {
     @Environment(DashboardViewModel.self)  private var dashboard
     @Environment(SettingsViewModel.self)   private var settings
     @Environment(\.isCompactMode)          private var isCompactMode
-    @State private var segment       = 0  // 0=Alerts 1=Boot 2=Users 3=Certs 4=Audit 5=Update
+    @State private var segment       = 0  // 0=Alerts 1=Boot 2=Users 3=Certs 4=Audit 5=Update 6=Directory
     @State private var builtSegments : Set<Int> = [0]
 
     private let tabs: [(label: String, icon: String)] = [
@@ -27,6 +27,7 @@ struct SystemView: View {
         ("Certs",     "lock.shield.fill"),
         ("Audit",     "doc.text.magnifyingglass"),
         ("Update",    "arrow.up.circle.fill"),
+        ("Directory", "person.2.badge.gearshape.fill"),
     ]
 
     init(title: String = "System", shown: [Int] = Array(0..<6)) {
@@ -129,6 +130,9 @@ struct SystemView: View {
             }
             if builtSegments.contains(5) {
                 updateView.opacity(segment == 5 ? 1 : 0).allowsHitTesting(segment == 5)
+            }
+            if builtSegments.contains(6) {
+                DirectoryServicesView(lockout: lockout).opacity(segment == 6 ? 1 : 0).allowsHitTesting(segment == 6)
             }
         }
     }

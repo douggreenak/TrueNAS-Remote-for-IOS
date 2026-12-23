@@ -32,6 +32,7 @@ nonisolated enum DemoServer {
         ["id": 1, "name": "backup-job", "username": "alex", "local": true, "access_key": "DEMOKEY0000000000001", "enabled": true, "expires_at": NSNull(),
          "manage_buckets": false, "status": "ENABLED"]
     }
+    private static var isInDirectory: Bool { (sentParams["directoryservices.update"] ?? "").contains("ACTIVEDIRECTORY") }
     private static var apiKey: [String: Any] {
         ["id": 7, "name": "home-automation", "username": "admin", "expires_at": NSNull(), "local": true, "revoked": false, "revoked_reason": NSNull()]
     }
@@ -466,6 +467,24 @@ nonisolated enum DemoServer {
         case "user.renew_2fa_secret":
             return ["twofactor_config": ["provisioning_uri": "otpauth://totp/demo:alex?secret=DEMOSECRETONLY&issuer=Demo", "secret_configured": true,
                                          "interval": 30, "otp_digits": 6] as [String: Any]]
+        case "directoryservices.config":
+            // Joined once the join form has been sent.
+            guard isInDirectory else {
+                return ["id": 1, "service_type": NSNull(), "credential": NSNull(), "enable": false, "enable_account_cache": true, "enable_dns_updates": true,
+                        "timeout": 10, "kerberos_realm": NSNull(), "configuration": NSNull()] as [String: Any]
+            }
+            return ["id": 1, "service_type": "ACTIVEDIRECTORY", "credential": ["credential_type": "KERBEROS_PRINCIPAL", "principal": "DEMO-NAS$@EXAMPLE.TEST"],
+                    "enable": true, "enable_account_cache": true, "enable_dns_updates": true, "timeout": 10, "kerberos_realm": "EXAMPLE.TEST",
+                    "configuration": ["service_type": "ACTIVEDIRECTORY", "domain": "example.test", "hostname": "demo-nas", "use_default_domain": false] as [String: Any]] as [String: Any]
+        case "directoryservices.status":
+            return ["type": isInDirectory ? "ACTIVEDIRECTORY" : NSNull(), "status": isInDirectory ? "HEALTHY" : "DISABLED", "status_msg": NSNull()] as [String: Any]
+        case "directoryservices.certificate_choices": return ["demo-cert": "demo-cert"]
+        case "directoryservices.update", "directoryservices.leave", "directoryservices.cache_refresh", "idmap.clear_idmap_cache":
+            return startJob(seconds: 1)
+        case "kerberos.realm.query":
+            return [["id": 1, "realm": "EXAMPLE.TEST", "primary_kdc": NSNull(), "kdc": [String](), "admin_server": [String](), "kpasswd_server": [String]()] as [String: Any]]
+        case "kerberos.keytab.query": return [Any]()
+        case "kerberos.config": return ["id": 1, "appdefaults_aux": "", "libdefaults_aux": ""] as [String: Any]
         case "privilege.query":
             let admins: [String: Any] = ["gid": 544, "sid": NSNull(), "group": "builtin_administrators"]
             return [["id": 1, "builtin_name": "LOCAL_ADMINISTRATOR", "name": "Local Administrator", "local_groups": [admins], "ds_groups": [Any](),

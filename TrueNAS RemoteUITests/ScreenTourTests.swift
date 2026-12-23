@@ -851,6 +851,39 @@ final class ScreenTourTests: XCTestCase {
     }
 
     @MainActor
+    func testDirectoryServices() {
+        let app = launchDemo()
+        open("Credentials", in: app)
+        hittable("Directory", in: app)?.tap()
+        let joinButton = app.buttons["Join a Directory"]
+        XCTAssertTrue(joinButton.waitForExistence(timeout: 10), app.debugDescription)
+        attach("Directory", app)
+        joinButton.tap()
+        let form = app.navigationBars["Join a Directory"]
+        XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(form.buttons["Join"].isEnabled)
+        app.textFields["Domain"].tap()
+        app.textFields["Domain"].typeText("example.test")
+        app.textFields["directoryUser"].tap()
+        app.textFields["directoryUser"].typeText("administrator")
+        app.secureTextFields["directoryPassword"].tap()
+        app.secureTextFields["directoryPassword"].typeText("demo-only")
+        attach("DirectoryForm", app)
+        form.buttons["Join"].tap()
+        XCTAssertTrue(form.waitForNonExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Working"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("DirectoryJoined", app)
+        app.buttons["Leave Domain"].tap()
+        XCTAssertTrue(app.navigationBars["Leave Domain"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("DirectoryLeave", app)
+        app.navigationBars["Leave Domain"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Leave Domain"].waitForNonExistence(timeout: 10))
+        app.buttons["Realms"].tap()
+        XCTAssertTrue(app.staticTexts["EXAMPLE.TEST"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("KerberosRealms", app)
+    }
+
+    @MainActor
     func testISCSI() {
         let app = launchDemo()
         open("Shares", in: app)
