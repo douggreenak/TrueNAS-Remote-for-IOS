@@ -56,7 +56,8 @@ struct MainTabView: View {
         }
         .connectionPrompts()
         // Here rather than on the System screen, so its badge stays current.
-        .reload(on: "alert.list") { await system.refresh(force: true) }
+        .reload(on: "alert.list") { await system.refreshAlerts() }
+        .sheet(isPresented: $navigator.showsActivity) { ActivityView() }
         .sheet(isPresented: $showSetup) {
             SetupWizardView()
                 .environment(settings)
@@ -76,6 +77,12 @@ struct MainTabView: View {
         .task(id: settings.serverSwitchToken) {
             AccountAccess.shared.reset()
             await AccountAccess.shared.refresh()
+        }
+        .task(id: settings.serverSwitchToken) {
+            system.alerts = []
+            JobCenter.shared.reset()
+            await system.refreshAlerts()
+            await JobCenter.shared.refresh()
         }
         .task {
             ConnectionMonitor.shared.start()

@@ -49,6 +49,7 @@ struct SharesView: View {
             .accessNotice("sharing.smb.update")
             .confirmation($pending)
             .toolbarTitleDisplayMode(.inline)
+            .activityButton()
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     if vm.isLoading { ProgressView().controlSize(.small) }

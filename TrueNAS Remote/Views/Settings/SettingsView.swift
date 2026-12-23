@@ -16,6 +16,7 @@ struct SettingsView: View {
         }
         .navigationTitle("App Settings")
         .toolbarTitleDisplayMode(.inline)
+        .activityButton()
         .listSectionSpacing(.compact)
         // Only persist non-credential settings on dismiss; server credentials are
         // managed exclusively through ServerEditSheet and the server-management methods.

@@ -151,6 +151,7 @@ struct PoolDetailView: View {
         .listSectionSpacing(.compact)
         .navigationTitle(livePool.name)
         .toolbarTitleDisplayMode(.inline)
+        .activityButton()
         .task { await vm.refresh() }
         .alert("Start Scrub?", isPresented: $showScrubAlert) {
             Button("Scrub", role: .destructive) { Task { await vm.scrub(pool: livePool) } }

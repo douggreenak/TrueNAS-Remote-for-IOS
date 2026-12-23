@@ -50,6 +50,7 @@ struct DataProtectionView: View {
                                                       "rsync tasks", "scrub schedules"])
             .accessNotice("pool.snapshottask.run", "replication.run", "cloudsync.sync", "rsynctask.run")
             .toolbarTitleDisplayMode(.inline)
+            .activityButton()
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     if vm.isLoading { ProgressView().controlSize(.small) }
@@ -237,6 +238,7 @@ struct ReplicationDetailView: View {
         }
         .navigationTitle(task.name)
         .toolbarTitleDisplayMode(.inline)
+        .activityButton()
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
     }
@@ -304,6 +306,7 @@ struct CloudSyncDetailView: View {
         }
         .navigationTitle(task.description)
         .toolbarTitleDisplayMode(.inline)
+        .activityButton()
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
     }

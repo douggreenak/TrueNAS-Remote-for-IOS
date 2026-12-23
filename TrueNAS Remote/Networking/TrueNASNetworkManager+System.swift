@@ -10,7 +10,7 @@ private struct BSONDateKey: CodingKey {
 }
 
 /// Decodes either a {"$date": ms} BSON wrapper or a plain Double epoch
-nonisolated private func decodeBSONDate(from decoder: Decoder) throws -> Date? {
+nonisolated func decodeBSONDate(from decoder: Decoder) throws -> Date? {
     if let c = try? decoder.container(keyedBy: BSONDateKey.self),
        let ms = try? c.decode(Double.self, forKey: .date) {
         return Date(timeIntervalSince1970: ms / 1000)
@@ -83,6 +83,11 @@ extension TrueNASNetworkManager {
     func dismissAlert(uuid: String) async throws {
         let params = try JSONSerialization.data(withJSONObject: [uuid])
         try await call(method: "alert.dismiss", params: params)
+    }
+
+    func restoreAlert(uuid: String) async throws {
+        let params = try JSONSerialization.data(withJSONObject: [uuid])
+        try await call(method: "alert.restore", params: params)
     }
 
     // MARK: - Boot Environments

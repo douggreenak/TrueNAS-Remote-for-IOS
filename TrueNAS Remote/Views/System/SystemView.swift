@@ -63,6 +63,7 @@ struct SystemView: View {
             .accessNotice("alert.dismiss", "boot.environment.activate")
             .confirmation($pending)
             .toolbarTitleDisplayMode(.inline)
+            .activityButton()
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     if vm.isLoading { ProgressView().controlSize(.small) }
@@ -77,7 +78,7 @@ struct SystemView: View {
     @ViewBuilder private var tabContent: some View {
         ZStack {
             if builtSegments.contains(0) {
-                alertsView.opacity(segment == 0 ? 1 : 0).allowsHitTesting(segment == 0)
+                AlertsList().opacity(segment == 0 ? 1 : 0).allowsHitTesting(segment == 0)
             }
             if builtSegments.contains(1) {
                 bootEnvsView.opacity(segment == 1 ? 1 : 0).allowsHitTesting(segment == 1)
@@ -93,47 +94,6 @@ struct SystemView: View {
             }
             if builtSegments.contains(5) {
                 updateView.opacity(segment == 5 ? 1 : 0).allowsHitTesting(segment == 5)
-            }
-        }
-    }
-
-    // MARK: - Alerts
-    private var alertsView: some View {
-        ListState(isEmpty: vm.alerts.isEmpty, failures: vm.failures, sections: ["alerts"],
-                  empty: EmptyText("No Alerts", icon: "checkmark.circle.fill", detail: "System is healthy."),
-                  refresh: { await vm.refresh(force: true) }) {
-            List {
-                let active = vm.activeAlerts
-                if !active.isEmpty {
-                    Section("Active (\(active.count))") {
-                        ForEach(active) { alert in
-                            AlertRow(alert: alert) {
-                                Task { await vm.dismissAlert(alert) }
-                            }
-                            .requires("alert.dismiss")
-                            .compactListRow(isCompactMode)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button {
-                                    Task { await vm.dismissAlert(alert) }
-                                } label: {
-                                    Label("Dismiss", systemImage: "checkmark.circle")
-                                }
-                                .requires("alert.dismiss")
-                                .tint(.blue)
-                            }
-                        }
-                    }
-                }
-                let dismissed = vm.alerts.filter { $0.dismissed }
-                if !dismissed.isEmpty {
-                    Section("Dismissed") {
-                        ForEach(dismissed) { alert in
-                            AlertRow(alert: alert, onDismiss: nil)
-                                .compactListRow(isCompactMode)
-                                .opacity(0.5)
-                        }
-                    }
-                }
             }
         }
     }
@@ -275,29 +235,6 @@ struct SystemView: View {
             }
         }
         .listStyle(.insetGrouped)
-    }
-}
-
-// MARK: - Alert Row
-private struct AlertRow: View {
-    let alert: TrueNASAlert
-    let onDismiss: (() -> Void)?
-    @Environment(\.isCompactMode) private var isCompactMode
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: alert.level.icon)
-                .foregroundStyle(alert.level.color)
-                .frame(width: 20)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(alert.message).font(.subheadline).lineLimit(3)
-                HStack(spacing: 8) {
-                    Text(alert.source).font(.caption2).foregroundStyle(.secondary)
-                    Text(alert.relativeTime).font(.caption2).foregroundStyle(.secondary)
-                }
-            }
-        }
-        .padding(.vertical, isCompactMode ? 0 : 2)
     }
 }
 

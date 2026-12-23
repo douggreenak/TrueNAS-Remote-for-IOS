@@ -72,6 +72,7 @@ struct ReportingView: View {
         .navigationTitle("Reporting")
         .loadFailures(vm.failures)
         .toolbarTitleDisplayMode(.inline)
+        .activityButton()
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 if vm.isLoading { ProgressView().controlSize(.small) }
