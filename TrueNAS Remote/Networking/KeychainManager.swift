@@ -16,7 +16,9 @@ nonisolated struct KeychainManager {
         ]
         // Without the value: a query that includes the new one need not match the old item.
         SecItemDelete(query as CFDictionary)
-        return SecItemAdd(query.merging([kSecValueData: data]) { $1 } as CFDictionary, nil) == errSecSuccess
+        // Readable while the phone is locked, once it has been unlocked after a restart: the background check needs it.
+        let new: [CFString: Any] = [kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlock]
+        return SecItemAdd(query.merging(new) { $1 } as CFDictionary, nil) == errSecSuccess
     }
 
     static func load(key: String) -> String? {

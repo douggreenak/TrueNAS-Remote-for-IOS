@@ -3,12 +3,14 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(SettingsViewModel.self) private var vm
     @State private var showAddServer    = false
+    @State private var notificationsRefused = false
     @State private var serverToEdit: SettingsViewModel.ServerProfile? = nil
 
     var body: some View {
         Form {
             serversSection
             pollingSection
+            notificationsSection
             appearanceSection
             customisationSection
             dashboardCardsSection
@@ -153,6 +155,31 @@ struct SettingsView: View {
             Text("Polling")
         } footer: {
             Text("How often the app re-fetches data while a tab is visible. Choose \"Never\" to refresh manually only.")
+        }
+    }
+
+    // MARK: - Notifications
+
+    private var notificationsSection: some View {
+        Section {
+            Toggle("New Alerts", isOn: Binding(get: { vm.alertNotifications }, set: { on in
+                vm.alertNotifications = on
+                notificationsRefused = false
+                guard on else { return }
+                Task {
+                    guard await AlertNotifier.requestPermission() == false else { return }
+                    vm.alertNotifications = false
+                    notificationsRefused = true
+                }
+            }))
+        } header: {
+            Text("Notifications")
+        } footer: {
+            if notificationsRefused {
+                Text("Notifications are turned off for this app. Allow them in the iPhone\u{2019}s Settings app first.").foregroundStyle(.red)
+            } else {
+                Text("The app checks the active server when iOS lets it, so a notification can come hours late. It must be able to reach the server from where you are, and cannot check a server that asks for a sign-in code. For urgent alerts, also set up email or another alert service on the server.")
+            }
         }
     }
 

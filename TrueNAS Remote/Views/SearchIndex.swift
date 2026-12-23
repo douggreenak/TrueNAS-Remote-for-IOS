@@ -74,6 +74,7 @@ struct SearchEntry: Identifiable, Hashable {
         .init(title: "Update", section: .system, tab: 5, keywords: "upgrade version release train"),
         .init(title: "Servers", section: .settings, keywords: "add host address api key password sign in connection"),
         .init(title: "Auto-Refresh", section: .settings, keywords: "polling interval"),
+        .init(title: "Notifications", section: .settings, keywords: "alerts push widget background"),
         .init(title: "Appearance", section: .settings, keywords: "accent color colour theme compact mode"),
         .init(title: "Dashboard Cards", section: .settings, keywords: "reorder hide customise customize"),
         .init(title: "Haptic Feedback", section: .settings, keywords: "vibration"),

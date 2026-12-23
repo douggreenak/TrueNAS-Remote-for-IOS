@@ -1540,4 +1540,48 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertTrue(isValid(credential("SFTP", ["host": .string("nas.example.test"), "user": .string("alex")])))
         XCTAssertFalse(isValid(credential("FTP", ["host": .string("nas.example.test"), "user": .string("alex"), "port": .null])))
     }
+
+    @MainActor
+    func testWidgetSnapshot() async throws {
+        let pools = try await TrueNASNetworkManager.shared.fetchPools()
+        let alerts = try await TrueNASNetworkManager.shared.fetchAlerts()
+        let snapshot = ServerSnapshot(server: "demo-nas", pools: pools, alerts: alerts)
+        XCTAssertEqual(snapshot.level, .critical)
+        XCTAssertEqual(snapshot.pools.first?.isHealthy, false, "a pool with a problem comes first")
+        XCTAssertFalse(snapshot.isStale(at: snapshot.date.addingTimeInterval(60)))
+        XCTAssertTrue(snapshot.isStale(at: snapshot.date.addingTimeInterval(ServerSnapshot.staleAfter)))
+
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "widgetTest"))
+        defer { defaults.removePersistentDomain(forName: "widgetTest") }
+        XCTAssertNil(ServerSnapshot.load(from: defaults))
+        snapshot.save(to: defaults)
+        XCTAssertEqual(ServerSnapshot.load(from: defaults), snapshot)
+        ServerSnapshot.clear(in: defaults)
+        XCTAssertNil(ServerSnapshot.load(from: defaults))
+
+        let sizes: [(HealthWidgetView.Size, String, CGSize)] = [(.small, "Small", CGSize(width: 158, height: 158)), (.medium, "Medium", CGSize(width: 338, height: 158)),
+                                                                 (.lockScreen, "Lock", CGSize(width: 160, height: 72))]
+        for (size, name, area) in sizes {
+            for (state, now) in [("", snapshot.date), ("Old", snapshot.date.addingTimeInterval(ServerSnapshot.staleAfter))] {
+                let view = HealthWidgetView(snapshot: snapshot, size: size, now: now).padding(size == .lockScreen ? 0 : 16)
+                    .frame(width: area.width, height: area.height).background(.white)
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = 3
+                let shot = XCTAttachment(image: try XCTUnwrap(renderer.uiImage))
+                shot.name = "Widget\(name)\(state)"
+                shot.lifetime = .keepAlways
+                add(shot)
+            }
+        }
+    }
+
+    @MainActor
+    func testOnlyNewSeriousAlertsAreNotified() {
+        func alert(_ id: String, _ level: AlertLevel, dismissed: Bool = false) -> TrueNASAlert {
+            TrueNASAlert(id: id, level: level, message: id, source: "", timestamp: Date(), dismissed: dismissed)
+        }
+        let alerts = [alert("old", .critical), alert("info", .info), alert("warning", .warning), alert("gone", .critical, dismissed: true), alert("new", .critical)]
+        XCTAssertEqual(AlertNotifier.fresh(alerts, seen: ["old"]).map(\.id), ["new", "warning"])
+        XCTAssertTrue(AlertNotifier.fresh(alerts, seen: Set(alerts.map(\.id))).isEmpty)
+    }
 }

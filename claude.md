@@ -10,6 +10,9 @@
 - **Design target**: Native Apple look — SF Symbols, Materials, insetGrouped Lists,
   `.inline` NavBar titles, `ContentUnavailableView`, swipe actions, context menus
 - **Build**: Xcode 26.5 or later, Swift 6 language mode, `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`
+- **Mac**: built through Mac Catalyst, so UIKit is available everywhere; there is no native macOS build
+- **Widgets**: `TrueNAS Widgets` shows the `ServerSnapshot` that the app saves in the app group. It never contacts the server. `BackgroundCheck` refreshes it while the app is closed and posts new alerts
+- **Forms**: put `.task` on the first `Section`. A `Form` creates later sections only when they are scrolled to, so their tasks start late
 - **Lists**: use `ItemList` (flat, with search and sort) or `ListState` (sectioned); both tell loading, failed and empty apart from the view model's `LoadFailures`
 - **CI**: `.github/workflows/ci.yml` builds and tests every pull request
 - **Demo mode**: launch with `-demoMode YES` (Debug builds); `-demoScenario empty|error|offline|untrusted|readonly|old`
@@ -202,6 +205,7 @@ Attach `.sheet` to the page, not to a `Section` or row: a sheet on a section oft
 - Several sections share a view: `StorageRootView`, `ServicesView` and `SystemView` take `shown`, the tabs to offer
 - Open a section from anywhere with `Navigator.shared.open(.shares)`
 - `SearchEntry.all` is what global search finds. Add an entry for every new screen or tab
+- `.files` and `.shell` are the file browser and the server's terminal (`Terminal/` holds the emulator)
 - Every pushed screen gets `.activityButton()`, which opens the jobs and alerts (`ActivityView`)
 
 ### Dashboard
@@ -387,23 +391,28 @@ TrueNAS Remote/            (app target; .swift files are picked up automatically
   ./: TrueNAS_RemoteApp
   Demo/: DemoServer
   Jobs/: JobCenter
-  Models/: AppSchema, AuditLog, BootEnvironment, Certificate, Container, CronSchedule, DataProtection, Dataset, Disk, Draft, FileACL, HealthSummary, InstalledApp, LiveStats, NetworkInterface, PoolLayout, ServerJob, Service, Share, SMBPurpose, StoragePool, SystemInfo, TrueNASAlert, User, VirtualMachine
-  Networking/: CertificateTrust, ConnectionMonitor, KeychainManager, ServerEvents, SignIn, TrueNASNetworkManager+DataProtection, TrueNASNetworkManager+Dataset, TrueNASNetworkManager+Jobs, TrueNASNetworkManager+Network, TrueNASNetworkManager+Permissions, TrueNASNetworkManager+Pools, TrueNASNetworkManager+Reporting, TrueNASNetworkManager+Services, TrueNASNetworkManager+Shares, TrueNASNetworkManager+Storage, TrueNASNetworkManager+System, TrueNASNetworkManager
+  Models/: AppSchema, BootEnvironment, Certificate, Container, CronSchedule, DataProtection, Dataset, Disk, Draft, FileACL, HealthSummary, InstalledApp, LiveStats, NetworkInterface, PoolLayout, SMBPurpose, ServerJob, Service, Share, StoragePool, SystemInfo, TrueNASAlert, User, VirtualMachine
+  Networking/: AccountAccess, BackgroundCheck, CertificateTrust, ConnectionMonitor, KeychainManager, ServerEvents, SignIn, TrueNASNetworkManager, TrueNASNetworkManager+DataProtection, TrueNASNetworkManager+Dataset, TrueNASNetworkManager+Jobs, TrueNASNetworkManager+Network, TrueNASNetworkManager+Permissions, TrueNASNetworkManager+Pools, TrueNASNetworkManager+Reporting, TrueNASNetworkManager+Services, TrueNASNetworkManager+Shares, TrueNASNetworkManager+Storage, TrueNASNetworkManager+System
+  Terminal/: ShellSession, Terminal
   ViewModels/: DashboardViewModel, DataProtectionViewModel, Feedback, NetworkViewModel, ReportingViewModel, ServicesViewModel, SettingsViewModel, SharesViewModel, StorageViewModel, SystemViewModel, WatchSyncManager
   Views/: AppSection, MainTabView, SearchIndex
   Views/Activity/: ActivityView
   Views/Apps/: AppCatalogView, AppForms, AppRuntimeViews
-  Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, DraftFields, FeedbackViews, IssuedSecrets, Haptics, InlineLabel, ItemList, JobsBar, OfflineBanner, ScheduleEditor, SegmentBar, ServerForm, SizeField, StatusDot, WrappingRow
+  Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, DraftFields, FeedbackViews, Haptics, InlineLabel, IssuedSecrets, ItemList, JobsBar, ObjectPage, OfflineBanner, ScheduleEditor, SegmentBar, ServerForm, SizeField, StatusDot, WrappingRow
   Views/Dashboard/: CircularProgressRing, DashboardCardsEditor, DashboardView, TemperatureChartView
   Views/DataProtection/: CloudViews, DataProtectionView, ReplicationForm, ScrubForms, TaskForms
-  Views/Network/: NetworkView
-  Views/Reporting/: ReportingView
-  Views/Services/: ServicesView
+  Views/Network/: InterfaceViews, NetworkView
+  Views/Reporting/: AllGraphsView, ReportingView
+  Views/Services/: ServiceSettings, ServicesView
   Views/Settings/: SettingsView, SetupWizardView
-  Views/Shares/: ISCSIViews, NFSViews, NVMeViews, S3Views, SharesView, SMBViews, WebShareViews
+  Views/Shares/: ISCSIViews, NFSViews, NVMeViews, S3Views, SMBViews, SharesView, WebShareViews
   Views/Storage/: DatasetForm, EncryptionView, PermissionsView, PoolActions, PoolDetailView, PoolWizard, QuotasView, SnapshotsView, StorageRootView
-  Views/System/: AccountViews, DirectoryViews, SSHViews, SystemView
+  Views/System/: AccountViews, AdvancedSettings, AuditViews, BootViews, CertificateViews, ConnectViews, DirectoryViews, NotificationViews, SSHViews, SystemSettingsView, SystemView, UpdateViews
+  Views/Tools/: FilesView, ShellView
   Views/VMs/: ContainerViews, DeviceViews, VMViews
+TrueNAS Widgets/           (Home and Lock Screen widgets)
+Shared/                    (compiled into both the app and the widgets)
+Config/                    (Info.plist additions and entitlements)
 TrueNAS Remote Watch App/  (watchOS app)
 TrueNAS RemoteTests/       (decoding and logic tests, against demo data)
 TrueNAS RemoteUITests/     (screen tour and behaviour tests in demo mode)
