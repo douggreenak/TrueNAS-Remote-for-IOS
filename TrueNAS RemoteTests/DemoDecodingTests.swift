@@ -1000,6 +1000,65 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(try sent("nvmet.subsys.delete") as NSArray, [1, ["force": true]] as NSArray)
     }
 
+    func testOwnAccountCannotBeLockedOut() async throws {
+        let users = try await network.fetchUsers(), groups = try await network.fetchGroups()
+        func lockout(_ name: String = "admin", password: Bool = false, key: Int64? = 7) -> LockoutGuard {
+            LockoutGuard(username: name, usesPassword: password, keyID: key, users: users, groups: groups)
+        }
+        let admin = try XCTUnwrap(users.first { $0.username == "admin" }).settings
+        let alex = try XCTUnwrap(users.first { $0.username == "alex" }).settings
+        XCTAssertNotNil(lockout().userProblem(admin, changes: nil))
+        XCTAssertNotNil(lockout().userProblem(admin, changes: Draft(["locked": .bool(true)])))
+        XCTAssertNotNil(lockout().userProblem(admin, changes: Draft(["groups": .array([])])))
+        XCTAssertNil(lockout().userProblem(admin, changes: Draft(["groups": .array([.int(40), .int(71)])])))
+        XCTAssertNil(lockout().userProblem(admin, changes: Draft(["password": .string("new")])))
+        XCTAssertNotNil(lockout(password: true).userProblem(admin, changes: Draft(["password": .string("new")])))
+        XCTAssertNotNil(lockout(password: true).userProblem(admin, changes: Draft(["password_disabled": .bool(true)])))
+        XCTAssertNil(lockout().userProblem(alex, changes: nil))
+        XCTAssertNil(lockout().userProblem(alex, changes: Draft(["locked": .bool(true)])))
+        // While it is unknown who is signed in, every administrator is protected.
+        XCTAssertNotNil(lockout("").userProblem(admin, changes: nil))
+        XCTAssertNil(lockout("").userProblem(alex, changes: nil))
+
+        let admins = try XCTUnwrap(groups.first { $0.name == "builtin_administrators" }).settings
+        XCTAssertNotNil(lockout().groupProblem(admins, changes: Draft(["users": .array([.int(71)])])))
+        XCTAssertNil(lockout().groupProblem(admins, changes: Draft(["users": .array([.int(70), .int(71)])])))
+
+        let type = ObjectType.privilege(lockout())
+        let privileges = try await network.call(method: "privilege.query", as: [Draft].self).map(type.normalize)
+        XCTAssertEqual(privileges[0]["local_groups"], .array([.int(544)]))
+        XCTAssertNotNil(type.refusal(privileges[0], Draft(["local_groups": .array([.int(3000)])])))
+        XCTAssertNil(type.refusal(privileges[0], Draft(["local_groups": .array([.int(544), .int(3000)])])))
+        XCTAssertNil(type.refusal(privileges[1], Draft(["roles": .array([])])))
+        XCTAssertNotNil(type.refusal(privileges[0], nil))
+
+        XCTAssertEqual(LockoutGuard.keyID(of: "7-abc"), 7)
+        let key = Draft(["id": .int(7)])
+        XCTAssertNotNil(lockout().keyProblem(key, changes: nil))
+        XCTAssertNotNil(lockout().keyProblem(key, changes: Draft(["reset": .bool(true)])))
+        XCTAssertNil(lockout().keyProblem(key, changes: Draft(["name": .string("a")])))
+        XCTAssertNil(lockout(key: 8).keyProblem(key, changes: nil))
+        XCTAssertNil(lockout(password: true).keyProblem(key, changes: nil))
+    }
+
+    func testAccountsSendWhatTheServerTakes() async throws {
+        let users = try await network.fetchUsers()
+        XCTAssertEqual(users.first { $0.username == "alex" }?.settings["group"], .int(71))
+        let type = ObjectType.user(LockoutGuard(username: "admin", usesPassword: false, keyID: nil, users: users, groups: []))
+        var draft = type.blank
+        draft["username"] = .string("sam"); draft["full_name"] = .string("Sam")
+        XCTAssertFalse(type.isValid(draft))
+        draft["password"] = .string("secret")
+        draft["group"] = .int(3)
+        XCTAssertTrue(type.isValid(draft))
+        XCTAssertFalse(type.prepare(draft).has("group"))
+        XCTAssertFalse(type.prepare(Draft(["password": .string("")])).has("password"))
+        let code = try await network.renewTwoFactor(for: "alex")
+        XCTAssertEqual(code.items.first?.value, "DEMOSECRETONLY")
+        XCTAssertEqual(try sent("user.renew_2fa_secret") as NSArray, ["alex", ["otp_digits": 6, "interval": 30]] as NSArray)
+        XCTAssertEqual(ObjectType.roleTitle("SHARING_SMB_WRITE"), "Sharing SMB write")
+    }
+
     func testS3KeySecretAndGrants() async throws {
         let answer = try await network.submit("s3.accesskey.create", id: nil, Draft(["name": .string("a")]))
         let secrets = try XCTUnwrap(ObjectType.s3Key.secrets(answer))

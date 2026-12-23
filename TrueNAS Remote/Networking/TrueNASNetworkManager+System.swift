@@ -142,43 +142,12 @@ extension TrueNASNetworkManager {
 
     // MARK: - Users
     func fetchUsers() async throws -> [TrueNASUser] {
-        struct Raw: Decodable {
-            let uid: Int
-            let username: String
-            let fullName: String
-            let email: String?
-            let shell: String
-            let home: String        // API field is "home" (not "home_directory")
-            let locked: Bool
-            let sudoCommands: [String]?
-            let sudoCommandsNopasswd: [String]?
-            let groups: [Int]
-            let builtin: Bool
-        }
-        return try await call(method: "user.query", as: [Raw].self).map {
-            TrueNASUser(id: $0.uid, username: $0.username, fullName: $0.fullName,
-                        email: $0.email ?? "", shell: $0.shell, homeDir: $0.home,
-                        locked: $0.locked,
-                        sudoEnabled: !(($0.sudoCommands ?? []) + ($0.sudoCommandsNopasswd ?? [])).isEmpty,
-                        groups: $0.groups, builtIn: $0.builtin)
-        }
+        try await call(method: "user.query", as: [Draft].self).map { TrueNASUser(settings: $0) }
     }
 
     // MARK: - Groups
     func fetchGroups() async throws -> [TrueNASGroup] {
-        struct Raw: Decodable {
-            let gid: Int
-            let group: String
-            let users: [Int]
-            let builtin: Bool
-            let sudoCommands: [String]?
-            let sudoCommandsNopasswd: [String]?
-        }
-        return try await call(method: "group.query", as: [Raw].self).map {
-            TrueNASGroup(id: $0.gid, name: $0.group, users: $0.users.map { "\($0)" },
-                         builtIn: $0.builtin,
-                         sudoEnabled: !(($0.sudoCommands ?? []) + ($0.sudoCommandsNopasswd ?? [])).isEmpty)
-        }
+        try await call(method: "group.query", as: [Draft].self).map { TrueNASGroup(settings: $0) }
     }
 
     // MARK: - Certificates
