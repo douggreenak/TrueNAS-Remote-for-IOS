@@ -34,7 +34,7 @@ struct NFSShareDetailView: View {
                                                 effects: ["Clients that have it mounted lose access."], button: "Disable Export") { setEnabled(false) }
                     }
                     .requires("sharing.nfs.update")
-                    Button("Delete", systemImage: "trash", role: .destructive) {
+                    DestructiveRow("Delete", systemImage: "trash") {
                         pending = PendingAction(title: "Delete Export", target: share.path,
                                                 effects: ["Clients that have it mounted lose access. The files stay."], button: "Delete Export") {
                             Task { await vm.delete("sharing.nfs.delete", id: id, done: "Export deleted") }

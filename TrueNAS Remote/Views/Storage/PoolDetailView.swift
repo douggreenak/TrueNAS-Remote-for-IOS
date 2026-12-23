@@ -192,7 +192,7 @@ struct PoolDetailView: View {
                 }
                 .requires("pool.upgrade")
             }
-            Button("Export or Destroy", systemImage: "eject", role: .destructive) { isExporting = true }
+            DestructiveRow("Export or Destroy", systemImage: "eject") { isExporting = true }
                 .requires("pool.export")
         }
         .disabled(vm.isActing)
@@ -218,7 +218,7 @@ struct PoolDetailView: View {
                         Button("Pause Scrub", systemImage: "pause") { Task { await vm.pauseScrub(of: livePool) } }
                             .requires("pool.scrub.scrub")
                     }
-                    Button("Stop Scrub", systemImage: "stop", role: .destructive) { Task { await vm.stopScrub(of: livePool) } }
+                    DestructiveRow("Stop Scrub", systemImage: "stop") { Task { await vm.stopScrub(of: livePool) } }
                         .requires("pool.scrub.scrub")
                 }
             } else {

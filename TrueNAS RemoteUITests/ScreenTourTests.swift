@@ -621,7 +621,7 @@ final class ScreenTourTests: XCTestCase {
         let form = app.navigationBars["New SMB Share"]
         XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(form.buttons["Create"].isEnabled)
-        app.buttons["Browse"].tap()
+        app.collectionViews.buttons["Browse"].firstMatch.tap()
         for folder in ["tank", "media"] {
             XCTAssertTrue(app.buttons[folder].waitForExistence(timeout: 10), app.debugDescription)
             app.buttons[folder].tap()

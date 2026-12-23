@@ -434,7 +434,7 @@ struct DiskDetailView: View {
                     if lock == .locked { Button("Unlock", systemImage: "lock.open") { driveAction = .unlock }.requires("disk.unlock_sed") }
                     if lock == .notSetUp { Button("Set Up", systemImage: "lock.badge.clock") { driveAction = .setUp }.requires("disk.setup_sed") }
                     if lock != .notSetUp, disk.poolName == nil {
-                        Button("Factory Reset", systemImage: "eraser", role: .destructive) { driveAction = .reset }.requires("disk.reset_sed")
+                        DestructiveRow("Factory Reset", systemImage: "eraser") { driveAction = .reset }.requires("disk.reset_sed")
                     }
                 }
             }
@@ -488,7 +488,7 @@ struct DiskDetailView: View {
                     Button("Edit", systemImage: "pencil") { editing = settings }.requires("disk.update")
                 }
                 if disk.poolName == nil {
-                    Button("Wipe", systemImage: "eraser", role: .destructive) { isWiping = true }
+                    DestructiveRow("Wipe", systemImage: "eraser") { isWiping = true }
                     .requires("disk.wipe")
                 }
             }
@@ -758,7 +758,7 @@ struct DatasetDetailView: View {
                     .requires("zfs.tier.dataset_set_tier")
                     if let move = tier.tierJob, move.isActive {
                         LabeledContent("Moving data", value: move.status == "QUEUED" ? "Waiting" : "Running")
-                        Button("Stop Moving", systemImage: "stop", role: .destructive) { Task { await vm.cancelTierMove(move.tierJobId) } }
+                        DestructiveRow("Stop Moving", systemImage: "stop") { Task { await vm.cancelTierMove(move.tierJobId) } }
                             .requires("zfs.tier.rewrite_job_cancel")
                     }
                 }
@@ -775,7 +775,7 @@ struct DatasetDetailView: View {
                     .requires("pool.dataset.update")
                 // The top dataset goes with its pool.
                 if dataset.depth > 0 {
-                    Button("Delete", systemImage: "trash", role: .destructive) { Task { await prepareDeletion() } }
+                    DestructiveRow("Delete", systemImage: "trash") { Task { await prepareDeletion() } }
                         .requires("pool.dataset.delete")
                 }
             }

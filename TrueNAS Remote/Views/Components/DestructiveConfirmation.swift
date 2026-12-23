@@ -89,3 +89,30 @@ extension View {
         modifier(Confirmation(action: action))
     }
 }
+
+/// A list row for something that cannot be undone. A plain destructive button in a list
+/// keeps a blue icon beside its red title.
+struct DestructiveRow: View {
+    let title: String
+    let systemImage: String
+    let action: () -> Void
+
+    init(_ title: String, systemImage: String, action: @escaping () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.action = action
+    }
+
+    var body: some View {
+        Button(role: .destructive, action: action) {
+            Label { Text(title) } icon: { Image(systemName: systemImage).foregroundStyle(DestructiveIcon()) }
+        }
+    }
+}
+
+/// Red, except on a disabled row.
+private struct DestructiveIcon: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> some ShapeStyle {
+        environment.isEnabled ? AnyShapeStyle(.red) : AnyShapeStyle(.tertiary)
+    }
+}

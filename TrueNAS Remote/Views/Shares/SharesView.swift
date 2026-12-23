@@ -6,6 +6,7 @@ struct SharesView: View {
     let shown: [Int]
     @State private var pending: PendingAction?
     @State private var isAdding = false
+    @State private var openedShare: Int?
     @State private var isConfiguring = false
     @State private var showsSessions = false
     @Environment(SharesViewModel.self)   private var vm
@@ -78,6 +79,7 @@ struct SharesView: View {
             .task { await vm.refresh() }
             .sheet(isPresented: $isAdding) { if segment == 0 { SMBShareForm(share: nil, vm: vm) } else { NFSShareForm(share: nil, vm: vm) } }
             .sheet(isPresented: $isConfiguring) { if segment == 0 { SMBServiceForm() } else { NFSServiceForm() } }
+            .navigationDestination(item: $openedShare) { SMBShareDetailView(id: $0) }
             .navigationDestination(isPresented: $showsSessions) { if segment == 0 { SMBSessionsView() } else { NFSClientsView() } }
             .errorAlert(Bindable(vm).errorMessage)
     }
@@ -104,9 +106,9 @@ struct SharesView: View {
                  sorts: [.text("Name") { $0.name },
                          .text("Path") { $0.path }],
                  refresh: { await vm.refresh(force: true) }) { share in
-            NavigationLink { SMBShareDetailView(id: share.id) } label: {
             SMBShareRow(share: share,
-                        isToggling: vm.togglingShareIDs.contains(share.id)) {
+                        isToggling: vm.togglingShareIDs.contains(share.id),
+                        onOpen: { openedShare = share.id }) {
                 Haptics.impact(.light)
                 if share.enabled {
                     pending = PendingAction(
@@ -117,7 +119,6 @@ struct SharesView: View {
                 } else {
                     Task { await vm.toggleSMB(share: share) }
                 }
-            }
             }
         }
     }
@@ -165,10 +166,31 @@ struct SharesView: View {
 private struct SMBShareRow: View {
     let share: SMBShare
     let isToggling: Bool
+    let onOpen: () -> Void
     let onToggle: () -> Void
     @Environment(\.isCompactMode) private var isCompactMode
 
+    /// The switch is outside the button: in a `NavigationLink`, tapping it would open the share.
     var body: some View {
+        HStack(spacing: 12) {
+            Button(action: onOpen) { details }.buttonStyle(.plain)
+            if isToggling {
+                ProgressView().controlSize(.small)
+            } else {
+                Toggle("Enable \(share.name)", isOn: .init(get: { share.enabled }, set: { _ in onToggle() }))
+                    .labelsHidden()
+                    .requires("sharing.smb.update")
+            }
+            Button(action: onOpen) {
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHidden(true)
+        }
+        .padding(.vertical, isCompactMode ? 0 : 4)
+    }
+
+    private var details: some View {
         HStack(spacing: 12) {
             Image(systemName: share.enabled ? "folder.fill" : "folder")
                 .foregroundStyle(share.enabled ? .blue : .secondary)
@@ -192,15 +214,8 @@ private struct SMBShareRow: View {
                 }
             }
             Spacer(minLength: 8)
-            if isToggling {
-                ProgressView().controlSize(.small)
-            } else {
-                Toggle("Enable \(share.name)", isOn: .init(get: { share.enabled }, set: { _ in onToggle() }))
-                    .labelsHidden()
-                    .requires("sharing.smb.update")
-            }
         }
-        .padding(.vertical, isCompactMode ? 0 : 4)
+        .contentShape(Rectangle())
     }
 }
 

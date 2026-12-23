@@ -22,7 +22,7 @@ struct SMBShareDetailView: View {
                     LabeledContent("Status", value: share.isLocked ? "Dataset is locked" : share.enabled ? "Enabled" : "Disabled")
                     if !share.comment.isEmpty { LabeledContent("Comment", value: share.comment) }
                 }
-                Section("Behaviour") {
+                Section("Behavior") {
                     LabeledContent("Read-only", value: share.readOnly ? "Yes" : "No")
                     LabeledContent("Shown when browsing", value: share.browsable ? "Yes" : "No")
                     LabeledContent("Hidden without access", value: share.settings.bool("access_based_share_enumeration") ? "Yes" : "No")
@@ -32,7 +32,7 @@ struct SMBShareDetailView: View {
                 Section {
                     Button("Edit", systemImage: "pencil") { isEditing = true }.requires("sharing.smb.update")
                     Button("Share Access", systemImage: "person.badge.key") { isEditingAccess = true }.requires("sharing.smb.setacl")
-                    Button("Delete", systemImage: "trash", role: .destructive) {
+                    DestructiveRow("Delete", systemImage: "trash") {
                         pending = PendingAction(title: "Delete Share", target: share.name,
                                                 effects: ["\(share.path) stops being shared over SMB. The files in it stay.",
                                                           "Anyone connected to it is disconnected."],
