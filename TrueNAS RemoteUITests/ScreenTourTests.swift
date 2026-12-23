@@ -871,7 +871,7 @@ final class ScreenTourTests: XCTestCase {
         attach("DirectoryForm", app)
         form.buttons["Join"].tap()
         XCTAssertTrue(form.waitForNonExistence(timeout: 30), app.debugDescription)
-        XCTAssertTrue(app.staticTexts["Working"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Status, Working"].waitForExistence(timeout: 10), app.debugDescription)
         attach("DirectoryJoined", app)
         app.buttons["Leave Domain"].tap()
         XCTAssertTrue(app.navigationBars["Leave Domain"].waitForExistence(timeout: 10), app.debugDescription)
