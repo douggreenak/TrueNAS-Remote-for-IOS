@@ -60,7 +60,7 @@ final class DemoDecodingTests: XCTestCase {
     }
 
     func testServiceControlUsesServiceControl() async throws {
-        try await network.controlService(name: "cifs", action: "restart")
+        _ = try await network.controlService(name: "cifs", action: "restart")
         XCTAssertEqual(try sent("service.control") as NSArray,
                        ["RESTART", "cifs", ["silent": false]] as NSArray)
     }
@@ -110,6 +110,40 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(text("0", "0", dow: "sun"), "Sun at 12:00 AM")
         XCTAssertEqual(text("3", "0", dom: "11"), "Monthly on the 11th at 3:00 AM")
         XCTAssertEqual(text("*/2", "0"), "Cron: 0 */2 * * *")
+    }
+
+    func testJobFollowsToSuccess() async throws {
+        DemoServer.jobDuration = 0.05
+        defer { DemoServer.jobDuration = nil }
+        let job = try await network.runReplicationTask(id: 1)
+        try await JobCenter.shared.follow(job, title: "Replication", every: .milliseconds(20))
+        XCTAssertTrue(JobCenter.shared.jobs.isEmpty)
+    }
+
+    func testFailedJobThrowsTheServerReason() async throws {
+        DemoServer.jobDuration = 0
+        DemoServer.jobError = "Remote host is unreachable"
+        defer { DemoServer.jobDuration = nil; DemoServer.jobError = nil }
+        let job = try await network.runRsyncTask(id: 1)
+        do {
+            try await JobCenter.shared.follow(job, title: "Rsync", every: .milliseconds(20))
+            XCTFail("Expected the job to fail")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("Remote host is unreachable"))
+        }
+    }
+
+    func testRunningJobCanBeAborted() async throws {
+        let job = try await network.runCloudSyncTask(id: 1)
+        let follow = Task { try await JobCenter.shared.follow(job, title: "Sync", every: .milliseconds(20)) }
+        while JobCenter.shared.jobs.first?.abortable != true { try await Task.sleep(for: .milliseconds(10)) }
+        try await JobCenter.shared.abort(JobCenter.shared.jobs[0])
+        do {
+            try await follow.value
+            XCTFail("Expected the job to end as aborted")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("aborted"))
+        }
     }
 
     private func sent(_ method: String) throws -> [Any] {

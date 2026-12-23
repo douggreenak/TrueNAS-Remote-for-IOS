@@ -166,26 +166,6 @@ actor TrueNASNetworkManager {
         }
     }
 
-    // MARK: - Jobs
-
-    /// Long-running methods answer with a job ID straight away. This waits for
-    /// the job to finish and throws the server's error if it did not succeed.
-    nonisolated func waitForJob(_ id: Int, timeout: Duration = .seconds(150)) async throws {
-        struct Job: Decodable { let state: String; let error: String? }
-        let params = try JSONSerialization.data(withJSONObject: [[["id", "=", id]]])
-        let deadline = ContinuousClock.now + timeout
-        while ContinuousClock.now < deadline {
-            let job = try await call(method: "core.get_jobs", params: params, as: [Job].self).first
-            switch job?.state {
-            case "SUCCESS": return
-            case "FAILED", "ABORTED":
-                throw NetworkError.rpcError(-32001, job?.error ?? "The job did not finish")
-            default: try await Task.sleep(for: .milliseconds(500))
-            }
-        }
-        throw NetworkError.connectionFailed("The server is still working on this")
-    }
-
     // MARK: - Connection lifecycle
 
     private func _ensureConnected() async throws {

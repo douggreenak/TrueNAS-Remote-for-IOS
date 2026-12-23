@@ -146,7 +146,10 @@ class StorageViewModel {
     func scrub(pool: StoragePool) async {
         scrubbingPoolIDs.insert(pool.id)
         defer { scrubbingPoolIDs.remove(pool.id) }
-        do { try await network.scrubPool(id: pool.id) }
+        do {
+            let job = try await network.scrubPool(name: pool.name)
+            try await JobCenter.shared.follow(job, title: "Scrub of \(pool.name)")
+        }
         catch { errorMessage = error.localizedDescription }
     }
 

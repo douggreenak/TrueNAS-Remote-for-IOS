@@ -54,21 +54,40 @@ class DataProtectionViewModel {
     func runReplication(_ task: ReplicationTask) async {
         runningIDs.insert(task.id)
         defer { runningIDs.remove(task.id) }
-        do { try await network.runReplicationTask(id: task.id) }
+        do {
+            let job = try await network.runReplicationTask(id: task.id)
+            try await JobCenter.shared.follow(job, title: "Replication \(task.name)")
+            await refresh(force: true)
+        }
         catch { errorMessage = error.localizedDescription }
     }
 
     func runCloudSync(_ task: CloudSyncTask) async {
         runningIDs.insert(task.id)
         defer { runningIDs.remove(task.id) }
-        do { try await network.runCloudSyncTask(id: task.id) }
+        do {
+            let job = try await network.runCloudSyncTask(id: task.id)
+            try await JobCenter.shared.follow(job, title: "Cloud sync \(task.description)")
+            await refresh(force: true)
+        }
         catch { errorMessage = error.localizedDescription }
+    }
+
+    func abortCloudSync(_ task: CloudSyncTask) async {
+        do {
+            try await network.abortCloudSyncTask(id: task.id)
+            await refresh(force: true)
+        } catch { errorMessage = error.localizedDescription }
     }
 
     func runRsync(_ task: RsyncTask) async {
         runningIDs.insert(task.id)
         defer { runningIDs.remove(task.id) }
-        do { try await network.runRsyncTask(id: task.id) }
+        do {
+            let job = try await network.runRsyncTask(id: task.id)
+            try await JobCenter.shared.follow(job, title: "Rsync \(task.path)")
+            await refresh(force: true)
+        }
         catch { errorMessage = error.localizedDescription }
     }
 

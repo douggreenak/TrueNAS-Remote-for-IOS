@@ -121,10 +121,12 @@ extension TrueNASNetworkManager {
         }
     }
 
-    func scrubPool(id: Int) async throws {
-        // params: [pool_id, {action}]
-        let params = try JSONSerialization.data(withJSONObject: [id, ["action": "START"]] as [Any])
-        try await call(method: "pool.scrub", params: params)
+    /// Uses pool.scrub.scrub because the job behind pool.scrub is discarded as soon
+    /// as it ends, taking any error with it. It is deprecated in 27.0 in favour of
+    /// zpool.scrub.run, which 25.10 does not have.
+    func scrubPool(name: String) async throws -> Int {
+        let params = try JSONSerialization.data(withJSONObject: [name, "START"])
+        return try await call(method: "pool.scrub.scrub", params: params, as: Int.self)
     }
 
     // MARK: - Disks
