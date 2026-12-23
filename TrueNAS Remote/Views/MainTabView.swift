@@ -90,8 +90,17 @@ struct MainTabView: View {
         .onChange(of: scenePhase) { old, new in
             // Only after a real trip to the background, not the first launch.
             if old == .background || (old == .inactive && new == .active) {
-                if new == .active { Task { await ConnectionMonitor.shared.retry() } }
+                if new == .active {
+                    Task {
+                        await ConnectionMonitor.shared.retry()
+                        await AccountAccess.shared.refresh()
+                    }
+                }
             }
+        }
+        .task(id: settings.serverSwitchToken) {
+            AccountAccess.shared.reset()
+            await AccountAccess.shared.refresh()
         }
         .task {
             ConnectionMonitor.shared.start()

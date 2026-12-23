@@ -11,7 +11,7 @@
   `.inline` NavBar titles, `ContentUnavailableView`, swipe actions, context menus
 - **Build**: Xcode 26.5 or later, Swift 6 language mode, `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`
 - **CI**: `.github/workflows/ci.yml` builds and tests every pull request
-- **Demo mode**: launch with `-demoMode YES` (Debug builds); `-demoScenario empty|error|offline|untrusted`
+- **Demo mode**: launch with `-demoMode YES` (Debug builds); `-demoScenario empty|error|offline|untrusted|readonly`
 
 ---
 

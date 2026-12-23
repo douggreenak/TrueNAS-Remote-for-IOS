@@ -38,6 +38,7 @@ struct SystemView: View {
             }
             .navigationTitle("System")
             .loadFailures(vm.failures)
+            .accessNotice("alert.dismiss", "boot.environment.activate")
             .confirmation($pending)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
@@ -141,6 +142,7 @@ struct SystemView: View {
                                 AlertRow(alert: alert) {
                                     Task { await vm.dismissAlert(alert) }
                                 }
+                                .requires("alert.dismiss")
                                 .compactListRow(isCompactMode)
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button {
@@ -148,6 +150,7 @@ struct SystemView: View {
                                     } label: {
                                         Label("Dismiss", systemImage: "checkmark.circle")
                                     }
+                                    .requires("alert.dismiss")
                                     .tint(.blue)
                                 }
                             }
@@ -187,6 +190,7 @@ struct SystemView: View {
                                       "Settings changed since it was created do not carry back."],
                             button: "Activate at Next Boot") { Task { await vm.activateBootEnv(env) } }
                     }
+                    .requires("boot.environment.activate")
                     .compactListRow(isCompactMode)
                 }
                 .listStyle(.insetGrouped)

@@ -92,6 +92,21 @@ final class ScreenTourTests: XCTestCase {
         add(shot)
     }
 
+    @MainActor
+    func testReadOnlyAccountCannotToggleShares() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demoMode", "YES", "-demoScenario", "readonly"]
+        app.launch()
+        open("Shares", in: app)
+        let toggle = app.switches.firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertFalse(toggle.isEnabled)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "ReadOnly"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     /// Tabs that don't fit in the iPhone tab bar are listed under "More".
     @MainActor
     private func open(_ screen: String, in app: XCUIApplication) {

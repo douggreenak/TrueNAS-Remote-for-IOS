@@ -34,6 +34,7 @@ struct SharesView: View {
             }
             .navigationTitle("Shares")
             .loadFailures(vm.failures)
+            .accessNotice("sharing.smb.update")
             .confirmation($pending)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
@@ -123,6 +124,7 @@ struct SharesView: View {
                             Task { await vm.toggleSMB(share: share) }
                         }
                     }
+                    .requires("sharing.smb.update")
                     .compactListRow(isCompactMode)
                 }
                 .listStyle(.insetGrouped)

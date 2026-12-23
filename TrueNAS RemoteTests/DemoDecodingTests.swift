@@ -212,6 +212,29 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertTrue(action.isConfirmed(by: "auto-1 "))
     }
 
+    func testRolesDecideWhatIsOffered() async {
+        let access = AccountAccess.shared
+        defer { access.reset() }
+        access.reset()
+        XCTAssertTrue(access.allows("vm.start"), "unknown roles must not block anything")
+
+        UserDefaults.standard.set("readonly", forKey: "demoScenario")
+        await access.refresh()
+        XCTAssertEqual(access.username, "viewer")
+        XCTAssertFalse(access.allows("vm.start"))
+        XCTAssertFalse(access.allows("pool.snapshot.delete"))
+
+        UserDefaults.standard.removeObject(forKey: "demoScenario")
+        await access.refresh()
+        XCTAssertTrue(access.allows("pool.snapshot.delete"))
+    }
+
+    func testSharingRolesControlOnlyTheirService() {
+        let smb = AccountAccess.rolesPermitting("service.control", service: "cifs")
+        XCTAssertEqual(smb, ["SERVICE_WRITE", "SHARING_SMB_WRITE"])
+        XCTAssertEqual(AccountAccess.rolesPermitting("service.control", service: "ssh"), ["SERVICE_WRITE"])
+    }
+
     private func sent(_ method: String) throws -> [Any] {
         let text = try XCTUnwrap(DemoServer.sentParams[method], "\(method) was not called")
         return try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Any])

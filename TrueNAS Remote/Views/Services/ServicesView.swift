@@ -41,6 +41,7 @@ struct ServicesView: View {
             }
             .navigationTitle("Services")
             .loadFailures(vm.failures)
+            .accessNotice("service.control", "app.start", "vm.start")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -351,6 +352,7 @@ struct AppDetailView: View {
                     }
                 }
             }
+            .requires("app.start")
 
             if !app.portals.isEmpty {
                 Section("Web Portals") {
@@ -449,6 +451,7 @@ private struct ServiceRow: View {
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if service.state != .running {
                 Button { action("start") } label: { Label("Start", systemImage: "play.fill") }
+                .requires("service.control", service: service.name)
                     .tint(.green)
             }
         }
@@ -457,9 +460,11 @@ private struct ServiceRow: View {
                 Button(role: .destructive) {
                     pendingAction = "stop"; showConfirm = true
                 } label: { Label("Stop", systemImage: "stop.fill") }
+                .requires("service.control", service: service.name)
                 Button {
                     pendingAction = "restart"; showConfirm = true
                 } label: { Label("Restart", systemImage: "arrow.clockwise") }
+                .requires("service.control", service: service.name)
                 .tint(.orange)
             }
         }
@@ -502,6 +507,7 @@ private struct ServiceRow: View {
                 } label: {
                     Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(.secondary)
                 }
+                .requires("service.control", service: service.name)
             }
         }
     }
@@ -545,12 +551,14 @@ private struct VMRow: View {
         }
         .padding(.vertical, isCompactMode ? 0 : 2)
         .swipeActions(edge: .leading) {
-            Button { action("start") } label: { Label("Start", systemImage: "play.fill") }.tint(.green)
+            Button { action("start") } label: { Label("Start", systemImage: "play.fill") }
+            .requires("vm.start").tint(.green)
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
                 pendingAction = "stop"; showConfirm = true
             } label: { Label("Stop", systemImage: "stop.fill") }
+            .requires("vm.start")
         }
         .confirmationDialog(
             pendingAction == "stop" ? "Stop \(vm.name)?" : "Restart \(vm.name)?",
@@ -585,6 +593,7 @@ private struct VMRow: View {
                 } label: {
                     Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(.secondary)
                 }
+                .requires("vm.start")
             }
         }
     }
@@ -652,6 +661,7 @@ struct VMDetailView: View {
                     }
                 }
             }
+            .requires("vm.start")
 
             // Resources
             Section("Resources") {

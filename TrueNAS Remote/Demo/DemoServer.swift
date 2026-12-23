@@ -3,7 +3,7 @@ import Foundation
 /// In-process stand-in for a TrueNAS server, for UI work and tests without a NAS.
 ///
 /// Enable with the launch arguments `-demoMode YES`; add `-demoScenario empty`
-/// or `error`, `offline` or `untrusted` to exercise those states. Debug builds only.
+/// or `error`, `offline`, `untrusted` or `readonly` to exercise those states. Debug builds only.
 /// Responses are raw JSON in the server's shape, so they pass through the same
 /// decoders as real data.
 nonisolated enum DemoServer {
@@ -102,6 +102,11 @@ nonisolated enum DemoServer {
                 alert("a2", "WARNING", "Certificate 'demo-cert' expires in 12 days.", 30),
                 alert("a3", "INFO", "An update is available.", 72),
             ]
+
+        case "auth.me":
+            let readOnly = UserDefaults.standard.string(forKey: "demoScenario") == "readonly"
+            let roles = readOnly ? ["READONLY_ADMIN", "APPS_READ", "VM_READ"] : ["FULL_ADMIN"]
+            return ["pw_name": readOnly ? "viewer" : "admin", "privilege": ["roles": roles]]
 
         case "boot.environment.query":
             return [["id": "27.0.0", "activated": true, "active": true, "created": date(300), "used_bytes": 3 * gib, "keep": true],
