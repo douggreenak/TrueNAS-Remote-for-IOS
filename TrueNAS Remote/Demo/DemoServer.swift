@@ -317,7 +317,21 @@ nonisolated enum DemoServer {
             let folders = ["/mnt": ["backup-pool", "tank"], "/mnt/tank": ["media", "private"], "/mnt/tank/media": ["films", "music"]]
             return (folders[firstArgument(params) as? String ?? ""] ?? []).map { ["name": $0, "type": "DIRECTORY"] }
         case "sharing.nfs.query":
-            return [["id": 1, "path": "/mnt/tank/media", "enabled": true, "comment": "", "networks": ["192.0.2.0/24"], "hosts": []]]
+            let export: [String: Any] = [
+                "id": 1, "path": "/mnt/tank/media", "aliases": [String](), "comment": "", "networks": ["192.0.2.0/24"], "hosts": [String](),
+                "ro": false, "maproot_user": NSNull(), "maproot_group": NSNull(), "mapall_user": "alex", "mapall_group": NSNull(),
+                "security": [String](), "enabled": true, "locked": false, "expose_snapshots": false]
+            return [export]
+        case "nfs.config":
+            let config: [String: Any] = [
+                "id": 1, "servers": NSNull(), "allow_nonroot": false, "protocols": ["NFSV3", "NFSV4"], "v4_krb": false, "v4_domain": "",
+                "bindip": [String](), "mountd_port": NSNull(), "rpcstatd_port": NSNull(), "rpclockd_port": NSNull(), "mountd_log": true,
+                "statd_lockd_log": false, "userd_manage_gids": false, "rdma": false]
+            return config
+        case "nfs.bindip_choices": return ["192.0.2.10": "192.0.2.10"]
+        case "nfs.get_nfs3_clients": return [["ip": "192.0.2.60", "export": "/mnt/tank/media"]]
+        case "nfs.get_nfs4_clients":
+            return [["id": "4", "info": ["address": "192.0.2.61:871", "name": "Linux NFSv4.2 player"], "states": [String]()] as [String: Any]]
         case "iscsi.target.query":
             return [["id": 1, "name": "vmstore", "alias": "VM storage", "mode": "ISCSI"]]
         case "iscsi.extent.query":

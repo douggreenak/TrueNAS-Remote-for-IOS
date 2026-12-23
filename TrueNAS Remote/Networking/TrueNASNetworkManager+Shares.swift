@@ -44,19 +44,7 @@ extension TrueNASNetworkManager {
 
     // MARK: - NFS
     func fetchNFSShares() async throws -> [NFSShare] {
-        struct Raw: Decodable {
-            let id: Int; let path: String; let enabled: Bool?; let comment: String?
-            let networks: [String]?; let hosts: [String]?
-            let mapallUser: String?; let mapallGroup: String?
-            let ro: Bool?; let alldirs: Bool?
-        }
-        return try await call(method: "sharing.nfs.query", as: [Raw].self).map {
-            NFSShare(id: $0.id, path: $0.path, enabled: $0.enabled ?? true,
-                     comment: $0.comment ?? "", networks: $0.networks ?? [],
-                     hosts: $0.hosts ?? [], mapallUser: $0.mapallUser ?? "",
-                     mapallGroup: $0.mapallGroup ?? "", readOnly: $0.ro ?? false,
-                     alldirs: $0.alldirs ?? false)
-        }
+        try await call(method: "sharing.nfs.query", as: [Draft].self).map { NFSShare(settings: $0) }
     }
 
     // MARK: - iSCSI

@@ -62,6 +62,9 @@ final class AccountAccess {
         case "vm.start":                  return ["VM_WRITE"]
         case "sharing.smb.create", "sharing.smb.update", "sharing.smb.delete", "sharing.smb.setacl",
              "smb.update":                return ["SHARING_SMB_WRITE"]
+        case "sharing.nfs.create", "sharing.nfs.update", "sharing.nfs.delete",
+             "nfs.update":                return ["SHARING_NFS_WRITE"]
+        case "nfs.get_nfs3_clients":      return ["READONLY_ADMIN", "SHARING_NFS_WRITE"]
         case "pool.export", "pool.import_pool", "pool.replace", "pool.offline", "pool.online", "pool.detach",
              "pool.attach", "pool.remove", "pool.expand", "pool.upgrade", "pool.update", "pool.create", "pool.reimport",
              "pool.prefetch",

@@ -966,6 +966,19 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(sessions.first?.shares, ["media"])
     }
 
+    func testNFSExportsAndClients() async throws {
+        let shares = try await network.fetchNFSShares()
+        let share = try XCTUnwrap(shares.first)
+        XCTAssertEqual(share.networksDisplay, "192.0.2.0/24")
+        XCTAssertEqual(share.mapallUser, "alex")
+        let clients = try await network.fetchNFSClients()
+        XCTAssertEqual(clients.map(\.address), ["192.0.2.61", "192.0.2.60"])
+
+        let shared = SharesViewModel()
+        try await shared.save("sharing.nfs", id: 1, Draft(["mapall_user": .null, "ro": .bool(true)]))
+        XCTAssertEqual(try sent("sharing.nfs.update") as NSArray, [1, ["mapall_user": NSNull(), "ro": true] as [String: Any]] as NSArray)
+    }
+
     func testNetworkRatesAreInBits() {
         XCTAssertEqual(NetworkInterface.rate(5_250_000), "42 Mb/s")
         XCTAssertEqual(NetworkInterface.rate(1_250_000_000), "10.0 Gb/s")

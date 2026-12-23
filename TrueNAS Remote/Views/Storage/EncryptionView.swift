@@ -69,7 +69,7 @@ struct EncryptionView: View {
                 }
             } else {
                 if dataset.isEncryptionRoot && dataset.usesPassphrase {
-                    Button("Lock", systemImage: "lock", role: .destructive) { Task { await prepareLock(dataset) } }
+                    DestructiveRow("Lock", systemImage: "lock") { Task { await prepareLock(dataset) } }
                         .requires("pool.dataset.lock")
                 }
                 Button(dataset.isEncryptionRoot ? "Change Key or Passphrase" : "Give It Its Own Key",

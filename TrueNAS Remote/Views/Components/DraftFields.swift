@@ -80,6 +80,7 @@ private struct FolderPicker: View {
                 else if folders == nil { ProgressView() }
                 else if folders?.isEmpty == true { Text("No folders inside").foregroundStyle(.secondary) }
             }
+            .tightTop()
             .navigationTitle((here as NSString).lastPathComponent)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
@@ -106,5 +107,113 @@ extension TrueNASNetworkManager {
         struct Entry: Decodable { let name: String }
         let params = try JSONSerialization.data(withJSONObject: [path, [["type", "=", "DIRECTORY"]], ["order_by": ["name"]]] as [Any])
         return try await call(method: "filesystem.listdir", params: params, as: [Entry].self).map(\.name)
+    }
+}
+
+/// The settings of a service: loads them, and sends back only what changed.
+struct ConfigForm<Fields: View>: View {
+    let title: String
+    /// Such as "smb", for `smb.config` and `smb.update`.
+    let service: String
+    let shownFields: Set<String>
+    @ViewBuilder let fields: (Binding<Draft>, FormErrors) -> Fields
+    @State private var draft = Draft()
+    @State private var original: Draft?
+    @State private var problem: String?
+
+    var body: some View {
+        ServerForm(title: title, submitLabel: "Save", shownFields: shownFields,
+                   canSubmit: original.map { !draft.changes(from: $0).isEmpty } ?? false, isLong: true) {
+            guard let original else { return }
+            try await TrueNASNetworkManager.shared.updateConfig("\(service).update", draft.changes(from: original))
+            Notices.shared.show("Settings saved")
+        } fields: { errors in
+            if let problem {
+                Section { Text(problem).foregroundStyle(.red) }
+            } else if original == nil {
+                Section { ProgressView() }
+            } else {
+                fields($draft, errors)
+            }
+        }
+        .task {
+            do {
+                draft = try await TrueNASNetworkManager.shared.fetchDraft("\(service).config")
+                original = draft
+            } catch { problem = error.localizedDescription }
+        }
+    }
+}
+
+/// A titled text setting with the value at the trailing edge.
+struct TextSetting: View {
+    let title: String
+    let key: String
+    @Binding var draft: Draft
+    let errors: FormErrors
+    var prompt = "None"
+    /// For settings that must be null rather than "".
+    var emptyAsNull = false
+
+    var body: some View {
+        ValidatedField(key: key, errors: errors) {
+            LabeledContent(title) {
+                TextField(prompt, text: $draft.text(key, emptyAsNull: emptyAsNull))
+                    .multilineTextAlignment(.trailing).autocorrectionDisabled().textInputAutocapitalization(.never)
+                    .accessibilityLabel(title)
+            }
+        }
+    }
+}
+
+/// A titled whole number. Empty means null.
+struct NumberSetting: View {
+    let title: String
+    let key: String
+    @Binding var draft: Draft
+    let errors: FormErrors
+    var prompt = "Automatic"
+
+    var body: some View {
+        ValidatedField(key: key, errors: errors) {
+            LabeledContent(title) {
+                TextField(prompt, value: $draft.number(key), format: .number.grouping(.never))
+                    .multilineTextAlignment(.trailing).keyboardType(.numberPad)
+                    .accessibilityLabel(title)
+            }
+        }
+    }
+}
+
+/// Switches for choosing several of a fixed set of values.
+struct ChoiceToggles: View {
+    let choices: [(value: String, title: String)]
+    @Binding var chosen: [String]
+
+    var body: some View {
+        ForEach(choices, id: \.value) { choice in
+            Toggle(choice.title, isOn: Binding(get: { chosen.contains(choice.value) }, set: { on in
+                // Keeps the order of `choices`, and any value it does not know.
+                let others = chosen.filter { value in !choices.contains { $0.value == value } }
+                chosen = choices.map(\.value).filter { $0 == choice.value ? on : chosen.contains($0) } + others
+            }))
+        }
+    }
+}
+
+/// The addresses a service answers on, from `<service>.bindip_choices`.
+struct BindAddressSection: View {
+    let service: String
+    @Binding var draft: Draft
+    @State private var addresses: [String] = []
+
+    var body: some View {
+        // An address that is chosen but gone stays visible, so that it can be removed.
+        let all = addresses + draft.strings("bindip").filter { !addresses.contains($0) }
+        Section {
+            if all.isEmpty { Text("No addresses to choose from").foregroundStyle(.secondary) }
+            ChoiceToggles(choices: all.map { ($0, $0) }, chosen: $draft.strings("bindip"))
+        } header: { Text("Addresses") } footer: { Text("It answers on every address when none is chosen.") }
+        .task { addresses = (try? await TrueNASNetworkManager.shared.fetchDraft("\(service).bindip_choices"))?.values.keys.sorted() ?? [] }
     }
 }

@@ -37,7 +37,7 @@ struct VDEVDetailView: View {
                             Button(title, systemImage: "plus.rectangle.on.rectangle") { isExtending = true }.requires("pool.attach")
                         }
                         if pool.canRemove(vdev) {
-                            Button("Remove", systemImage: "minus.circle", role: .destructive) { confirmRemoval(of: vdev, guid: guid, from: pool) }
+                            DestructiveRow("Remove", systemImage: "minus.circle") { confirmRemoval(of: vdev, guid: guid, from: pool) }
                                 .requires("pool.remove")
                         }
                     }
@@ -161,7 +161,7 @@ struct PoolMemberView: View {
             }
             .requires("pool.online")
         } else if status == .online, vdev.disks.count > 1 {
-            Button("Take Offline", systemImage: "poweroff", role: .destructive) {
+            DestructiveRow("Take Offline", systemImage: "poweroff") {
                 pending = PendingAction(title: "Take Disk Offline", target: disk.id,
                                         effects: ["\(pool.name) stops using this disk and becomes degraded.",
                                                   "Until it is back, the pool survives fewer disk failures, or none."],
@@ -172,7 +172,7 @@ struct PoolMemberView: View {
             .requires("pool.offline")
         }
         if vdev.layout == "MIRROR", vdev.disks.count > 1 {
-            Button("Detach from Mirror", systemImage: "minus.circle", role: .destructive) {
+            DestructiveRow("Detach from Mirror", systemImage: "minus.circle") {
                 pending = PendingAction(title: "Detach Disk", target: disk.id,
                                         effects: ["The disk permanently leaves \(pool.name).",
                                                   vdev.disks.count == 2 ? "The other disk is then the only copy. If it fails, the pool is lost."
