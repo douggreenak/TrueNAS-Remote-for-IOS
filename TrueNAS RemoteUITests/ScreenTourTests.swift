@@ -26,11 +26,20 @@ final class ScreenTourTests: XCTestCase {
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         open("Data Protection", in: app)
-        app.buttons["Cloud Sync"].firstMatch.tap()
-        let run = app.buttons["Play"].firstMatch
-        XCTAssertTrue(run.waitForExistence(timeout: 5), app.debugDescription)
-        run.tap()
-        XCTAssertTrue(app.buttons["Abort"].firstMatch.waitForExistence(timeout: 5))
+        let cloudSync = app.buttons["Cloud Sync"].firstMatch
+        XCTAssertTrue(cloudSync.waitForExistence(timeout: 30), app.debugDescription)
+        cloudSync.tap()
+        // Hidden tabs keep their own Play buttons, and a slow machine may still be
+        // sliding this one in, so wait for whichever one can be tapped.
+        let plays = app.buttons.matching(identifier: "Play")
+        let deadline = Date().addingTimeInterval(30)
+        var run: XCUIElement?
+        repeat {
+            run = plays.allElementsBoundByIndex.first { $0.isHittable }
+        } while run == nil && Date() < deadline
+        XCTAssertNotNil(run, app.debugDescription)
+        run?.tap()
+        XCTAssertTrue(app.buttons["Abort"].firstMatch.waitForExistence(timeout: 30))
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "Job"
         shot.lifetime = .keepAlways
