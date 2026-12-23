@@ -22,6 +22,16 @@ struct CloudField {
     var isRequired = true
     var initial = JSONValue.string("")
 
+    /// Whether something the service needs has not been filled in. A toggle always has a value.
+    func isMissing(in provider: Draft) -> Bool {
+        guard isRequired else { return false }
+        switch kind {
+        case .toggle: return false
+        case .number, .key: return provider[key].int == nil
+        case .text, .secret, .long, .choice: return provider.text(key).isEmpty
+        }
+    }
+
     static func fields(of provider: String) -> [CloudField] {
         func optional(_ key: String, _ title: String) -> CloudField { CloudField(key: key, title: title, isRequired: false) }
         let token = [CloudField(key: "token", title: "Access token (JSON)", kind: .long), optional("client_id", "Client ID"),
@@ -75,7 +85,7 @@ extension ObjectType {
         detail: { $0["provider"].object?["type"]?.string?.replacingOccurrences(of: "_", with: " ") ?? "" },
         isValid: { credential in
             let provider = Draft(credential["provider"].object ?? [:])
-            return !credential.text("name").isEmpty && CloudField.fields(of: provider.text("type")).allSatisfy { !$0.isRequired || !provider.text($0.key).isEmpty }
+            return !credential.text("name").isEmpty && !CloudField.fields(of: provider.text("type")).contains { $0.isMissing(in: provider) }
         },
         deletionEffects: { _ in ["The account itself and what it stores are not changed."] })
 
@@ -140,7 +150,7 @@ struct CloudCredentialFields: View {
         }
         Section {
             Button(isChecking ? "Checking\u{2026}" : "Check", systemImage: "checkmark.shield") { Task { await check() } }
-                .disabled(isChecking || fields.contains { $0.isRequired && provider.wrappedValue.text($0.key).isEmpty })
+                .disabled(isChecking || fields.contains { $0.isMissing(in: provider.wrappedValue) })
         } footer: { if let verdict { Text(verdict.text).foregroundStyle(verdict.isGood ? .green : .red) } }
         .onChange(of: draft["provider"]) { verdict = nil }
         .task {

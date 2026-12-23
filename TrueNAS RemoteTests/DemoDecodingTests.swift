@@ -1525,4 +1525,19 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertNil(SizeField.bytes("", .gib))
         XCTAssertNil(SizeField.bytes("-1", .gib))
     }
+
+    @MainActor
+    func testCloudCredentialNeedsOnlyWhatTheServiceNeeds() {
+        func credential(_ type: String, _ values: [String: JSONValue]) -> Draft {
+            var provider = CloudField.blank(type).object ?? [:]
+            provider.merge(values) { $1 }
+            return Draft(["name": .string("Backup"), "provider": .object(provider)])
+        }
+        let isValid = ObjectType.cloudCredential.isValid
+        XCTAssertFalse(isValid(credential("S3", ["access_key_id": .string("a")])))
+        XCTAssertTrue(isValid(credential("S3", ["access_key_id": .string("a"), "secret_access_key": .string("b")])))
+        XCTAssertFalse(isValid(credential("SFTP", ["host": .string("nas.example.test")])))
+        XCTAssertTrue(isValid(credential("SFTP", ["host": .string("nas.example.test"), "user": .string("alex")])))
+        XCTAssertFalse(isValid(credential("FTP", ["host": .string("nas.example.test"), "user": .string("alex"), "port": .null])))
+    }
 }
