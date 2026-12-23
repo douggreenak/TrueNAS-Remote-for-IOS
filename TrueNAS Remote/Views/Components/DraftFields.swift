@@ -170,7 +170,8 @@ private struct TitledInput<Field: View>: View {
 
     var body: some View {
         HStack {
-            Text(title).fixedSize(horizontal: false, vertical: true).layoutPriority(1)
+            // The field carries the title for VoiceOver.
+            Text(title).fixedSize(horizontal: false, vertical: true).layoutPriority(1).accessibilityHidden(true)
             field.multilineTextAlignment(.trailing).frame(minWidth: 80, maxWidth: .infinity).accessibilityLabel(title)
         }
     }
