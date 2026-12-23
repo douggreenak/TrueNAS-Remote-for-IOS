@@ -2,8 +2,9 @@ import SwiftUI
 
 struct SharesView: View {
     let title: String
-    /// Which of `tabs` to offer.
-    let shown: [Int]
+    private let allShown: [Int]
+    /// Which of `tabs` to offer. WebShare and S3 came with TrueNAS 27.
+    private var shown: [Int] { AccountAccess.shared.isAtLeast(27) ? allShown : allShown.filter { $0 < 4 } }
     @State private var pending: PendingAction?
     @State private var isAdding = false
     @State private var openedShare: Int?
@@ -11,6 +12,9 @@ struct SharesView: View {
     @State private var iscsiPage: ISCSIPage?
     @State private var nvmeSheet: NVMeSheet?
     @State private var nvmePage: NVMePage?
+    @State private var addsObject = false
+    @State private var showsKeys = false
+    @State private var findsFiles = false
 
     private enum ISCSISheet: Int, Identifiable { case setup, target, extent, settings; var id: Int { rawValue } }
     private enum NVMeSheet: Int, Identifiable { case subsystem, settings; var id: Int { rawValue } }
@@ -21,7 +25,7 @@ struct SharesView: View {
     @Environment(SharesViewModel.self)   private var vm
     @Environment(SettingsViewModel.self) private var settings
     @Environment(\.isCompactMode)        private var isCompactMode
-    @State private var segment       = 0   // 0=SMB 1=NFS 2=iSCSI 3=NVMe-oF
+    @State private var segment       = 0   // 0=SMB 1=NFS 2=iSCSI 3=NVMe-oF 4=WebShare 5=S3
     @State private var builtSegments : Set<Int> = [0]
 
     private let tabs: [(label: String, icon: String)] = [
@@ -29,11 +33,13 @@ struct SharesView: View {
         ("NFS",   "server.rack"),
         ("iSCSI", "externaldrive.connected.to.line.below.fill"),
         ("NVMe-oF", "memorychip"),
+        ("WebShare", "globe"),
+        ("S3", "archivebox"),
     ]
 
-    init(title: String = "Shares", shown: [Int] = Array(0..<4)) {
+    init(title: String = "Shares", shown: [Int] = Array(0..<6)) {
         self.title = title
-        self.shown = shown
+        allShown = shown
         _segment = State(initialValue: shown[0])
         _builtSegments = State(initialValue: [shown[0]])
     }
@@ -70,6 +76,20 @@ struct SharesView: View {
                     if vm.isLoading { ProgressView().controlSize(.small) }
                 }
                 ToolbarItem(placement: .primaryAction) {
+                    if segment == 5 {
+                        Menu("Manage S3", systemImage: "ellipsis") {
+                            Button("Add Bucket", systemImage: "plus") { addsObject = true }.requires("sharing.s3.create")
+                            Button("Access Keys", systemImage: "key") { showsKeys = true }
+                            Button("S3 Settings", systemImage: "gearshape") { isConfiguring = true }.requires("s3.update")
+                        }
+                    }
+                    if segment == 4 {
+                        Menu("Manage WebShare", systemImage: "ellipsis") {
+                            Button("Add WebShare", systemImage: "plus") { addsObject = true }.requires("sharing.webshare.create")
+                            Button("Find Files", systemImage: "magnifyingglass") { findsFiles = true }.requires("truesearch.query")
+                            Button("WebShare Settings", systemImage: "gearshape") { isConfiguring = true }.requires("webshare.update")
+                        }
+                    }
                     if segment == 3 {
                         Menu("Manage NVMe-oF", systemImage: "ellipsis") {
                             Button("Add Subsystem", systemImage: "plus") { nvmeSheet = .subsystem }.requires("nvmet.subsys.create")
@@ -111,7 +131,11 @@ struct SharesView: View {
             }
             .task { await vm.refresh() }
             .sheet(isPresented: $isAdding) { if segment == 0 { SMBShareForm(share: nil, vm: vm) } else { NFSShareForm(share: nil, vm: vm) } }
-            .sheet(isPresented: $isConfiguring) { if segment == 0 { SMBServiceForm() } else { NFSServiceForm() } }
+            .sheet(isPresented: $isConfiguring) {
+                switch segment { case 0: SMBServiceForm(); case 4: WebShareServiceForm(); case 5: S3ServiceForm(); default: NFSServiceForm() }
+            }
+            .navigationDestination(isPresented: $showsKeys) { ObjectPage(type: .s3Key) { S3KeyFields(draft: $0, errors: $1) } }
+            .navigationDestination(isPresented: $findsFiles) { FileSearchView() }
             .sheet(item: $iscsiSheet) { sheet in
                 let refresh: () async -> Void = { await vm.refresh(force: true) }
                 switch sheet {
@@ -163,7 +187,19 @@ struct SharesView: View {
             if builtSegments.contains(3) {
                 nvmeList.opacity(segment == 3 ? 1 : 0).allowsHitTesting(segment == 3)
             }
+            if builtSegments.contains(4) {
+                ObjectPage(type: .webShare, isAdding: adding(4)) { WebShareFields(draft: $0, errors: $1) }
+                    .opacity(segment == 4 ? 1 : 0).allowsHitTesting(segment == 4)
+            }
+            if builtSegments.contains(5) {
+                ObjectPage(type: .s3Bucket, isAdding: adding(5)) { S3BucketFields(draft: $0, errors: $1) }
+                    .opacity(segment == 5 ? 1 : 0).allowsHitTesting(segment == 5)
+            }
         }
+    }
+
+    private func adding(_ tab: Int) -> Binding<Bool> {
+        Binding(get: { addsObject && segment == tab }, set: { addsObject = $0 })
     }
 
     // MARK: - SMB

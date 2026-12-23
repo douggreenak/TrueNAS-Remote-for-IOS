@@ -36,9 +36,10 @@ struct SystemService: Identifiable {
         "ups":         "UPS",
         "rsyncd":      "Rsyncd",
         "ntp":         "NTP",
-        "s3":          "MinIO",
+        "s3":          "S3",
         "lldp":        "LLDP",
         "webdav":      "WebDAV",
+        "webshare":    "WebShare",
         "netdata":     "Netdata"
     ]
 }

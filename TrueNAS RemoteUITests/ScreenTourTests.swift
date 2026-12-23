@@ -714,6 +714,67 @@ final class ScreenTourTests: XCTestCase {
     }
 
     @MainActor
+    func testWebShareAndS3() {
+        let app = launchDemo()
+        open("Shares", in: app)
+        hittable("WebShare", in: app)?.tap()
+        let web = app.buttons["Manage WebShare"]
+        XCTAssertTrue(web.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["documents"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("WebShare", app)
+        web.tap()
+        app.buttons["Add WebShare"].tap()
+        XCTAssertTrue(app.navigationBars["New WebShare"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("WebShareForm", app)
+        app.navigationBars["New WebShare"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["New WebShare"].waitForNonExistence(timeout: 10))
+        web.tap()
+        app.buttons["WebShare Settings"].tap()
+        XCTAssertTrue(app.switches["Search inside shares"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("WebShareSettings", app)
+        app.navigationBars["WebShare Settings"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["WebShare Settings"].waitForNonExistence(timeout: 10))
+        web.tap()
+        app.buttons["Find Files"].tap()
+        XCTAssertTrue(app.textFields["fileName"].waitForExistence(timeout: 10), app.debugDescription)
+        app.textFields["fileName"].tap()
+        app.textFields["fileName"].typeText("report\n")
+        XCTAssertTrue(app.staticTexts["report.pdf"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("FindFiles", app)
+        app.navigationBars["Find Files"].buttons.firstMatch.tap()
+
+        XCTAssertTrue(web.waitForExistence(timeout: 10), app.debugDescription)
+        hittable("S3", in: app)?.tap()
+        let s3 = app.buttons["Manage S3"]
+        XCTAssertTrue(s3.waitForExistence(timeout: 10), app.debugDescription)
+        attach("S3", app)
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'tank/backups'")).firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Edit Bucket"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("S3BucketForm", app)
+        app.navigationBars["Edit Bucket"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Edit Bucket"].waitForNonExistence(timeout: 10))
+        s3.tap()
+        app.buttons["S3 Settings"].tap()
+        XCTAssertTrue(app.buttons["Add Address"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("S3Settings", app)
+        app.navigationBars["S3 Settings"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["S3 Settings"].waitForNonExistence(timeout: 10))
+        s3.tap()
+        app.buttons["Access Keys"].tap()
+        XCTAssertTrue(app.staticTexts["backup-job"].waitForExistence(timeout: 10), app.debugDescription)
+        app.staticTexts["backup-job"].tap()
+        let form = app.navigationBars["Edit Access Key"]
+        XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+        app.switches["Make a new secret"].switches.firstMatch.tap()
+        attach("S3KeyForm", app)
+        form.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["demo-secret-not-real"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("S3Secret", app)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["demo-secret-not-real"].waitForNonExistence(timeout: 10))
+    }
+
+    @MainActor
     func testISCSI() {
         let app = launchDemo()
         open("Shares", in: app)

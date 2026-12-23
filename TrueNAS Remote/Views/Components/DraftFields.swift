@@ -116,6 +116,8 @@ struct ConfigForm<Fields: View>: View {
     /// Such as "smb", for `smb.config` and `smb.update`.
     let service: String
     let shownFields: Set<String>
+    /// Last changes to what is sent.
+    var prepare: (Draft) -> Draft = { $0 }
     @ViewBuilder let fields: (Binding<Draft>, FormErrors) -> Fields
     @State private var draft = Draft()
     @State private var original: Draft?
@@ -125,7 +127,7 @@ struct ConfigForm<Fields: View>: View {
         ServerForm(title: title, submitLabel: "Save", shownFields: shownFields,
                    canSubmit: original.map { !draft.changes(from: $0).isEmpty } ?? false, isLong: true) {
             guard let original else { return }
-            try await TrueNASNetworkManager.shared.updateConfig("\(service).update", draft.changes(from: original))
+            try await TrueNASNetworkManager.shared.updateConfig("\(service).update", prepare(draft.changes(from: original)))
             Notices.shared.show("Settings saved")
         } fields: { errors in
             if let problem {
@@ -182,6 +184,25 @@ struct NumberSetting: View {
                     .accessibilityLabel(title)
             }
         }
+    }
+}
+
+/// A date after which something stops working, or never.
+struct ExpirySetting: View {
+    let key: String
+    @Binding var draft: Draft
+
+    var body: some View {
+        Toggle("Expires", isOn: Binding(get: { date != nil }, set: { set($0 ? Calendar.current.date(byAdding: .year, value: 1, to: Date()) : nil) }))
+        if let date {
+            DatePicker("On", selection: Binding(get: { date }, set: { set($0) }), in: min(date, Date())...)
+        }
+    }
+
+    /// The server writes dates as {"$date": milliseconds}.
+    private var date: Date? { draft[key].object?["$date"]?.int.map { Date(timeIntervalSince1970: Double($0) / 1000) } }
+    private func set(_ new: Date?) {
+        draft[key] = new.map { .object(["$date": .int(Int64($0.timeIntervalSince1970) * 1000)]) } ?? .null
     }
 }
 
