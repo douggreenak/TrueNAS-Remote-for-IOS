@@ -113,6 +113,9 @@ nonisolated enum DemoServer {
            text.contains("@") {
             throw NetworkError.invalid([FieldError(field: "name", message: "Invalid snapshot name")])
         }
+        if method == "pool.validate_name", let name = firstArgument(params) as? String, name.first?.isLetter != true {
+            throw NetworkError.invalid([FieldError(field: "pool_name", message: "Invalid pool name")])
+        }
         if method == "pool.snapshot.delete", let id = firstArgument(params) as? String, id.hasSuffix("auto-3") {
             throw NetworkError.rpcError(-32001, "Snapshot has dependent clones")
         }
@@ -206,7 +209,7 @@ nonisolated enum DemoServer {
             return pools.filter { pool in jobLock.withLock { !exportedPools.contains(pool["name"] as? String ?? "") } }
 
         case "disk.query":
-            return ["sda", "sdb", "sdc", "sdd", "sde", "sdf", "sdg"].map {
+            return ["sda", "sdb", "sdc", "sdd", "sde", "sdf", "sdg", "sdh", "sdi", "sdj"].map {
                 ["name": $0, "serial": "DEMO-\($0.uppercased())", "model": "Demo Disk 8TB", "size": 8 * tib,
                  "identifier": "{serial}DEMO-\($0.uppercased())", "description": "", "type": "HDD", "bus": "ATA",
                  "rotationrate": 7200, "hddstandby": "ALWAYS ON", "advpowermgmt": "DISABLED"]
@@ -215,8 +218,11 @@ nonisolated enum DemoServer {
             let pools = ["sda": "tank", "sdb": "tank", "sdc": "tank", "sdd": "tank",
                          "sde": "backup-pool", "sdf": "backup-pool"]
             return ["used": pools.map { ["name": $0.key, "imported_zpool": $0.value] },
-                    "unused": [["name": "sdg", "identifier": "{serial}DEMO-SDG", "size": 8 * tib, "model": "Demo Disk 8TB", "serial": "DEMO-SDG",
-                                "imported_zpool": NSNull(), "exported_zpool": NSNull()]]]
+                    "unused": ["sdg", "sdh", "sdi", "sdj"].map {
+                        ["name": $0, "identifier": "{serial}DEMO-\($0.uppercased())", "size": 8 * tib, "model": "Demo Disk 8TB",
+                         "serial": "DEMO-\($0.uppercased())", "imported_zpool": NSNull(),
+                         "exported_zpool": $0 == "sdj" ? "old-archive" as Any : NSNull()] as [String: Any]
+                    }]
         case "disk.temperatures":
             return ["sda": 34, "sdb": 35, "sdc": 33, "sdd": 51, "sde": 38, "sdf": 37, "sdg": NSNull()] as [String: Any]
 
@@ -340,7 +346,7 @@ nonisolated enum DemoServer {
         case "cloudsync.sync":
             return startJob(seconds: 60)
         case "service.control", "replication.run", "rsynctask.run", "disk.wipe", "filesystem.setacl", "filesystem.setperm",
-             "pool.replace", "pool.attach", "pool.remove", "pool.expand", "pool.update",
+             "pool.replace", "pool.attach", "pool.remove", "pool.expand", "pool.update", "pool.create",
              "vm.stop", "vm.restart", "app.start", "app.stop", "app.redeploy":
             return startJob(seconds: 3)
         case "pool.scrub.scrub":

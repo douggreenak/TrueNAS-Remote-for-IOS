@@ -6,6 +6,7 @@ struct PoolDetailView: View {
     @State private var showScrubAlert = false
     @State private var pending: PendingAction?
     @State private var isExporting = false
+    @State private var isAdding = false
     @State private var isUpgraded: Bool?
     @Environment(\.dismiss) private var dismiss
 
@@ -128,6 +129,7 @@ struct PoolDetailView: View {
         }
         .accessNotice("pool.export")
         .confirmation($pending)
+        .sheet(isPresented: $isAdding) { PoolWizard(pool: livePool, vm: vm) }
         .sheet(isPresented: $isExporting) { ExportPoolForm(pool: livePool, vm: vm) }
         .onChange(of: vm.pools.contains { $0.id == pool.id }) { _, exists in if !exists { dismiss() } }
         .alert("Start Scrub?", isPresented: $showScrubAlert) {
@@ -151,6 +153,7 @@ struct PoolDetailView: View {
                 }))
                 .requires("pool.update")
             }
+            Button("Add Disks", systemImage: "plus") { isAdding = true }.requires("pool.update")
             Button("Use Space of Larger Disks", systemImage: "arrow.up.left.and.arrow.down.right") {
                 pending = PendingAction(title: "Expand Pool", target: pool.name,
                                         effects: ["The pool grows to fill its disks. This helps after every disk of a VDEV was replaced by a larger one.",

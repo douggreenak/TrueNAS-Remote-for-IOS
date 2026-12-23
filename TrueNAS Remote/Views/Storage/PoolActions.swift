@@ -42,7 +42,6 @@ struct VDEVDetailView: View {
                         }
                     }
                     .disabled(vm.isActing)
-                    .sheet(isPresented: $isExtending) { ExtendForm(pool: pool, vdev: vdev, guid: guid, vm: vm) }
                 }
             }
         }
@@ -52,6 +51,9 @@ struct VDEVDetailView: View {
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
         .confirmation($pending)
+        .sheet(isPresented: $isExtending) {
+            if let pool, let vdev, let guid = vdev.guid { ExtendForm(pool: pool, vdev: vdev, guid: guid, vm: vm) }
+        }
         .errorAlert(Bindable(vm).errorMessage)
         .onChange(of: vdev == nil) { _, isGone in if isGone { dismiss() } }
     }
@@ -134,7 +136,6 @@ struct PoolMemberView: View {
                 if let guid = disk.member?.guid {
                     Section { actions(pool, vdev, disk, status, guid) }
                         .disabled(vm.isActing)
-                        .sheet(isPresented: $isReplacing) { ReplaceForm(pool: pool, disk: disk, guid: guid, vm: vm) }
                 }
             }
         }
@@ -144,6 +145,9 @@ struct PoolMemberView: View {
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
         .confirmation($pending)
+        .sheet(isPresented: $isReplacing) {
+            if let pool, let disk, let guid = disk.member?.guid { ReplaceForm(pool: pool, disk: disk, guid: guid, vm: vm) }
+        }
         .errorAlert(Bindable(vm).errorMessage)
         .onChange(of: disk == nil) { _, isGone in if isGone { dismiss() } }
     }

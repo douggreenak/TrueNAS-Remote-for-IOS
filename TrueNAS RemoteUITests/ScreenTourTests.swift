@@ -415,10 +415,13 @@ final class ScreenTourTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Edit sdg"].waitForNonExistence(timeout: 10))
         sleep(1)
         wipe.tap()
-        app.buttons["Quick"].tap()
         XCTAssertTrue(app.textFields["confirmName"].waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertFalse(app.buttons["Wipe Disk"].isEnabled)
+        let confirm = app.navigationBars["Wipe sdg"].buttons["Wipe"]
+        XCTAssertFalse(confirm.isEnabled)
         attach("WipeDisk", app)
+        app.textFields["confirmName"].tap()
+        app.textFields["confirmName"].typeText("sdg")
+        XCTAssertTrue(confirm.isEnabled)
     }
 
     @MainActor
@@ -465,6 +468,18 @@ final class ScreenTourTests: XCTestCase {
         attach("AccessEntry", app)
         app.navigationBars["family"].buttons.firstMatch.tap()
         app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Access List"].waitForNonExistence(timeout: 10))
+        sleep(1)
+
+        let preset = app.buttons["Start from a Preset"]
+        scroll(to: preset, in: app)
+        preset.tap()
+        XCTAssertTrue(app.buttons["NFSv4 Restricted"].waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["NFSv4 Restricted"].tap()
+        XCTAssertTrue(app.navigationBars["NFSv4 Restricted"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["NFSv4 Restricted"].waitForNonExistence(timeout: 10))
+        sleep(1)
 
         let replace = app.buttons["Replace with Unix Permissions"]
         scroll(to: replace, in: app)
@@ -523,11 +538,43 @@ final class ScreenTourTests: XCTestCase {
         bar.buttons["Export"].tap()
 
         // The page of a pool that is gone closes by itself.
-        let find = app.buttons["Import Pool"]
-        XCTAssertTrue(find.waitForExistence(timeout: 20), app.debugDescription)
-        find.tap()
+        let add = app.buttons["Add Pool"]
+        XCTAssertTrue(add.waitForExistence(timeout: 20), app.debugDescription)
+        sleep(1)
+        add.tap()
+        app.buttons["Import Pool"].tap()
         XCTAssertTrue(app.staticTexts["backup-pool"].waitForExistence(timeout: 15), app.debugDescription)
         attach("ImportPool", app)
+    }
+
+    @MainActor
+    func testCreatingAPool() {
+        let app = launchDemo()
+        open("Storage", in: app)
+        app.buttons["Add Pool"].tap()
+        app.buttons["Create Pool"].tap()
+        let name = app.textFields["poolName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10), app.debugDescription)
+        name.tap()
+        name.typeText("fast")
+        XCTAssertFalse(app.buttons["Review"].isEnabled)
+        app.buttons["disks.data"].tap()
+        for disk in ["sdg", "sdh"] { app.buttons.containing(NSPredicate(format: "label CONTAINS %@", disk)).firstMatch.tap() }
+        attach("ChooseDisks", app)
+        app.navigationBars["Data Disks"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["New Pool"].waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)
+        attach("NewPool", app)
+        app.buttons["Review"].tap()
+        let create = app.buttons["Create Pool"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(create.isEnabled)
+        attach("ReviewPool", app)
+        app.switches["Erase 2 disks"].switches.firstMatch.tap()
+        XCTAssertTrue(create.isEnabled)
+        create.tap()
+        XCTAssertTrue(app.navigationBars["Review"].waitForNonExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(app.navigationBars["Storage"].exists, app.debugDescription)
     }
 
     // MARK: - Every page, for looking at

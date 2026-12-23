@@ -219,24 +219,13 @@ class StorageViewModel {
         await refresh(force: true)
     }
 
-    /// Asks the server afresh, since a disk may have joined a pool since the list loaded.
-    func confirmUnused(_ disk: Disk) async -> Bool {
-        do {
-            if try await network.isDiskUnused(disk.id) { return true }
-            errorMessage = "\(disk.id) belongs to a pool, so it was not wiped."
-        } catch {
-            errorMessage = "The server could not confirm that \(disk.id) is unused, so it was not wiped. \(error.localizedDescription)"
+    /// Asks the server afresh first, since a disk may have joined a pool since the list loaded.
+    /// Returns the job.
+    func startWipe(_ disk: Disk, mode: WipeMode) async throws -> Int {
+        guard try await network.isDiskUnused(disk.id) else {
+            throw NetworkError.rpcError(-32001, "\(disk.id) belongs to a pool, so it was not wiped.")
         }
-        return false
-    }
-
-    func wipe(_ disk: Disk, mode: WipeMode) async {
-        guard await confirmUnused(disk) else { return }
-        await act("\(disk.id) wiped") {
-            let job = try await network.wipeDisk(name: disk.id, mode: mode)
-            try await JobCenter.shared.follow(job, title: "Wipe \(disk.id)")
-        }
-        await refresh(force: true)
+        return try await network.wipeDisk(name: disk.id, mode: mode)
     }
 
     /// Throws so that the form can show what was wrong and stay open.
