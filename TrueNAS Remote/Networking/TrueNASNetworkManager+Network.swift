@@ -18,6 +18,7 @@ extension TrueNASNetworkManager {
             let linkAddress: String?         // link_address (MAC) — hwaddr is absent in SCALE 25.x
             let mtu: Int?
             let mediaSubtype: String?        // media_subtype, e.g. "1000Mb/s Twisted Pair"
+            let activeMediaSubtype: String?
             let aliases: [AliasRaw]?         // IPs are in state.aliases
         }
         struct Raw: Decodable {
@@ -37,7 +38,7 @@ extension TrueNASNetworkManager {
             let linkUp = r.state?.linkState.map { $0.contains("UP") } ?? false
             // Parse speed from mediaSubtype ("1000Mb/s Twisted Pair") if numeric speed field absent
             let speed: Int? = r.state?.speed ?? {
-                guard let sub = r.state?.mediaSubtype,
+                guard let sub = r.state?.activeMediaSubtype ?? r.state?.mediaSubtype,
                       let match = sub.range(of: #"(\d+)Mb/s"#, options: .regularExpression) else { return nil }
                 return Int(sub[match].prefix(while: { $0.isNumber }))
             }()
@@ -52,6 +53,7 @@ extension TrueNASNetworkManager {
                 mtu:           r.state?.mtu ?? 1500,
                 speed:         speed,
                 dhcp:          r.ipv4Dhcp ?? false,
+                hasCounters:   r.state?.rxBytes != nil && r.state?.txBytes != nil,
                 inBytes:       r.state?.rxBytes ?? 0,
                 outBytes:      r.state?.txBytes ?? 0,
                 inBytesPerSec:  0,
@@ -63,7 +65,17 @@ extension TrueNASNetworkManager {
 
     // MARK: - Global Config
     func fetchNetworkConfig() async throws -> NetworkConfig {
+        // The top-level fields are only what was configured by hand; `state` holds
+        // what is in use, including anything learned from DHCP.
+        struct State: Decodable {
+            let ipv4gateway: String?
+            let ipv6gateway: String?
+            let nameserver1: String?
+            let nameserver2: String?
+            let nameserver3: String?
+        }
         struct Raw: Decodable {
+            let state: State?
             let hostname: String?
             let domain: String?
             let ipv4gateway: String?
@@ -76,15 +88,17 @@ extension TrueNASNetworkManager {
         }
         // Method renamed to network.configuration.config in TrueNAS 25.x
         let r = try await call(method: "network.configuration.config", as: Raw.self)
-        var ns: [String] = []
-        if let s = r.nameserver1, !s.isEmpty { ns.append(s) }
-        if let s = r.nameserver2, !s.isEmpty { ns.append(s) }
-        if let s = r.nameserver3, !s.isEmpty { ns.append(s) }
+        func inUse(_ live: String?, _ configured: String?) -> String? {
+            [live, configured].compactMap { $0 }.first { !$0.isEmpty }
+        }
+        let ns = [inUse(r.state?.nameserver1, r.nameserver1),
+                  inUse(r.state?.nameserver2, r.nameserver2),
+                  inUse(r.state?.nameserver3, r.nameserver3)].compactMap { $0 }
         return NetworkConfig(
             hostname:          r.hostname ?? "—",
             domain:            r.domain   ?? "—",
-            ipv4Gateway:       r.ipv4gateway ?? "—",
-            ipv6Gateway:       r.ipv6gateway ?? "—",
+            ipv4Gateway:       inUse(r.state?.ipv4gateway, r.ipv4gateway) ?? "—",
+            ipv6Gateway:       inUse(r.state?.ipv6gateway, r.ipv6gateway) ?? "—",
             nameservers:       ns,
             httpProxy:         r.httpproxy ?? "",
             outboundInterface: r.outboundInterface ?? "—"

@@ -60,6 +60,7 @@ struct NetworkInterface: Identifiable {
     var mtu: Int
     var speed: Int?          // Mbps
     var dhcp: Bool
+    var hasCounters: Bool    // false when the server does not report byte totals
     var inBytes: Int64       // total bytes received
     var outBytes: Int64      // total bytes sent
     var inBytesPerSec: Double

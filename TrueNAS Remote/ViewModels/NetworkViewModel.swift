@@ -55,7 +55,7 @@ class NetworkViewModel {
                 var outRate : Double = 0
                 var sampledThisRound = false
 
-                if let p = prev, dt > 0.5 {
+                if iface.hasCounters, let p = prev, dt > 0.5 {
                     // Guard against counter wrap-around (reboot / overflow)
                     let inDelta  = max(0, iface.inBytes  - p.rx)
                     let outDelta = max(0, iface.outBytes - p.tx)
@@ -68,7 +68,7 @@ class NetworkViewModel {
                 // Rolling 60-sample history (one per refresh)
                 let prevHistory = historyByID[iface.id] ?? []
                 let newSample   = TrafficSample(time: now, inBytes: inRate, outBytes: outRate)
-                let history     = Array((prevHistory + [newSample]).suffix(60))
+                let history     = iface.hasCounters ? Array((prevHistory + [newSample]).suffix(60)) : []
 
                 return NetworkInterface(
                     id:             iface.id,
@@ -81,6 +81,7 @@ class NetworkViewModel {
                     mtu:            iface.mtu,
                     speed:          iface.speed,
                     dhcp:           iface.dhcp,
+                    hasCounters:    iface.hasCounters,
                     inBytes:        iface.inBytes,
                     outBytes:       iface.outBytes,
                     inBytesPerSec:  inRate,

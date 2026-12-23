@@ -270,7 +270,7 @@ struct InterfaceRow: View {
                 } else if !interface.linkState {
                     Text("No link").font(.caption).foregroundStyle(.tertiary)
                 }
-                if interface.linkState {
+                if interface.linkState && interface.hasCounters {
                     HStack(spacing: 10) {
                         if interface.hasRateSample {
                             Label(formatBps(interface.inBytesPerSec), systemImage: "arrow.down")
@@ -382,15 +382,17 @@ struct InterfaceDetailView: View {
                 LabeledContent("DHCP", value: interface.dhcp ? "Yes" : "No")
             }
 
-            Section("Traffic") {
-                LabeledContent("Total Received", value: formatBytes(interface.inBytes))
-                LabeledContent("Total Sent",     value: formatBytes(interface.outBytes))
-                if interface.hasRateSample {
-                    LabeledContent("Current In",  value: formatBps(interface.inBytesPerSec))
-                    LabeledContent("Current Out", value: formatBps(interface.outBytesPerSec))
-                } else {
-                    LabeledContent("Current In")  { ProgressView().controlSize(.small) }
-                    LabeledContent("Current Out") { ProgressView().controlSize(.small) }
+            if interface.hasCounters {
+                Section("Traffic") {
+                    LabeledContent("Total Received", value: formatBytes(interface.inBytes))
+                    LabeledContent("Total Sent",     value: formatBytes(interface.outBytes))
+                    if interface.hasRateSample {
+                        LabeledContent("Current In",  value: formatBps(interface.inBytesPerSec))
+                        LabeledContent("Current Out", value: formatBps(interface.outBytesPerSec))
+                    } else {
+                        LabeledContent("Current In")  { ProgressView().controlSize(.small) }
+                        LabeledContent("Current Out") { ProgressView().controlSize(.small) }
+                    }
                 }
             }
 

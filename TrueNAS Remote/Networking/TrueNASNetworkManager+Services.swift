@@ -18,16 +18,20 @@ extension TrueNASNetworkManager {
     }
 
     func controlService(name: String, action: String) async throws {
-        // params: [service_name]
-        let params = try JSONSerialization.data(withJSONObject: [name])
-        try await call(method: "service.\(action)", params: params)
+        // service.start/stop/restart were removed in 27.0. `silent: false` makes a
+        // failure raise an error instead of returning false.
+        let params = try JSONSerialization.data(withJSONObject:
+            [action.uppercased(), name, ["silent": false]] as [Any])
+        let job = try await call(method: "service.control", params: params, as: Int.self)
+        try await waitForJob(job)
     }
 
     // MARK: - Virtual Machines
     func fetchVMs() async throws -> [VirtualMachine] {
         struct Raw: Decodable {
             let id: Int; let name: String; let description: String?
-            let vcpus: Int?; let memory: Int?   // memory is already in MB from the API
+            let vcpus: Int?; let cores: Int?; let threads: Int?
+            let memory: Int?                    // memory is already in MB from the API
             let bootloader: String?
             let autostart: Bool?
             let status: StatusRaw
@@ -36,7 +40,7 @@ extension TrueNASNetworkManager {
         return try await call(method: "vm.query", as: [Raw].self).map {
             VirtualMachine(id: $0.id, name: $0.name,
                            status: VMState(rawValue: $0.status.state) ?? .unknown,
-                           cpuCount: $0.vcpus ?? 1,
+                           cpuCount: ($0.vcpus ?? 1) * ($0.cores ?? 1) * ($0.threads ?? 1),
                            memoryMB: $0.memory ?? 512,   // already MB — do NOT divide
                            description: $0.description ?? "",
                            bootloader: $0.bootloader ?? "UEFI",

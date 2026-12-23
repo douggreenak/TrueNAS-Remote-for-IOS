@@ -9,7 +9,6 @@ extension TrueNASNetworkManager {
         case interface  = "interface"
         case disk       = "disk"          // was "diskio" — requires identifier (full disk string from reporting.graphs)
         case arcsize    = "arcsize"
-        case arcresult  = "arcresult"    // ARC hit/miss rate — valid in 25.x but may return error if no ARC data
         case cputemp    = "cputemp"
         case uptime     = "uptime"
 
@@ -21,7 +20,6 @@ extension TrueNASNetworkManager {
             case .interface: return "Network I/O"
             case .disk:      return "Disk I/O"
             case .arcsize:   return "ZFS ARC Size"
-            case .arcresult: return "ZFS ARC Hit Rate"
             case .cputemp:   return "CPU Temperature"
             case .uptime:    return "Uptime"
             }
@@ -31,22 +29,16 @@ extension TrueNASNetworkManager {
     /// Returns [ReportingSeries] — one per named graph line.
     ///
     /// JSON-RPC method: reporting.get_data
-    /// Params: [[{"name": "cpu"}]] or [[{"name": "cpu"}], {"unit": "HOURLY"}] —
+    /// Params: [[{"name": "cpu"}]] or [[{"name": "cpu"}], {"unit": "HOUR"}] —
     ///   params[0] is the array of graph descriptors. The old {"graphs":[…]}
     ///   wrapper is INVALID in TrueNAS 25.x; use [[…]] instead.
     /// Response rows: [[timestamp, val0, val1, …]] — row[0] is Unix timestamp,
     /// legend[0] is always "time" and is skipped.
-    ///
-    /// The exact key/enum this server build expects for time-range selection
-    /// (params[1]) could not be verified live — this network has no route to
-    /// the TrueNAS box from the dev machine. So this tries the unit-aware form
-    /// first and falls back to the bare single-param form (confirmed working)
-    /// if that errors or yields no usable points, so CPU/RAM/memory charts can
-    /// never regress to empty even if the unit format guess is wrong.
+    /// `unit` is HOUR, DAY, WEEK, MONTH or YEAR.
     func fetchReporting(
         graph: ReportingGraph,
         identifier: String? = nil,
-        unit: String = "HOURLY"
+        unit: String = "HOUR"
     ) async throws -> [ReportingSeries] {
 
         // ── Response ──────────────────────────────────────────────────────
@@ -87,17 +79,8 @@ extension TrueNASNetworkManager {
         // Omit "identifier" key entirely when nil (don't send "identifier": null)
         var graphItem: [String: Any] = ["name": graph.rawValue]
         if let id = identifier { graphItem["identifier"] = id }
-        let bareParams = try JSONSerialization.data(withJSONObject: [[graphItem]])
-
-        // Attempt 1: with the time-range query option.
-        let withUnitParams = try JSONSerialization.data(withJSONObject: [[graphItem], ["unit": unit]])
-        if let raw = try? await call(method: "reporting.get_data", params: withUnitParams) {
-            let series = await decode(raw)
-            if series.contains(where: { !$0.points.isEmpty }) { return series }
-        }
-
-        // Attempt 2 (fallback): bare form, ignores `unit` but always works.
-        let raw = try await call(method: "reporting.get_data", params: bareParams)
+        let params = try JSONSerialization.data(withJSONObject: [[graphItem], ["unit": unit]])
+        let raw = try await call(method: "reporting.get_data", params: params)
         return await decode(raw)
     }
 }

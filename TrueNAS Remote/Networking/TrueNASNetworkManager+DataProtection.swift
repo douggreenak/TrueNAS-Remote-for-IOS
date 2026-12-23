@@ -81,7 +81,7 @@ extension TrueNASNetworkManager {
                 schedule: scheduleString(r.schedule?.hour, r.schedule?.minute,
                                          dow: r.schedule?.dow, dom: r.schedule?.dom),
                 enabled: r.enabled ?? true,
-                lastRunStatus: TaskRunStatus(rawValue: r.state?.state ?? "") ?? .unknown,
+                lastRunStatus: TaskRunStatus(server: r.state?.state),
                 lastRun: r.state?.datetime?.date
             )
         }
@@ -114,7 +114,7 @@ extension TrueNASNetworkManager {
                 schedule: scheduleString(r.schedule?.hour, r.schedule?.minute,
                                          dow: r.schedule?.dow, dom: r.schedule?.dom),
                 enabled: r.enabled ?? true,
-                lastRunStatus: TaskRunStatus(rawValue: r.job?.state ?? "") ?? .unknown,
+                lastRunStatus: TaskRunStatus(server: r.job?.state),
                 lastRun: r.job?.timeStarted?.date,
                 bytesTransferred: nil
             )
@@ -145,7 +145,7 @@ extension TrueNASNetworkManager {
                       schedule: scheduleString(r.schedule?.hour, r.schedule?.minute,
                                                dow: r.schedule?.dow, dom: r.schedule?.dom),
                       enabled: r.enabled ?? true,
-                      lastRunStatus: TaskRunStatus(rawValue: r.job?.state ?? "") ?? .unknown,
+                      lastRunStatus: TaskRunStatus(server: r.job?.state),
                       lastRun: r.job?.timeStarted?.date)
         }
     }
@@ -163,7 +163,10 @@ extension TrueNASNetworkManager {
             let poolName: String?
             let enabled: Bool?
             let threshold: Int?; let schedule: ScheduleRaw?
-            struct ScheduleRaw: Decodable { let hour: String?; let minute: String? }
+            struct ScheduleRaw: Decodable {
+                let hour: String?; let minute: String?
+                let dow: String?; let dom: String?
+            }
         }
         return try await call(method: "pool.scrub.query", as: [Raw].self).map { r in
             let name: String = {
@@ -175,7 +178,8 @@ extension TrueNASNetworkManager {
                 }
             }()
             return ScrubTask(id: r.id, poolName: name,
-                      schedule: scheduleString(r.schedule?.hour, r.schedule?.minute),
+                      schedule: scheduleString(r.schedule?.hour, r.schedule?.minute,
+                                               dow: r.schedule?.dow, dom: r.schedule?.dom),
                       enabled: r.enabled ?? true, threshold: r.threshold ?? 35,
                       lastRun: nil, lastRunDuration: nil,
                       lastRunStatus: .unknown, isRunning: false, progress: nil)
@@ -183,62 +187,50 @@ extension TrueNASNetworkManager {
     }
 
     // MARK: - Schedule helper
-    private func scheduleString(
+    /// Describes a cron schedule. Anything it cannot put into words is shown as
+    /// the cron expression rather than guessed at.
+    nonisolated func scheduleString(
         _ hour: String?, _ minute: String?,
         dow: String? = nil, dom: String? = nil
     ) -> String {
         guard let h = hour, let m = minute, !h.isEmpty, !m.isEmpty else { return "—" }
+        let cron = "Cron: \(m) \(h) \(dom ?? "*") * \(dow ?? "*")"
 
-        // Every-minute / every-hour shortcuts
         if h == "*" && m == "*" { return "Every minute" }
-        if h == "*" {
-            let mInt = Int(m) ?? 0
-            return "Every hour at :\(String(format: "%02d", mInt))"
-        }
+        guard let mInt = Int(m) else { return cron }
+        if h == "*" { return "Every hour at :\(String(format: "%02d", mInt))" }
+        guard let hInt = Int(h) else { return cron }
 
-        // Build time string (12-hour)
-        let hInt = Int(h) ?? 0
-        let mInt = Int(m) ?? 0
         let ampm = hInt >= 12 ? "PM" : "AM"
-        let h12  = hInt == 0 ? 12 : (hInt > 12 ? hInt - 12 : hInt)
-        let timeStr = "\(h12):\(String(format: "%02d", mInt)) \(ampm)"
+        let h12  = hInt % 12 == 0 ? 12 : hInt % 12
+        let time = "\(h12):\(String(format: "%02d", mInt)) \(ampm)"
 
-        // Day-of-week names
-        let dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-
-        // Named dow (e.g. "1", "1,3,5", "1-5")
+        // The server counts 1 = Monday … 7 = Sunday (0 is also Sunday).
         if let d = dow, d != "*", d != "?" {
-            let days = d.split(separator: ",").compactMap { part -> String? in
-                let s = part.trimmingCharacters(in: .whitespaces)
-                if let idx = Int(s), idx < 7 { return dayNames[idx] }
-                // Handle ranges like "1-5"
-                if s.contains("-") {
-                    let bounds = s.split(separator: "-").compactMap { Int($0) }
-                    if bounds.count == 2 {
-                        if bounds[0] == 1 && bounds[1] == 5 { return "Weekdays" }
-                        if bounds[0] == 0 && bounds[1] == 6 { return "Daily" }
-                    }
-                }
-                return nil
+            if d == "1-5" { return "Weekdays at \(time)" }
+            if d == "1-7" || d == "0-6" { return "Daily at \(time)" }
+            let names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+            let parts = d.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            let days = parts.compactMap { part -> String? in
+                if let i = Int(part) { return names.indices.contains(i) ? names[i] : nil }
+                return names.first { $0.lowercased() == part.lowercased() }
             }
-            if !days.isEmpty {
-                let dayLabel = days.count == 1 ? days[0] : days.joined(separator: "/")
-                return "\(dayLabel) at \(timeStr)"
-            }
+            guard days.count == parts.count else { return cron }
+            return "\(days.joined(separator: "/")) at \(time)"
         }
 
-        // Day-of-month (e.g. "1" = 1st of month)
-        if let dm = dom, dm != "*", dm != "?", let day = Int(dm) {
-            let suffix: String
-            switch day % 10 {
-            case 1 where day != 11: suffix = "st"
-            case 2 where day != 12: suffix = "nd"
-            case 3 where day != 13: suffix = "rd"
-            default: suffix = "th"
+        if let dm = dom, dm != "*", dm != "?" {
+            guard let day = Int(dm) else { return cron }
+            let suffix = switch (day % 10, day % 100) {
+            case (_, 11...13): "th"
+            case (1, _): "st"
+            case (2, _): "nd"
+            case (3, _): "rd"
+            default: "th"
             }
-            return "Monthly on the \(day)\(suffix) at \(timeStr)"
+            return "Monthly on the \(day)\(suffix) at \(time)"
         }
 
-        return "Daily at \(timeStr)"
+        return "Daily at \(time)"
     }
 }

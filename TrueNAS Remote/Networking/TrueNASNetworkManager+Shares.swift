@@ -7,7 +7,7 @@ extension TrueNASNetworkManager {
         struct Raw: Decodable {
             let id: Int; let name: String; let path: String
             let enabled: Bool?; let comment: String?
-            let ro: Bool?; let browsable: Bool?
+            let readonly: Bool?; let ro: Bool?; let browsable: Bool?
             let options: Options?
             let guestok: Bool?          // fallback for older API versions
             struct Options: Decodable { let guestok: Bool? }
@@ -15,7 +15,7 @@ extension TrueNASNetworkManager {
         return try await call(method: "sharing.smb.query", as: [Raw].self).map {
             SMBShare(id: $0.id, name: $0.name, path: $0.path,
                      enabled: $0.enabled ?? true, comment: $0.comment ?? "",
-                     readOnly: $0.ro ?? false, browsable: $0.browsable ?? true,
+                     readOnly: $0.readonly ?? $0.ro ?? false, browsable: $0.browsable ?? true,
                      guestOk: $0.options?.guestok ?? $0.guestok ?? false)
         }
     }
@@ -57,13 +57,21 @@ extension TrueNASNetworkManager {
     }
 
     func fetchISCSIExtents() async throws -> [ISCSIExtent] {
+        // filesize is documented as string or integer.
+        struct Size: Decodable {
+            let bytes: Int64
+            init(from decoder: Decoder) throws {
+                let c = try decoder.singleValueContainer()
+                bytes = try (try? c.decode(Int64.self)) ?? Int64(c.decode(String.self)) ?? 0
+            }
+        }
         struct Raw: Decodable {
             let id: Int; let name: String; let type: String?
-            let path: String?; let filesize: Int64?; let enabled: Bool?
+            let path: String?; let filesize: Size?; let enabled: Bool?
         }
         return try await call(method: "iscsi.extent.query", as: [Raw].self).map {
             ISCSIExtent(id: $0.id, name: $0.name, type: $0.type ?? "DISK",
-                        path: $0.path ?? "", size: $0.filesize ?? 0,
+                        path: $0.path ?? "", size: $0.filesize?.bytes ?? 0,
                         enabled: $0.enabled ?? true)
         }
     }

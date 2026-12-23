@@ -9,6 +9,14 @@ enum AlertLevel: String, Decodable, CaseIterable {
     case info      = "INFO"
     case error     = "ERROR"
 
+    /// The server also has ALERT and EMERGENCY, both above CRITICAL.
+    nonisolated init(server: String) {
+        self = switch server {
+        case "ALERT", "EMERGENCY": .critical
+        default: AlertLevel(rawValue: server) ?? .info
+        }
+    }
+
     var color: Color {
         switch self {
         case .critical, .error: return .red

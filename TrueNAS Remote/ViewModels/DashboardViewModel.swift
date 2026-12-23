@@ -63,10 +63,10 @@ class DashboardViewModel {
         // Snapshot total memory so the Task body doesn't race with a concurrent refresh()
         let memTotal = systemInfo.memoryTotal
 
-        async let cpuFetch   = network.fetchReporting(graph: .cpu,     unit: "HOURLY")
-        async let memFetch   = network.fetchReporting(graph: .memory,  unit: "HOURLY")
-        async let tempFetch  = network.fetchReporting(graph: .cputemp, unit: "HOURLY")
-        async let arcFetch   = network.fetchReporting(graph: .arcsize, unit: "HOURLY")
+        async let cpuFetch   = network.fetchReporting(graph: .cpu,     unit: "HOUR")
+        async let memFetch   = network.fetchReporting(graph: .memory,  unit: "HOUR")
+        async let tempFetch  = network.fetchReporting(graph: .cputemp, unit: "HOUR")
+        async let arcFetch   = network.fetchReporting(graph: .arcsize, unit: "HOUR")
 
         let cpuData  = (try? await cpuFetch)  ?? []
         let memData  = (try? await memFetch)  ?? []
@@ -99,7 +99,7 @@ class DashboardViewModel {
             }
             if let name = cachedPrimaryInterface {
                 newNetSeries = try await network.fetchReporting(
-                    graph: .interface, identifier: name, unit: "HOURLY"
+                    graph: .interface, identifier: name, unit: "HOUR"
                 )
             }
         } catch { }

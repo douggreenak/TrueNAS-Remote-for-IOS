@@ -5,14 +5,26 @@ extension TrueNASNetworkManager {
     // MARK: - Datasets
     func fetchDatasets(pool: String? = nil) async throws -> [Dataset] {
         struct ZFSInt:   Decodable { let parsed: Int64? }
-        struct ZFSCount: Decodable { let parsed: Int? }
+        // A plain number when counted by the query, a property object otherwise.
+        struct ZFSCount: Decodable {
+            let count: Int?
+            private enum CodingKeys: String, CodingKey { case parsed }
+            init(from decoder: Decoder) throws {
+                if let n = try? decoder.singleValueContainer().decode(Int.self) {
+                    count = n
+                } else {
+                    count = try? decoder.container(keyedBy: CodingKeys.self).decode(Int.self, forKey: .parsed)
+                }
+            }
+        }
+        struct UserProperties: Decodable { let comments: ZFSString? }
         struct ZFSString: Decodable { let value: String? }
         struct ZFSDouble: Decodable {
             let asDouble: Double?
             init(from decoder: Decoder) throws {
                 let c = try decoder.container(keyedBy: CodingKeys.self)
                 if let s = try? c.decode(String.self, forKey: .parsed) {
-                    asDouble = Double(s)
+                    asDouble = Double(s.replacingOccurrences(of: "x", with: ""))
                 } else {
                     asDouble = try? c.decode(Double.self, forKey: .parsed)
                 }
@@ -31,16 +43,17 @@ extension TrueNASNetworkManager {
             let dedupratio:   ZFSDouble?
             let snapshotCount: ZFSCount?
             let comments:     ZFSString?
+            let userProperties: UserProperties?
         }
 
-        // Build filter: [filters, options]
-        let filterArray: [Any]
-        if let pool {
-            filterArray = [[["pool", "=", pool]]] as [Any]
-        } else {
-            filterArray = [[]] as [Any]
-        }
-        let params = try JSONSerialization.data(withJSONObject: filterArray)
+        // params: [filters, options]. `flat` defaults to true, which would list every
+        // child a second time at the top level. Filtering on the pool's root dataset
+        // returns it with its children nested.
+        let filters: [Any] = pool.map { [["id", "=", $0]] } ?? []
+        let params = try JSONSerialization.data(withJSONObject: [
+            filters,
+            ["extra": ["flat": false, "snapshots_count": true]]
+        ] as [Any])
 
         let raws = try await call(method: "pool.dataset.query", params: params, as: [Raw].self)
 
@@ -60,9 +73,9 @@ extension TrueNASNetworkManager {
                 compressionRatio:   r.compressratio?.asDouble ?? 1.0,
                 deduplicationRatio: r.dedupratio?.asDouble  ?? 1.0,
                 encryption:         enc,
-                snapshotCount:      r.snapshotCount?.parsed ?? 0,
+                snapshotCount:      r.snapshotCount?.count ?? 0,
                 children:           (r.children ?? []).map { convert($0) },
-                comments:           r.comments?.value ?? ""
+                comments:           r.userProperties?.comments?.value ?? r.comments?.value ?? ""
             )
         }
         return raws.map { convert($0) }
@@ -82,13 +95,15 @@ extension TrueNASNetworkManager {
             let dataset:      String
             let snapshotName: String
             let properties:   Props?
-            let holds:        [String: Bool]?
+            let holds:        [String: Int]?       // e.g. {"truenas": 1700000000}
         }
 
         // params: [filters, options]
         let params = try JSONSerialization.data(withJSONObject: [
             [["dataset", "=", dataset]],
-            ["limit": 200] as [String: Any]
+            // Properties and holds are only returned when asked for.
+            ["limit": 200,
+             "extra": ["properties": ["creation", "used", "referenced"], "holds": true]] as [String: Any]
         ] as [Any])
         let raws = try await call(method: "pool.snapshot.query", params: params, as: [Raw].self)
 

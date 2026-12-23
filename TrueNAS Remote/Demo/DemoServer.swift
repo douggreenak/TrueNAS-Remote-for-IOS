@@ -15,7 +15,15 @@ nonisolated enum DemoServer {
         #endif
     }
 
+    /// Params of the last call to each method, so tests can check what was sent.
+    nonisolated(unsafe) static var sentParams: [String: String] = [:]
+
     static func respond(method: String, params: Data?) throws -> Data {
+        sentParams[method] = params.flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        // Methods that 27.0 does not offer to clients.
+        if ["service.start", "service.stop", "service.restart", "disk.smart_test"].contains(method) {
+            throw NetworkError.rpcError(-32601, "Method does not exist: \(method)")
+        }
         let scenario = UserDefaults.standard.string(forKey: "demoScenario") ?? "normal"
         if scenario == "error" && method != "system.info" {
             throw NetworkError.rpcError(-32001, "Demo error for \(method)")
@@ -54,7 +62,7 @@ nonisolated enum DemoServer {
             ]
 
         case "boot.environment.query":
-            return [["id": "27.0.0", "activated": true, "active": true, "created": date(300), "used_bytes": 3 * gib],
+            return [["id": "27.0.0", "activated": true, "active": true, "created": date(300), "used_bytes": 3 * gib, "keep": true],
                     ["id": "25.10.3", "activated": false, "active": false, "created": date(4000), "used_bytes": 2 * gib]]
 
         case "pool.query":
@@ -71,7 +79,7 @@ nonisolated enum DemoServer {
             return ["used": pools.map { ["name": $0.key, "imported_zpool": $0.value] },
                     "unused": [["name": "sdg"]]]
         case "disk.temperatures":
-            return ["sda": 34, "sdb": 35, "sdc": 33, "sdd": 51, "sde": 38, "sdf": 37, "sdg": 29]
+            return ["sda": 34, "sdb": 35, "sdc": 33, "sdd": 51, "sde": 38, "sdf": 37, "sdg": NSNull()] as [String: Any]
 
         case "pool.dataset.query":
             let media = dataset("tank/media", "tank", used: 12 * tib, children: [
@@ -85,27 +93,31 @@ nonisolated enum DemoServer {
                 ["id": "tank/media@auto-\(i)", "dataset": "tank/media", "snapshot_name": "auto-\(i)",
                  "properties": ["creation": ["rawvalue": "\(Int(Date().timeIntervalSince1970) - i * 86_400)"],
                                 "used": ["parsed": Int64(i) * gib], "referenced": ["parsed": 12 * tib]],
-                 "holds": [:]] as [String: Any]
+                 "holds": i == 1 ? ["truenas": Int(Date().timeIntervalSince1970)] : [:]] as [String: Any]
             }
 
         case "interface.query":
+            // 27.0 does not report byte counters on interfaces.
             return [interface("enp1s0", up: true, address: "192.0.2.10"),
                     interface("enp2s0", up: false, address: nil)]
         case "network.configuration.config":
-            return ["hostname": "demo-nas", "domain": "example.test", "ipv4gateway": "192.0.2.1",
-                    "nameserver1": "192.0.2.1", "nameserver2": "192.0.2.2", "httpproxy": ""]
+            // A DHCP server: nothing configured by hand, live values under `state`.
+            return ["hostname": "demo-nas", "domain": "example.test", "ipv4gateway": "", "ipv6gateway": "",
+                    "nameserver1": "", "nameserver2": "", "nameserver3": "", "httpproxy": "",
+                    "state": ["ipv4gateway": "192.0.2.1", "ipv6gateway": "",
+                              "nameserver1": "192.0.2.1", "nameserver2": "192.0.2.2", "nameserver3": ""]]
         case "staticroute.query":
             return [["id": 1, "destination": "198.51.100.0/24", "gateway": "192.0.2.254", "description": "Lab network"]]
 
         case "sharing.smb.query":
-            return [["id": 1, "name": "media", "path": "/mnt/tank/media", "enabled": true, "comment": "Films and music"],
+            return [["id": 1, "name": "media", "path": "/mnt/tank/media", "enabled": true, "comment": "Films and music", "readonly": true],
                     ["id": 2, "name": "private", "path": "/mnt/tank/private", "enabled": false, "comment": ""]]
         case "sharing.nfs.query":
             return [["id": 1, "path": "/mnt/tank/media", "enabled": true, "comment": "", "networks": ["192.0.2.0/24"], "hosts": []]]
         case "iscsi.target.query":
             return [["id": 1, "name": "vmstore", "alias": "VM storage", "mode": "ISCSI"]]
         case "iscsi.extent.query":
-            return [["id": 1, "name": "vmstore-extent", "type": "DISK", "path": "zvol/tank/vmstore", "enabled": true]]
+            return [["id": 1, "name": "vmstore-extent", "type": "DISK", "path": "zvol/tank/vmstore", "filesize": "0", "enabled": true]]
 
         case "pool.snapshottask.query":
             return [["id": 1, "dataset": "tank/media", "recursive": true, "lifetime_value": 30, "lifetime_unit": "DAY",
@@ -121,9 +133,9 @@ nonisolated enum DemoServer {
         case "rsynctask.query":
             return [["id": 1, "path": "/mnt/tank/private", "remotehost": "backup.example.test", "remoteport": 22,
                      "remotepath": "/srv/backup", "direction": "PUSH", "enabled": false,
-                     "schedule": schedule("1", "15", dow: "0"), "job": ["state": "SUCCESS", "time_started": date(100)]]]
+                     "schedule": schedule("1", "15", dow: "7"), "job": ["state": "SUCCESS", "time_started": date(100)]]]
         case "pool.scrub.query":
-            return [["id": 1, "pool": 1, "pool_name": "tank", "enabled": true, "threshold": 35, "schedule": schedule("0", "0", dow: "0")]]
+            return [["id": 1, "pool": 1, "pool_name": "tank", "enabled": true, "threshold": 35, "schedule": schedule("00", "00", dow: "7")]]
 
         case "service.query":
             let services = [("cifs", true), ("nfs", true), ("ssh", true), ("ftp", false), ("snmp", false), ("ups", false)]
@@ -136,13 +148,14 @@ nonisolated enum DemoServer {
                     ["id": 2, "name": "windows-test", "description": "", "vcpus": 4, "memory": 8192,
                      "autostart": false, "status": ["state": "STOPPED"]]]
         case "app.query":
-            return [app("jellyfin", "RUNNING", update: true), app("nextcloud", "STOPPED"), app("immich", "DEPLOYING")]
+            return [app("jellyfin", "RUNNING", update: true), app("nextcloud", "STOPPED"), app("immich", "DEPLOYING"),
+                    app("paperless", "CRASHED")]
 
         case "user.query":
             return [["uid": 0, "username": "root", "full_name": "root", "shell": "/usr/bin/zsh", "home": "/root",
-                     "locked": false, "groups": [0], "builtin": true],
+                     "locked": false, "groups": [40], "builtin": true],
                     ["uid": 3000, "username": "alex", "full_name": "Alex Example", "email": "alex@example.test",
-                     "shell": "/usr/bin/bash", "home": "/mnt/tank/home/alex", "locked": false, "groups": [3000], "builtin": false]]
+                     "shell": "/usr/bin/bash", "home": "/mnt/tank/home/alex", "locked": false, "groups": [70], "sudo_commands": ["ALL"], "builtin": false]]
         case "group.query":
             return [["gid": 0, "group": "root", "users": [0], "builtin": true],
                     ["gid": 3000, "group": "family", "users": [3000], "builtin": false]]
@@ -154,6 +167,11 @@ nonisolated enum DemoServer {
                 ["audit_id": "audit-\(i)", "timestamp": date(Double(i)), "username": "alex", "service": "MIDDLEWARE",
                  "event": "AUTHENTICATION", "success": i != 3, "address": "192.0.2.50"] as [String: Any]
             }
+
+        case "service.control":
+            return 101
+        case "core.get_jobs":
+            return [["id": 101, "state": "SUCCESS"]]
 
         case "reporting.get_data":
             return reporting(params)
@@ -188,15 +206,15 @@ nonisolated enum DemoServer {
                                 children: [[String: Any]] = []) -> [String: Any] {
         ["id": name, "name": name, "pool": pool, "type": "FILESYSTEM", "encrypted": encrypted, "locked": false,
          "used": ["parsed": used], "available": ["parsed": 9 * tib], "referenced": ["parsed": used / 2],
-         "compressratio": ["parsed": "1.32"], "dedupratio": ["parsed": "1.00"],
-         "snapshot_count": ["parsed": 3], "children": children]
+         "compressratio": ["parsed": "1.32"],
+         "user_properties": ["comments": ["value": "Demo dataset"]],
+         "snapshot_count": 3, "children": children]
     }
 
     private static func interface(_ name: String, up: Bool, address: String?) -> [String: Any] {
         let aliases: [[String: Any]] = address.map { [["type": "INET", "address": $0, "netmask": 24]] } ?? []
         return ["id": name, "name": name, "type": "PHYSICAL", "ipv4_dhcp": false,
-                "state": ["link_state": up ? "LINK_STATE_UP" : "LINK_STATE_DOWN", "rx_bytes": 900 * gib,
-                          "tx_bytes": 400 * gib, "link_address": "00:00:5e:00:53:01", "mtu": 1500,
+                "state": ["link_state": up ? "LINK_STATE_UP" : "LINK_STATE_DOWN", "link_address": "00:00:5e:00:53:01", "mtu": 1500,
                           "media_subtype": "2500Mb/s Twisted Pair", "aliases": aliases]]
     }
 
