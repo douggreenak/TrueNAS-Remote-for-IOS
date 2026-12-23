@@ -5,16 +5,15 @@ struct SetupWizardView: View {
     @Environment(SettingsViewModel.self) private var vm
     @Environment(\.dismiss) private var dismiss
 
-    @State private var step = 0         // 0 = URL, 1 = API key, 2 = test
-    @State private var localURL = ""
-    @State private var localKey = ""
+    @State private var step = 0         // 0 = URL, 1 = sign-in, 2 = test
+    @State private var profile = SettingsViewModel.ServerProfile()
 
     var body: some View {
         NavigationStack {
             Group {
                 switch step {
                 case 0:  urlStep
-                case 1:  apiKeyStep
+                case 1:  signInStep
                 default: testStep
                 }
             }
@@ -32,10 +31,9 @@ struct SetupWizardView: View {
             }
         }
         .onAppear {
-            localURL = vm.hostURL
-            localKey = vm.apiKey
+            profile = vm.connection
         }
-        .certificatePrompt()
+        .connectionPrompts()
     }
 
     // MARK: - Step 0: Server URL
@@ -58,7 +56,7 @@ struct SetupWizardView: View {
             Form {
                 Section {
                     TextField("Server URL",
-                              text: $localURL,
+                              text: $profile.hostURL,
                               prompt: Text("https://192.168.1.99"))
                         .autocorrectionDisabled()
                         #if os(iOS)
@@ -77,35 +75,33 @@ struct SetupWizardView: View {
             Spacer()
 
             Button {
-                vm.hostURL = localURL
-                vm.save()
                 withAnimation { step = 1 }
             } label: {
                 Text("Continue")
                     .font(.body.bold())
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
-                    .background(localURL.isEmpty ? Color.secondary.opacity(0.3) : Color.blue,
+                    .background(profile.hostURL.isEmpty ? Color.secondary.opacity(0.3) : Color.blue,
                                 in: RoundedRectangle(cornerRadius: 14))
                     .foregroundStyle(.white)
             }
-            .disabled(localURL.isEmpty)
+            .disabled(profile.hostURL.isEmpty)
             .padding(.horizontal, 24)
             .padding(.bottom, 40)
         }
     }
 
-    // MARK: - Step 1: API Key
-    private var apiKeyStep: some View {
+    // MARK: - Step 1: Sign in
+    private var signInStep: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 20)
             VStack(spacing: 16) {
                 Image(systemName: "key.fill")
                     .font(.system(size: 56))
                     .foregroundStyle(.orange)
-                Text("API Key")
+                Text("Sign In")
                     .font(.title.bold())
-                Text("An API key lets the app connect securely without your TrueNAS password.")
+                Text("An API key keeps your password off this device. A password works too, with a code if you use two-factor authentication.")
                     .font(.subheadline).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal)
@@ -114,28 +110,24 @@ struct SetupWizardView: View {
 
             Form {
                 Section {
-                    SecureField("Paste API Key here", text: $localKey)
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        #endif
-                } header: {
-                    Text("API Key")
+                    SignInFields(profile: $profile)
                 } footer: {
-                    VStack(alignment: .leading, spacing: 4) {
+                    if profile.usesPassword {
+                        Text("The password is kept in this device's Keychain.")
+                    } else { VStack(alignment: .leading, spacing: 4) {
                         Text("To create a key:")
                             .font(.footnote.bold())
                         Text("1. Open your TrueNAS web UI")
                         Text("2. Go to Credentials → API Keys")
                         Text("3. Tap Add, give the key a name, copy it here")
                     }
-                    .font(.footnote)
+                    .font(.footnote) }
                 }
 
-                if !localURL.isEmpty,
-                   let url = URL(string: localURL.hasSuffix("/")
-                       ? localURL + "ui/apikeys"
-                       : localURL + "/ui/apikeys") {
+                if !profile.usesPassword, !profile.hostURL.isEmpty,
+                   let url = URL(string: profile.hostURL.hasSuffix("/")
+                       ? profile.hostURL + "ui/apikeys"
+                       : profile.hostURL + "/ui/apikeys") {
                     Section {
                         Link(destination: url) {
                             Label("Open API Keys Page", systemImage: "arrow.up.right.square")
@@ -144,7 +136,7 @@ struct SetupWizardView: View {
                 }
             }
             .scrollDisabled(true)
-            .frame(height: 260)
+            .frame(height: 320)
 
             Spacer()
 
@@ -161,19 +153,18 @@ struct SetupWizardView: View {
                 }
 
                 Button {
-                    vm.apiKey = localKey
-                    vm.save()
+                    vm.setUp(profile)
                     withAnimation { step = 2 }
                 } label: {
                     Text("Continue")
                         .font(.body.bold())
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 16)
-                        .background(localKey.isEmpty ? Color.secondary.opacity(0.3) : Color.orange,
+                        .background(!profile.canConnect ? Color.secondary.opacity(0.3) : Color.orange,
                                     in: RoundedRectangle(cornerRadius: 14))
                         .foregroundStyle(.white)
                 }
-                .disabled(localKey.isEmpty)
+                .disabled(!profile.canConnect)
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 40)
@@ -207,7 +198,7 @@ struct SetupWizardView: View {
             Form {
                 Section("Connection Details") {
                     LabeledContent("Server", value: vm.hostURL)
-                    LabeledContent("API Key", value: "●●●●●●●●")
+                    LabeledContent("Sign In", value: vm.connection.usesPassword ? vm.connection.username : "API Key")
                 }
             }
             .scrollDisabled(true)

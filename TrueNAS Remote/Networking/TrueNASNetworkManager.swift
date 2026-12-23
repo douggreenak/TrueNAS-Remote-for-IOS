@@ -5,6 +5,8 @@ enum NetworkError: Error, LocalizedError {
     case notConfigured
     case connectionFailed(String)
     case authFailed
+    case signInRefused(String)
+    case codeRequired
     case untrustedCertificate(CertificateTrust.Rejection)
     case rpcError(Int, String)
     case invalid([FieldError])
@@ -12,9 +14,11 @@ enum NetworkError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notConfigured:           return "Host URL and API key not configured. Go to Settings."
+        case .notConfigured:           return "No server is set up yet. Go to Settings."
         case .connectionFailed(let m): return "Connection failed: \(m)"
-        case .authFailed:              return "Authentication failed. Check your API key in Settings."
+        case .authFailed:              return "Sign-in failed. Check the API key, or the username and password, in Settings."
+        case .signInRefused(let m):    return m
+        case .codeRequired:            return "Sign-in needs a two-factor code."
         case .untrustedCertificate(let r):
             return r.changed ? "The server's certificate has changed." : "The server's certificate has not been approved."
         case .rpcError(let c, let m):  return "Server error \(c): \(m)"
@@ -50,13 +54,20 @@ nonisolated struct FieldError: Equatable, Sendable {
 /// JSON-RPC 2.0 over WSS (encrypted WebSocket) — connects to `wss://<host>/api/current`.
 /// Plain `ws://` (HTTP) is rejected by TrueNAS as insecure — all connections are upgraded.
 /// One persistent connection is maintained and reused across all calls.
-/// Authentication is performed once per connection using `auth.login_with_api_key`.
+/// Authentication is performed once per connection; see `SignIn`.
 ///
 actor TrueNASNetworkManager {
     static let shared = TrueNASNetworkManager()
 
     private var hostURL = ""
-    private var apiKey  = ""
+    private var credentials = Credentials.apiKey("")
+
+    private struct Account: Hashable { let host: String; let credentials: Credentials }
+    /// Reconnect tokens, kept only in memory. They save asking for a code again
+    /// after a short break or when switching between servers.
+    private var tokens: [Account: String] = [:]
+    /// Why the server turned these credentials away, until they change or the user retries.
+    private var refusal: NetworkError?
 
     private var ws:           URLSessionWebSocketTask?
     private var pending:      [String: CheckedContinuation<Data, Error>] = [:]
@@ -79,18 +90,33 @@ actor TrueNASNetworkManager {
 
     /// Updates credentials and drops the active connection so the next call reconnects.
     /// Declared `nonisolated` so callers do not need `await`.
-    nonisolated func configure(host: String, apiKey: String) {
-        var h = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        while h.hasSuffix("/") { h.removeLast() }
-        let cleanHost = h
-        let cleanKey  = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        Task { await self._apply(host: cleanHost, apiKey: cleanKey) }
+    nonisolated func configure(host: String, credentials: Credentials) {
+        Task { await self._apply(host: host, credentials: credentials) }
     }
 
-    private func _apply(host: String, apiKey: String) {
-        hostURL      = host
-        self.apiKey  = apiKey
+    private func _apply(host: String, credentials: Credentials) async {
+        hostURL = Self.clean(host)
+        self.credentials = Self.clean(credentials)
+        refusal = nil
+        connecting = nil
         _drop(reason: "credentials changed")
+        await ConnectionMonitor.shared.answerCode(nil)
+    }
+
+    private nonisolated static func clean(_ host: String) -> String {
+        var h = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        while h.hasSuffix("/") { h.removeLast() }
+        return h
+    }
+
+    /// Strips what pasting adds. A password is left alone: spaces may be part of it.
+    private nonisolated static func clean(_ credentials: Credentials) -> Credentials {
+        switch credentials {
+        case .apiKey(let key):
+            return .apiKey(key.trimmingCharacters(in: .whitespacesAndNewlines))
+        case .password(let username, let password):
+            return .password(username: username.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
+        }
     }
 
     // MARK: - Public API
@@ -103,13 +129,16 @@ actor TrueNASNetworkManager {
     /// Using this instead of separate `configure()` + `testConnection()` calls
     /// eliminates the race where `_apply` (fire-and-forget Task) might not have
     /// completed before `_ensureConnected` runs with stale credentials.
-    func configureAndTest(host: String, apiKey: String) async throws {
-        var h = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        while h.hasSuffix("/") { h.removeLast() }
-        let cleanKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !h.isEmpty, !cleanKey.isEmpty else { throw NetworkError.notConfigured }
-        _apply(host: h, apiKey: cleanKey)
-        try await _ensureConnected()
+    func configureAndTest(host: String, credentials: Credentials) async throws {
+        guard !Self.clean(host).isEmpty, Self.clean(credentials).isComplete else { throw NetworkError.notConfigured }
+        await _apply(host: host, credentials: credentials)
+        // The point is to try the password itself, not a token from last time.
+        tokens[Account(host: hostURL, credentials: self.credentials)] = nil
+        if DemoServer.isEnabled {
+            try await _connect()
+        } else {
+            try await _ensureConnected()
+        }
     }
 
     /// Pre-warms the WebSocket connection in the background.
@@ -135,6 +164,7 @@ actor TrueNASNetworkManager {
                 _drop(reason: "connection went stale")
             }
         }
+        refusal = nil
         try? await _ensureConnected()
     }
 
@@ -177,7 +207,9 @@ actor TrueNASNetworkManager {
         }
     }
 
-    private func _send(method: String, params: Data?, timeout: Double) async throws -> Data {
+    /// `socket` insists on one connection, for messages that make no sense on another.
+    private func _send(method: String, params: Data?, timeout: Double,
+                       on socket: URLSessionWebSocketTask? = nil) async throws -> Data {
         let id = UUID().uuidString
         // Build the JSON-RPC frame directly from the pre-serialised params Data.
         // This avoids a double-serialisation roundtrip (Data→Any→Data) and keeps
@@ -186,7 +218,9 @@ actor TrueNASNetworkManager {
         // neither requires JSON escaping, so direct string interpolation is safe.
         let paramsStr = params.flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
         let msgStr = "{\"jsonrpc\":\"2.0\",\"id\":\"\(id)\",\"method\":\"\(method)\",\"params\":\(paramsStr)}"
-        guard let ws else { throw NetworkError.connectionFailed("Not connected") }
+        guard let ws, socket == nil || socket === ws else {
+            throw NetworkError.connectionFailed("Not connected")
+        }
 
         return try await withCheckedThrowingContinuation { cont in
             pending[id] = cont
@@ -229,7 +263,7 @@ actor TrueNASNetworkManager {
 
     private func _ensureConnected() async throws {
         if DemoServer.isEnabled { return }   // never touch the network in demo mode
-        guard !hostURL.isEmpty, !apiKey.isEmpty else { throw NetworkError.notConfigured }
+        guard !hostURL.isEmpty, credentials.isComplete else { throw NetworkError.notConfigured }
         if ws != nil && authenticated { return }
 
         // Serialise concurrent first-call connection attempts
@@ -238,22 +272,91 @@ actor TrueNASNetworkManager {
             return
         }
 
+        if let refusal { throw refusal }
+
         let task = Task<Void, Error> { try await self._connect() }
         connecting = task
-        defer { connecting = nil }
+        // New credentials abandon this attempt; its result then says nothing about them.
+        defer { if connecting == task { connecting = nil } }
         do {
             try await task.value
-            await _report(nil)
+            if connecting == task { await _report(nil) }
         } catch {
-            await _report(error.localizedDescription)
+            if connecting == task {
+                refusal = Self.refusal(from: error)
+                await _report(error.localizedDescription)
+            }
             throw error
         }
     }
 
+    /// Errors that trying again by itself cannot fix. Repeating a wrong password on
+    /// every refresh could lock the account, and a cancelled code would be asked for again.
+    nonisolated static func refusal(from error: any Error) -> NetworkError? {
+        switch error as? NetworkError {
+        case .authFailed?, .signInRefused?, .codeRequired?: return error as? NetworkError
+        default: return nil
+        }
+    }
+
+    /// Opens a connection and signs in, asking for a two-factor code if the server wants one.
     private func _connect() async throws {
+        let account = Account(host: hostURL, credentials: credentials)
+        var code: String?
+        while true {
+            // A token works once, so it is spent by trying it.
+            let token = code == nil ? tokens.removeValue(forKey: account) : nil
+            switch try await _signIn(account, token: token, code: code) {
+            case .signedIn(let token):
+                tokens[account] = token
+                return
+            case .needsCode(let username):
+                // The user may leave the app to fetch the code, which would break an open
+                // connection. So close it, and start over once there is a code to send.
+                _drop(reason: "waiting for a two-factor code")
+                code = await ConnectionMonitor.shared.askForCode(username: username, rejected: code != nil)
+                guard account == Account(host: hostURL, credentials: credentials) else {
+                    throw NetworkError.connectionFailed("credentials changed")
+                }
+                if code == nil { throw NetworkError.codeRequired }
+            }
+        }
+    }
+
+    private func _signIn(_ account: Account, token: String?, code: String?) async throws -> SignIn.Outcome {
+        if DemoServer.isEnabled {
+            return try await SignIn.run(account.credentials, token: token, code: code) {
+                try DemoServer.respond(method: $0, params: $1)
+            }
+        }
+        let task = try _open(account.host)
+        do {
+            let outcome = try await SignIn.run(account.credentials, token: token, code: code) { method, params in
+                try await self._send(method: method, params: params, timeout: 15, on: task)
+            }
+            guard ws === task else { throw NetworkError.connectionFailed("The connection was lost") }
+            if case .signedIn = outcome {
+                authenticated = true
+                await ServerEvents.shared.connected()
+                Task { await self._subscribe(on: task) }
+            }
+            return outcome
+        } catch {
+            // Clean up so the next call reconnects fresh.
+            if ws === task { _drop(reason: "auth failed: \(error.localizedDescription)") }
+            // A refused certificate surfaces as a generic "cancelled"; say why.
+            if let rejection = certificates.takeRejection() {
+                await ConnectionMonitor.shared.askToTrust(rejection)
+                throw NetworkError.untrustedCertificate(rejection)
+            }
+            throw error
+        }
+    }
+
+    private func _open(_ host: String) throws -> URLSessionWebSocketTask {
         // Always use WSS — TrueNAS revokes API keys used over plain (unencrypted) ws://.
         // Strip any existing scheme and re-prefix with wss://.
-        var stripped = hostURL
+        var stripped = host
         for prefix in ["wss://", "ws://", "https://", "http://"] {
             if stripped.lowercased().hasPrefix(prefix) {
                 stripped = String(stripped.dropFirst(prefix.count))
@@ -272,51 +375,7 @@ actor TrueNASNetworkManager {
         // Start background receive loop (unstructured — runs independently)
         Task { await self._receiveLoop(task: task) }
 
-        // Authenticate — stored in pending dict like any other call
-        // result is Data("true") on success; rpcError is thrown on failure
-        do {
-            let authResult = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Data, Error>) in
-                pending["__auth__"] = cont
-                let obj: [String: Any] = [
-                    "jsonrpc": "2.0",
-                    "id":      "__auth__",
-                    "method":  "auth.login_with_api_key",
-                    "params":  [apiKey]
-                ]
-                guard let d = try? JSONSerialization.data(withJSONObject: obj),
-                      let s = String(data: d, encoding: .utf8) else {
-                    pending.removeValue(forKey: "__auth__")?.resume(throwing: NetworkError.authFailed)
-                    return
-                }
-                Task {
-                    try? await Task.sleep(for: .seconds(15))
-                    if self.ws === task {
-                        self._fail(id: "__auth__", err: .connectionFailed("The server did not answer"))
-                    }
-                }
-                task.send(.string(s)) { error in
-                    guard let error else { return }
-                    Task { await self._fail(id: "__auth__", err: .connectionFailed(error.localizedDescription)) }
-                }
-            }
-            guard String(data: authResult, encoding: .utf8) == "true" else {
-                _drop(reason: "authentication rejected")
-                throw NetworkError.authFailed
-            }
-        } catch {
-            // Clean up socket on any auth failure so the next call reconnects fresh.
-            // Guard against calling _drop() twice if it was already called inside the continuation.
-            if ws === task { _drop(reason: "auth failed: \(error.localizedDescription)") }
-            // A refused certificate surfaces as a generic "cancelled"; say why.
-            if let rejection = certificates.takeRejection() {
-                await ConnectionMonitor.shared.askToTrust(rejection)
-                throw NetworkError.untrustedCertificate(rejection)
-            }
-            throw error
-        }
-        authenticated = true
-        await ServerEvents.shared.connected()
-        Task { await self._subscribe(on: task) }
+        return task
     }
 
     /// Subscriptions belong to a connection, so each new one asks again.
@@ -332,10 +391,8 @@ actor TrueNASNetworkManager {
 
     /// Parsed result from a single WebSocket message — Sendable so it can cross
     /// the actor boundary after being produced by the off-actor parsing task.
-    private struct ParsedMessage: Sendable {
+    struct ParsedMessage: Sendable {
         enum Outcome: Sendable {
-            case authSuccess
-            case authFailure
             case rpcError(Int, String)
             case result(Data)
             case parseFailure          // malformed message — drop silently
@@ -348,7 +405,7 @@ actor TrueNASNetworkManager {
 
     /// Heavy JSON work runs on the cooperative thread pool (off-actor) via Task.detached.
     /// Calling with `nonisolated static` keeps it off @MainActor as well.
-    private nonisolated static func _parseMessage(
+    nonisolated static func _parseMessage(
         _ message: URLSessionWebSocketTask.Message
     ) -> ParsedMessage {
         var rawStr: String?
@@ -370,12 +427,6 @@ actor TrueNASNetworkManager {
 
         let msgId = json["id"] as? String ?? ""
 
-        // Auth response
-        if msgId == "__auth__" {
-            let ok = json["error"] == nil && (json["result"] as? Bool == true)
-            return ParsedMessage(id: msgId, outcome: ok ? .authSuccess : .authFailure)
-        }
-
         // Error response
         if let err = json["error"] as? [String: Any] {
             let code = err["code"]    as? Int    ?? -32000
@@ -387,17 +438,10 @@ actor TrueNASNetworkManager {
             return ParsedMessage(id: msgId, outcome: .rpcError(code, msg))
         }
 
-        // Result response
-        if let result = json["result"] {
-            if result is NSNull {
-                return ParsedMessage(id: msgId, outcome: .result(Data("null".utf8)))
-            } else if JSONSerialization.isValidJSONObject(result),
-                      let rd = try? JSONSerialization.data(withJSONObject: result) {
-                return ParsedMessage(id: msgId, outcome: .result(rd))
-            } else {
-                // Primitive (Bool, Int) — encode as JSON literal
-                return ParsedMessage(id: msgId, outcome: .result(Data(String(describing: result).utf8)))
-            }
+        // Result response. Fragments cover plain strings, numbers and booleans.
+        if let result = json["result"],
+           let body = try? JSONSerialization.data(withJSONObject: result, options: .fragmentsAllowed) {
+            return ParsedMessage(id: msgId, outcome: .result(body))
         }
 
         return ParsedMessage(id: msgId, outcome: .result(Data("null".utf8)))
@@ -426,8 +470,6 @@ actor TrueNASNetworkManager {
                 }
                 guard let cont = pending.removeValue(forKey: parsed.id) else { continue }
                 switch parsed.outcome {
-                case .authSuccess:            cont.resume(returning: Data("true".utf8))
-                case .authFailure:            cont.resume(throwing: NetworkError.authFailed)
                 case .rpcError(let c, let m): cont.resume(throwing: NetworkError.rpcError(c, m))
                 case .result(let data):       cont.resume(returning: data)
                 case .invalid(let fields):    cont.resume(throwing: NetworkError.invalid(fields))

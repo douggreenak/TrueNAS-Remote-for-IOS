@@ -11,10 +11,34 @@ class SettingsViewModel {
         var name: String
         var hostURL: String
         var apiKey: String
+        /// Signs in with `username` and `password` instead of the API key.
+        var usesPassword: Bool
+        var username: String
+        var password: String
 
-        init(id: UUID = UUID(), name: String = "", hostURL: String = "", apiKey: String = "") {
+        init(id: UUID = UUID(), name: String = "", hostURL: String = "", apiKey: String = "",
+             usesPassword: Bool = false, username: String = "", password: String = "") {
             self.id = id; self.name = name; self.hostURL = hostURL; self.apiKey = apiKey
+            self.usesPassword = usesPassword; self.username = username; self.password = password
         }
+
+        /// Profiles saved by earlier versions have only an API key.
+        init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id           = try c.decode(UUID.self, forKey: .id)
+            name         = try c.decode(String.self, forKey: .name)
+            hostURL      = try c.decode(String.self, forKey: .hostURL)
+            apiKey       = try c.decodeIfPresent(String.self, forKey: .apiKey) ?? ""
+            usesPassword = try c.decodeIfPresent(Bool.self, forKey: .usesPassword) ?? false
+            username     = try c.decodeIfPresent(String.self, forKey: .username) ?? ""
+            password     = ""    // only ever in the Keychain
+        }
+
+        var credentials: Credentials {
+            usesPassword ? .password(username: username, password: password) : .apiKey(apiKey)
+        }
+
+        var canConnect: Bool { !hostURL.isEmpty && credentials.isComplete }
 
         var displayName: String { name.isEmpty ? (hostURL.isEmpty ? "Unnamed Server" : hostURL) : name }
     }
@@ -27,8 +51,9 @@ class SettingsViewModel {
     var serverSwitchToken = false
 
     // ── Connection ──────────────────────────────────────────────────────────
-    var hostURL          = ""
-    var apiKey           = ""
+    /// The active server as last applied; `ServerProfile` holds every other one.
+    private(set) var connection = ServerProfile()
+    var hostURL: String { connection.hostURL }
     var connectionStatus = ConnectionStatus.untested
 
     enum ConnectionStatus: Equatable {
@@ -145,6 +170,9 @@ class SettingsViewModel {
         for i in servers.indices where servers[i].apiKey.isEmpty {
             servers[i].apiKey = KeychainManager.load(key: Self.keychainKey(for: servers[i].id)) ?? ""
         }
+        for i in servers.indices {
+            servers[i].password = KeychainManager.load(key: Self.passwordKey(for: servers[i].id)) ?? ""
+        }
 
         // Restore active server ID
         if let str  = defaults.string(forKey: "activeServerID"),
@@ -169,15 +197,12 @@ class SettingsViewModel {
 
         // Apply active credentials — use empty-string-aware fallback so a profile
         // that was saved with blank values still recovers from the legacy Keychain.
-        let profileURL = activeServer?.hostURL ?? ""
-        let profileKey = activeServer?.apiKey  ?? ""
-        hostURL = profileURL.isEmpty ? legacyHost    : profileURL
-        apiKey  = profileKey.isEmpty  ? legacyAPIKey : profileKey
+        connection = activeServer ?? ServerProfile()
+        if connection.hostURL.isEmpty { connection.hostURL = legacyHost }
+        if connection.apiKey.isEmpty && !connection.usesPassword { connection.apiKey = legacyAPIKey }
 
-        network.configure(host: hostURL, apiKey: apiKey)
-        if !hostURL.isEmpty && !apiKey.isEmpty {
-            network.preconnect()
-        }
+        network.configure(host: hostURL, credentials: connection.credentials)
+        if connection.canConnect { network.preconnect() }
     }
 
     // MARK: - Save (settings persistence)
@@ -193,7 +218,7 @@ class SettingsViewModel {
         // from wiping valid legacy Keychain entries with blanks, which would break
         // the migration path on the next cold launch.
         if !hostURL.isEmpty { KeychainManager.save(hostURL, for: KeychainManager.hostURLKey) }
-        if !apiKey.isEmpty  { KeychainManager.save(apiKey,  for: KeychainManager.apiKeyKey)  }
+        if !connection.apiKey.isEmpty { KeychainManager.save(connection.apiKey, for: KeychainManager.apiKeyKey) }
 
         defaults.set(refreshInterval,            forKey: "refreshInterval")
         defaults.set(accentColorOption.rawValue,  forKey: "accentColorOption")
@@ -207,8 +232,8 @@ class SettingsViewModel {
 
         _saveServerProfiles()
 
-        if configure && !hostURL.isEmpty && !apiKey.isEmpty {
-            network.configure(host: hostURL, apiKey: apiKey)
+        if configure && connection.canConnect {
+            network.configure(host: hostURL, credentials: connection.credentials)
         }
     }
 
@@ -222,10 +247,10 @@ class SettingsViewModel {
     func updateServer(_ profile: ServerProfile) {
         guard let idx = servers.firstIndex(where: { $0.id == profile.id }) else { return }
         servers[idx] = profile
+        if profile.password.isEmpty { KeychainManager.delete(key: Self.passwordKey(for: profile.id)) }
         if profile.id == activeServerID {
-            hostURL = profile.hostURL
-            apiKey  = profile.apiKey
-            network.configure(host: hostURL, apiKey: apiKey)
+            connection = profile
+            network.configure(host: hostURL, credentials: connection.credentials)
         }
         _saveServerProfiles()
     }
@@ -233,15 +258,15 @@ class SettingsViewModel {
     func deleteServer(id: UUID) {
         servers.removeAll { $0.id == id }
         KeychainManager.delete(key: Self.keychainKey(for: id))
+        KeychainManager.delete(key: Self.passwordKey(for: id))
         if activeServerID == id {
             activeServerID = servers.first?.id
-            hostURL = activeServer?.hostURL ?? ""
-            apiKey  = activeServer?.apiKey  ?? ""
+            connection = activeServer ?? ServerProfile()
             // Only reconfigure if a replacement server exists; otherwise leave the
             // network manager at its current configuration so that save() called
             // later (e.g. accent-colour tap) doesn't write "" to Keychain.
-            if !hostURL.isEmpty && !apiKey.isEmpty {
-                network.configure(host: hostURL, apiKey: apiKey)
+            if connection.canConnect {
+                network.configure(host: hostURL, credentials: connection.credentials)
             }
         }
         _saveServerProfiles()
@@ -251,12 +276,11 @@ class SettingsViewModel {
         guard profile.id != activeServerID else { return }
         _syncActiveServerToList()
         activeServerID   = profile.id
-        hostURL          = profile.hostURL
-        apiKey           = profile.apiKey
+        connection       = profile
         connectionStatus = .untested
         _saveServerProfiles()
-        network.configure(host: hostURL, apiKey: apiKey)
-        if !hostURL.isEmpty && !apiKey.isEmpty { network.preconnect() }
+        network.configure(host: hostURL, credentials: connection.credentials)
+        if connection.canConnect { network.preconnect() }
         serverSwitchToken.toggle()          // signals views to reload
     }
 
@@ -268,7 +292,7 @@ class SettingsViewModel {
     func testConnection() async {
         connectionStatus = .testing
         do {
-            try await network.configureAndTest(host: hostURL, apiKey: apiKey)
+            try await network.configureAndTest(host: hostURL, credentials: connection.credentials)
             connectionStatus = .success
             save(configure: false)   // persist without dropping the just-proven connection
         } catch {
@@ -280,27 +304,34 @@ class SettingsViewModel {
     /// If the tested credentials differ from the active server the active connection
     /// is restored afterward (best-effort via the fire-and-forget configure path).
     /// Returns the resulting `ConnectionStatus` so callers can display it locally.
-    func testServerConnection(host: String, apiKey testKey: String) async -> ConnectionStatus {
-        let h = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        let k = testKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !h.isEmpty, !k.isEmpty else {
-            return .failure("Enter a Server URL and API Key first.")
-        }
-        let activeHost = self.hostURL
-        let activeKey  = self.apiKey
-        let testingActive = (h == activeHost && k == activeKey)
-        do {
-            try await network.configureAndTest(host: h, apiKey: k)
-            if !testingActive && !activeHost.isEmpty && !activeKey.isEmpty {
-                network.configure(host: activeHost, apiKey: activeKey)
+    func testServerConnection(_ profile: ServerProfile) async -> ConnectionStatus {
+        guard profile.canConnect else { return .failure("Fill in the server and sign-in details first.") }
+        let active = connection
+        let testingActive = profile.hostURL == active.hostURL && profile.credentials == active.credentials
+        defer {
+            if !testingActive && active.canConnect {
+                network.configure(host: active.hostURL, credentials: active.credentials)
             }
+        }
+        do {
+            try await network.configureAndTest(host: profile.hostURL, credentials: profile.credentials)
             return .success
         } catch {
-            if !testingActive && !activeHost.isEmpty && !activeKey.isEmpty {
-                network.configure(host: activeHost, apiKey: activeKey)
-            }
             return .failure(error.localizedDescription)
         }
+    }
+
+    /// Takes on what the setup wizard collected, as the active server.
+    func setUp(_ profile: ServerProfile) {
+        connection = profile
+        if let idx = servers.firstIndex(where: { $0.id == activeServerID }) {
+            connection.id = servers[idx].id
+            connection.name = servers[idx].name
+        } else {
+            servers.append(profile)
+            activeServerID = profile.id
+        }
+        save()
     }
 
     // MARK: - Private Helpers
@@ -308,11 +339,14 @@ class SettingsViewModel {
     private func _syncActiveServerToList() {
         guard let id  = activeServerID,
               let idx = servers.firstIndex(where: { $0.id == id }) else { return }
-        servers[idx].hostURL = hostURL
-        servers[idx].apiKey  = apiKey
+        var profile = connection
+        profile.id = id
+        profile.name = servers[idx].name
+        servers[idx] = profile
     }
 
     private static func keychainKey(for id: UUID) -> String { "apiKey.\(id.uuidString)" }
+    private static func passwordKey(for id: UUID) -> String { "password.\(id.uuidString)" }
 
     private func _saveServerProfiles() {
         // API keys belong in the Keychain. A key is left out of preferences only
@@ -324,6 +358,12 @@ class SettingsViewModel {
                 KeychainManager.save(profile.apiKey, for: account)
                 if KeychainManager.load(key: account) == profile.apiKey { copy.apiKey = "" }
             }
+            // Unlike a key, a password can be typed again, so it is never left in preferences.
+            // An empty one may only mean the Keychain could not be read, so it deletes nothing.
+            if !profile.password.isEmpty {
+                KeychainManager.save(profile.password, for: Self.passwordKey(for: profile.id))
+            }
+            copy.password = ""
             return copy
         }
         if let data = try? JSONEncoder().encode(stored) {

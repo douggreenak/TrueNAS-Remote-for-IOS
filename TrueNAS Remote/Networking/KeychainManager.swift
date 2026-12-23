@@ -12,11 +12,11 @@ nonisolated struct KeychainManager {
         let query: [CFString: Any] = [
             kSecClass:       kSecClassGenericPassword,
             kSecAttrService: service,
-            kSecAttrAccount: key,
-            kSecValueData:   data
+            kSecAttrAccount: key
         ]
+        // Without the value: a query that includes the new one need not match the old item.
         SecItemDelete(query as CFDictionary)
-        return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
+        return SecItemAdd(query.merging([kSecValueData: data]) { $1 } as CFDictionary, nil) == errSecSuccess
     }
 
     static func load(key: String) -> String? {

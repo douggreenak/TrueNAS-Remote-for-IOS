@@ -3,7 +3,7 @@
 ## Architecture
 - **Pattern**: MVVM — `@Observable` ViewModels, SwiftUI Views, async/await Networking
 - **Transport**: JSON-RPC 2.0 over WebSocket at `ws(s)://<host>/api/current` — **no REST**
-- **Auth**: `auth.login_with_api_key` on every new WebSocket connection; API key stored in iOS Keychain
+- **Auth**: `SignIn` runs on every new WebSocket connection: `auth.login_with_api_key`, or `auth.login_ex` with a password, 2FA code and single-use reconnect tokens. Keys and passwords are stored in the iOS Keychain, tokens only in memory. A refused sign-in is not retried until the credentials change or `verifyConnection` runs
 - **NetworkManager**: Swift `actor` (`TrueNASNetworkManager`) + per-domain extension files; single persistent WebSocket connection reused across all calls
 - **Navigation**: iOS 26 adaptive `TabView` (sidebar on iPad, tab bar on iPhone); all `NavigationStack` wrappers live in `MainTabView` only
 - **Charts**: Swift Charts (`import Charts`) for all time-series graphs
@@ -318,7 +318,7 @@ TrueNAS Remote/            (app target; .swift files are picked up automatically
   Demo/: DemoServer
   Jobs/: JobCenter
   Models/: AuditLog, BootEnvironment, Certificate, DataProtection, Dataset, Disk, InstalledApp, NetworkInterface, Service, Share, StoragePool, SystemInfo, TrueNASAlert, User, VirtualMachine
-  Networking/: CertificateTrust, ConnectionMonitor, KeychainManager, TrueNASNetworkManager+DataProtection, TrueNASNetworkManager+Dataset, TrueNASNetworkManager+Jobs, TrueNASNetworkManager+Network, TrueNASNetworkManager+Reporting, TrueNASNetworkManager+Services, TrueNASNetworkManager+Shares, TrueNASNetworkManager+Storage, TrueNASNetworkManager+System, TrueNASNetworkManager
+  Networking/: CertificateTrust, ConnectionMonitor, KeychainManager, ServerEvents, SignIn, TrueNASNetworkManager+DataProtection, TrueNASNetworkManager+Dataset, TrueNASNetworkManager+Jobs, TrueNASNetworkManager+Network, TrueNASNetworkManager+Reporting, TrueNASNetworkManager+Services, TrueNASNetworkManager+Shares, TrueNASNetworkManager+Storage, TrueNASNetworkManager+System, TrueNASNetworkManager
   ViewModels/: DashboardViewModel, DataProtectionViewModel, Feedback, NetworkViewModel, ReportingViewModel, ServicesViewModel, SettingsViewModel, SharesViewModel, StorageViewModel, SystemViewModel, WatchSyncManager
   Views/: MainTabView
   Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, FeedbackViews, Haptics, ItemList, JobsBar, OfflineBanner, ServerForm, StatusDot

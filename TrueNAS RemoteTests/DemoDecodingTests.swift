@@ -235,6 +235,83 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual([nil, Date(timeIntervalSince1970: 1)].sorted(by: dated.precedes).last, .some(nil))
     }
 
+    private func signIn(_ username: String, _ password: String, token: String? = nil,
+                        code: String? = nil) async throws -> SignIn.Outcome {
+        try await SignIn.run(.password(username: username, password: password), token: token, code: code) {
+            try DemoServer.respond(method: $0, params: $1)
+        }
+    }
+
+    func testPasswordSignIn() async throws {
+        var outcome = try await signIn("alex", "secret")
+        XCTAssertEqual(outcome, .signedIn(token: "demo-token"))
+        let sentLogin = try XCTUnwrap(sent("auth.login_ex").first as? [String: Any])
+        XCTAssertEqual(sentLogin["mechanism"] as? String, "PASSWORD_PLAIN")
+
+        outcome = try await signIn("otp", "secret")
+        XCTAssertEqual(outcome, .needsCode(username: "otp"))
+        outcome = try await signIn("otp", "secret", code: "000000")
+        XCTAssertEqual(outcome, .needsCode(username: "otp"))
+        outcome = try await signIn("otp", "secret", code: "123456")
+        XCTAssertEqual(outcome, .signedIn(token: "demo-token"))
+        // A token spares the code; one that has expired falls back to asking.
+        outcome = try await signIn("otp", "secret", token: "demo-token")
+        XCTAssertEqual(outcome, .signedIn(token: "demo-token"))
+        outcome = try await signIn("otp", "secret", token: "expired")
+        XCTAssertEqual(outcome, .needsCode(username: "otp"))
+    }
+
+    func testRefusedSignInIsNotRepeated() async {
+        do {
+            _ = try await signIn("alex", "wrong")
+            XCTFail("Expected a refusal")
+        } catch {
+            XCTAssertNotNil(TrueNASNetworkManager.refusal(from: error))
+        }
+        XCTAssertNil(TrueNASNetworkManager.refusal(from: NetworkError.connectionFailed("offline")))
+    }
+
+    func testAPIKeySignIn() async throws {
+        let good = try await SignIn.run(.apiKey("1-abc"), token: nil, code: nil) {
+            try DemoServer.respond(method: $0, params: $1)
+        }
+        XCTAssertEqual(good, .signedIn(token: nil))
+        do {
+            _ = try await SignIn.run(.apiKey("wrong"), token: nil, code: nil) {
+                try DemoServer.respond(method: $0, params: $1)
+            }
+            XCTFail("Expected a refusal")
+        } catch {}
+    }
+
+    /// Replies that are a bare value have to stay valid JSON.
+    func testPlainRepliesAreReadable() throws {
+        func result<T: Decodable>(_ json: String, as type: T.Type) throws -> T {
+            let parsed = TrueNASNetworkManager._parseMessage(.string("{\"id\":\"1\",\"result\":\(json)}"))
+            guard case .result(let data) = parsed.outcome else { throw NetworkError.decodingError("no result") }
+            return try JSONDecoder().decode(T.self, from: data)
+        }
+        XCTAssertEqual(try result("\"27.0.1\"", as: String.self), "27.0.1")
+        XCTAssertEqual(try result("true", as: Bool.self), true)
+        XCTAssertEqual(try result("42", as: Int.self), 42)
+        XCTAssertNil(try result("null", as: Int?.self))
+    }
+
+    func testProfilesFromEarlierVersionsStillLoad() throws {
+        let old = #"[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"NAS","hostURL":"https://nas","apiKey":""}]"#
+        let profiles = try JSONDecoder().decode([SettingsViewModel.ServerProfile].self, from: Data(old.utf8))
+        XCTAssertEqual(profiles.first?.name, "NAS")
+        XCTAssertEqual(profiles.first?.usesPassword, false)
+    }
+
+    func testKeychainValuesCanBeReplaced() {
+        let key = "test.\(UUID().uuidString)"
+        defer { KeychainManager.delete(key: key) }
+        XCTAssertTrue(KeychainManager.save("first", for: key))
+        XCTAssertTrue(KeychainManager.save("second", for: key))
+        XCTAssertEqual(KeychainManager.load(key: key), "second")
+    }
+
     func testDatasetFailureIsNotShownAsEmpty() async {
         UserDefaults.standard.set("error", forKey: "demoScenario")
         let storage = StorageViewModel()
