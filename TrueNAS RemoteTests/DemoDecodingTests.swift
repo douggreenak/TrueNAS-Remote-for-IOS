@@ -565,6 +565,61 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(list.map { $0["quota_value"] as? Int }, [0, 5])
     }
 
+    func testLockingAndUnlocking() async throws {
+        DemoServer.jobDuration = 0
+        defer { DemoServer.jobDuration = nil }
+        let storage = StorageViewModel()
+        await storage.refreshDatasets()
+        func hidden() throws -> Dataset { try XCTUnwrap(storage.dataset(id: "tank/private")) }
+        XCTAssertTrue(try hidden().usesPassphrase)
+        XCTAssertTrue(try hidden().isEncryptionRoot)
+        let effects = await storage.lockEffects(of: try hidden())
+        XCTAssertTrue(effects.contains("SMB Share: media"))
+
+        await storage.lock(try hidden())
+        XCTAssertTrue(try hidden().encryption.isLocked)
+
+        // The job succeeds, so only its result tells that the passphrase was wrong.
+        do {
+            try await storage.unlock(try hidden(), with: .passphrase("wrong"), recursive: true, force: false)
+            XCTFail("Expected an error")
+        } catch { XCTAssertEqual(error.localizedDescription, "That is not the right passphrase.") }
+        XCTAssertTrue(try hidden().encryption.isLocked)
+
+        try await storage.unlock(try hidden(), with: .passphrase("correct horse"), recursive: true, force: false)
+        XCTAssertFalse(try hidden().encryption.isLocked)
+        let options = try XCTUnwrap(try sent("pool.dataset.unlock")[1] as? [String: Any])
+        XCTAssertEqual(options["datasets"] as? NSArray,
+                       [["name": "tank/private", "recursive": true, "passphrase": "correct horse"]] as NSArray)
+    }
+
+    func testKeys() async throws {
+        DemoServer.jobDuration = 0
+        defer { DemoServer.jobDuration = nil }
+        let storage = StorageViewModel()
+        await storage.refreshDatasets()
+        let work = try XCTUnwrap(storage.dataset(id: "tank/work"))
+        let key = try await storage.exportKey(of: work)
+        XCTAssertEqual(key, DemoServer.demoKey)
+        XCTAssertTrue(DatasetSecret.isKey(key))
+        XCTAssertFalse(DatasetSecret.isKey(String(key.dropLast()) + "g"))
+        try await storage.changeKey(of: work, to: .generated)
+        XCTAssertEqual(try sent("pool.dataset.change_key") as NSArray, ["tank/work", ["generate_key": true]] as NSArray)
+        // A server with a stored key needs none from us.
+        _ = try await network.unlockDataset(id: "tank/work", secret: nil, recursive: false, force: false)
+        XCTAssertEqual((try sent("pool.dataset.unlock")[1] as? [String: Any])?["datasets"] as? NSArray, [] as NSArray)
+    }
+
+    func testCreatingAnEncryptedDataset() {
+        var draft = DatasetDraft()
+        draft.name = "vault"
+        XCTAssertNil(draft.creation(parent: "tank")["encryption"])
+        draft.secret = .passphrase("correct horse")
+        let data = draft.creation(parent: "tank")
+        XCTAssertEqual(data["inherit_encryption"] as? Bool, false)
+        XCTAssertEqual(data["encryption_options"] as? [String: String], ["passphrase": "correct horse"])
+    }
+
     func testSizeFieldUnits() {
         XCTAssertEqual(SizeField.unit(for: 2 * 1_099_511_627_776), .tib)
         XCTAssertEqual(SizeField.unit(for: 1536 * 1_073_741_824), .gib)

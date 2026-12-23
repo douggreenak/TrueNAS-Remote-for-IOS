@@ -287,4 +287,68 @@ class StorageViewModel {
         if done { await refreshDatasets(force: true) }
         return done
     }
+
+    // MARK: - Encryption
+
+    /// What locking would interrupt.
+    func lockEffects(of dataset: Dataset) async -> [String] {
+        var effects = ["Files in \(dataset.id) cannot be read until it is unlocked with its passphrase."]
+        switch await attempt({ try await network.datasetAttachments(id: dataset.id) }) {
+        case .success(let uses):
+            if !uses.isEmpty { effects += ["These stop working until then:"] + uses }
+        case .failure(let error):
+            effects.append("The shares and tasks that use it could not be listed (\(error.localizedDescription)). They stop working until then.")
+        }
+        return effects
+    }
+
+    func lock(_ dataset: Dataset) async {
+        await act("\(dataset.name) locked") {
+            let job = try await network.lockDataset(id: dataset.id, force: false)
+            try await JobCenter.shared.follow(job, title: "Lock \(dataset.name)")
+        }
+        await refreshDatasets(force: true)
+    }
+
+    /// Throws unless `dataset` itself was unlocked. Datasets inside it that stay locked are only mentioned.
+    func unlock(_ dataset: Dataset, with secret: DatasetSecret?, recursive: Bool, force: Bool) async throws {
+        nonisolated struct Outcome: Decodable, Sendable {
+            struct Problem: Decodable, Sendable { let error: String? }
+            let unlocked: [String]
+            let failed: [String: Problem]
+        }
+        let job = try await network.unlockDataset(id: dataset.id, secret: secret, recursive: recursive, force: force)
+        try await JobCenter.shared.follow(job, title: "Unlock \(dataset.name)")
+        // The job succeeds even when the key was wrong.
+        let outcome = try await network.jobResult(job, as: Outcome.self)
+        if let problem = outcome.failed[dataset.id] {
+            throw NetworkError.rpcError(-32001, problem.error == "Invalid Key"
+                ? "That is not the right \(dataset.usesPassphrase ? "passphrase" : "key")." : problem.error ?? "It could not be unlocked.")
+        }
+        let others = outcome.failed.count
+        Notices.shared.show(others == 0 ? "\(dataset.name) unlocked"
+                            : "\(dataset.name) unlocked; \(others) inside it stayed locked")
+        await refreshDatasets(force: true)
+    }
+
+    func changeKey(of dataset: Dataset, to secret: DatasetSecret) async throws {
+        let job = try await network.changeKey(dataset: dataset.id, to: secret)
+        try await JobCenter.shared.follow(job, title: "Change key of \(dataset.name)")
+        Notices.shared.show("Encryption changed")
+        await refreshDatasets(force: true)
+    }
+
+    func inheritEncryption(_ dataset: Dataset) async {
+        await act("Now uses the key above it") { try await network.inheritEncryption(dataset: dataset.id) }
+        await refreshDatasets(force: true)
+    }
+
+    func exportKey(of dataset: Dataset) async throws -> String {
+        let job = try await network.exportKey(dataset: dataset.id)
+        try await JobCenter.shared.follow(job, title: "Export key of \(dataset.name)")
+        guard let key = try await network.jobResult(job, as: String?.self) else {
+            throw NetworkError.rpcError(-32001, "The server has no key stored for this dataset.")
+        }
+        return key
+    }
 }

@@ -1,5 +1,7 @@
 import Foundation
 
+nonisolated private struct JobResult<T: Decodable & Sendable>: Decodable, Sendable { let result: T }
+
 extension TrueNASNetworkManager {
 
     nonisolated struct JobStatus: Decodable {
@@ -14,6 +16,15 @@ extension TrueNASNetworkManager {
     func jobStatus(_ id: Int) async throws -> JobStatus? {
         let params = try JSONSerialization.data(withJSONObject: [[["id", "=", id]]])
         return try await call(method: "core.get_jobs", params: params, as: [JobStatus].self).first
+    }
+
+    /// What a finished job returned. The server blanks out keys and passwords unless asked not to.
+    func jobResult<T: Decodable & Sendable>(_ id: Int, as type: T.Type) async throws -> T {
+        let params = try JSONSerialization.data(withJSONObject: [[["id", "=", id]], ["extra": ["raw_result": true]]] as [Any])
+        guard let job = try await call(method: "core.get_jobs", params: params, as: [JobResult<T>].self).first else {
+            throw NetworkError.rpcError(-32001, "The server no longer lists this job, so its result is unknown")
+        }
+        return job.result
     }
 
     /// The newest jobs. Accounts that are not full administrators only see their own.

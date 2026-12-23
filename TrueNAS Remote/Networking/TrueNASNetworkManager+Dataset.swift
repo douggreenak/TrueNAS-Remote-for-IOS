@@ -35,6 +35,7 @@ extension TrueNASNetworkManager {
             let id: String; let name: String; let pool: String
             let type: String?
             let encrypted: Bool?; let locked: Bool?
+            let encryptionRoot: String?; let keyFormat: ZFSString?
             let children: [Raw]?
             let used:         ZFSInt?
             let available:    ZFSInt?
@@ -87,6 +88,8 @@ extension TrueNASNetworkManager {
                 compressionRatio:   r.compressratio?.asDouble ?? 1.0,
                 deduplicationRatio: r.dedupratio?.asDouble  ?? 1.0,
                 encryption:         enc,
+                encryptionRoot:     r.encryptionRoot,
+                usesPassphrase:     r.keyFormat?.value?.uppercased() == "PASSPHRASE",
                 snapshotCount:      r.snapshotCount?.count ?? 0,
                 children:           (r.children ?? []).map { convert($0) },
                 comments:           r.userProperties?.comments?.value ?? r.comments?.value ?? "",
@@ -218,6 +221,38 @@ extension TrueNASNetworkManager {
             ["quota_type": kind.rawValue, "id": account, "quota_value": bytes],
             ["quota_type": kind.rawValue + "OBJ", "id": account, "quota_value": objects],
         ]])
+    }
+
+    // MARK: - Encryption
+    // The first four are jobs and return their ID.
+
+    /// Only the encryption root of datasets with a passphrase can be locked.
+    func lockDataset(id: String, force: Bool) async throws -> Int {
+        try await start("pool.dataset.lock", [id, ["force_umount": force]])
+    }
+
+    /// Without a secret the server uses the key it has stored.
+    func unlockDataset(id: String, secret: DatasetSecret?, recursive: Bool, force: Bool) async throws -> Int {
+        var datasets: [[String: Any]] = []
+        if let secret { datasets = [["name": id, "recursive": recursive].merging(secret.parameters) { $1 }] }
+        return try await start("pool.dataset.unlock", [id, ["recursive": recursive, "force": force, "datasets": datasets] as [String: Any]])
+    }
+
+    func changeKey(dataset: String, to secret: DatasetSecret) async throws -> Int {
+        try await start("pool.dataset.change_key", [dataset, secret.parameters])
+    }
+
+    func exportKey(dataset: String) async throws -> Int {
+        try await start("pool.dataset.export_key", [dataset])
+    }
+
+    func inheritEncryption(dataset: String) async throws {
+        try await send("pool.dataset.inherit_parent_encryption_properties", [dataset])
+    }
+
+    /// Starts a job.
+    func start(_ method: String, _ params: [Any]) async throws -> Int {
+        try await call(method: method, params: try JSONSerialization.data(withJSONObject: params), as: Int.self)
     }
 
     /// Calls a method whose result does not matter.

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The values of a dataset or zvol that can be edited. "INHERIT" takes the parent's.
-struct DatasetDraft: Equatable {
+struct DatasetDraft {
     var name = ""
     var isVolume = false
     var shareType = "GENERIC"
@@ -21,6 +21,8 @@ struct DatasetDraft: Equatable {
     var refreservation: Int64?
     var volsize: Int64?
     var sparse = true
+    /// Only used when creating. `nil` does what the dataset above does.
+    var secret: DatasetSecret?
 
     init() {}
 
@@ -54,6 +56,11 @@ struct DatasetDraft: Equatable {
         var data = changes(from: DatasetDraft())
         data["name"] = "\(parent)/\(name.trimmingCharacters(in: .whitespaces))"
         data["type"] = isVolume ? "VOLUME" : "FILESYSTEM"
+        if let secret {
+            data["inherit_encryption"] = false
+            data["encryption"] = true
+            data["encryption_options"] = secret.parameters
+        }
         if isVolume { data["sparse"] = sparse } else { data["share_type"] = shareType }
         return data
     }
@@ -94,10 +101,15 @@ struct DatasetDraft: Equatable {
 struct DatasetForm: View {
     enum Mode { case create(parent: Dataset), edit(Dataset) }
 
+    private enum Encryption { case inherited, generated, passphrase }
+
     let mode: Mode
     let vm: StorageViewModel
     @State private var draft: DatasetDraft
     @State private var showsAdvanced = false
+    @State private var encryption = Encryption.inherited
+    @State private var passphrase = ""
+    @State private var repeated = ""
     private let original: DatasetDraft
 
     init(mode: Mode, vm: StorageViewModel) {
@@ -123,6 +135,7 @@ struct DatasetForm: View {
 
     private var canSubmit: Bool {
         isCreating ? !draft.name.trimmingCharacters(in: .whitespaces).isEmpty && (!draft.isVolume || (draft.volsize ?? 0) > 0)
+                        && (encryption != .passphrase || passphrase.count >= 8 && passphrase == repeated)
                    : !draft.changes(from: original).isEmpty
     }
 
@@ -131,12 +144,20 @@ struct DatasetForm: View {
                    submitLabel: isCreating ? "Create" : "Save",
                    shownFields: shownFields, canSubmit: canSubmit, isLong: true) {
             switch mode {
-            case .create(let parent): try await vm.createDataset(draft.creation(parent: parent.id))
+            case .create(let parent):
+                var new = draft
+                new.secret = switch encryption {
+                case .inherited:  nil
+                case .generated:  .generated
+                case .passphrase: .passphrase(passphrase)
+                }
+                try await vm.createDataset(new.creation(parent: parent.id))
             case .edit(let dataset):  try await vm.updateDataset(dataset.id, draft.changes(from: original))
             }
         } fields: { errors in
             basics(errors)
             space(errors)
+            if case .create(let parent) = mode { encryptionChoice(parent) }
             Section {
                 Toggle("Advanced options", isOn: $showsAdvanced.animation())
                 // A problem with a hidden field must not stay hidden.
@@ -177,6 +198,26 @@ struct DatasetForm: View {
                 LabeledContent("Path", value: dataset.id)
             }
             ValidatedField(key: "comments", errors: errors) { TextField("Comments", text: $draft.comments) }
+        }
+    }
+
+    private func encryptionChoice(_ parent: Dataset) -> some View {
+        Section {
+            Picker("Encryption", selection: $encryption) {
+                Text(parent.encryption.isEncrypted ? "Same as \(parent.name)" : "None").tag(Encryption.inherited)
+                Text("Key kept by the server").tag(Encryption.generated)
+                Text("Passphrase").tag(Encryption.passphrase)
+            }
+            if encryption == .passphrase {
+                SecureField("Passphrase", text: $passphrase).textContentType(.newPassword)
+                SecureField("Repeat it", text: $repeated).textContentType(.newPassword)
+            }
+        } footer: {
+            switch encryption {
+            case .inherited:  Text("This cannot be turned on later.")
+            case .generated:  Text("Save a copy of the key once the dataset exists, from its Encryption page.")
+            case .passphrase: Text("At least 8 characters. Nobody can recover a lost passphrase, and the dataset stays locked after a restart until you enter it.")
+            }
         }
     }
 

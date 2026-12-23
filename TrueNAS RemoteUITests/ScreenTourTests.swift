@@ -352,6 +352,35 @@ final class ScreenTourTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["auto-2"].exists)
     }
 
+    @MainActor
+    func testLockAndUnlockADataset() {
+        let app = launchDemo()
+        open("Datasets", in: app)
+        let dataset = app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'private'")).firstMatch
+        XCTAssertTrue(dataset.waitForExistence(timeout: 30), app.debugDescription)
+        dataset.tap()
+        app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Encryption'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Lock"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("Encryption", app)
+        app.buttons["Lock"].tap()
+        XCTAssertTrue(app.navigationBars["Lock Dataset"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("LockDataset", app)
+        // The page underneath has a button of the same name.
+        hittable("Lock", in: app)?.tap()
+
+        let unlock = app.buttons["Unlock"]
+        XCTAssertTrue(unlock.waitForExistence(timeout: 20), app.debugDescription)
+        unlock.tap()
+        let field = app.secureTextFields["secret"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+        field.tap()
+        field.typeText("wrong")
+        app.navigationBars["Unlock Dataset"].buttons["Unlock"].tap()
+        XCTAssertTrue(app.staticTexts["That is not the right passphrase."].waitForExistence(timeout: 20), app.debugDescription)
+        attach("UnlockDataset", app)
+        app.navigationBars["Unlock Dataset"].buttons["Cancel"].tap()
+    }
+
     // MARK: - Every page, for looking at
 
     @MainActor
@@ -378,13 +407,19 @@ final class ScreenTourTests: XCTestCase {
     @MainActor
     func testPagesOfWorkloadsAndDashboard() {
         let app = launchDemo()
-        pages("Dashboard", details: ["": ["CPU", "Memory", "demo-nas"]], in: app)
+        pages("Dashboard", details: ["": ["CPU", "RAM", "demo-nas"]], in: app)
         pages("Apps", details: ["": ["jellyfin"]], in: app)
         pages("Virtual Machines", details: ["": ["homeassistant"]], in: app)
         pages("Containers", in: app)
         app.tabBars.buttons["Browse"].tap()
         sleep(1)
         attach("P-Browse", app)
+        app.buttons["activity"].firstMatch.tap()
+        sleep(1)
+        attach("P-Activity-Jobs", app)
+        app.segmentedControls.buttons["Alerts"].tap()
+        sleep(1)
+        attach("P-Activity-Alerts", app)
     }
 
     @MainActor

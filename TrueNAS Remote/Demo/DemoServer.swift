@@ -27,17 +27,20 @@ nonisolated enum DemoServer {
 
     // MARK: - Jobs
 
-    private struct DemoJob { let started = Date(); let duration: TimeInterval; var aborted = false }
+    private struct DemoJob { let started = Date(); let duration: TimeInterval; var aborted = false; var result: Data? }
+    nonisolated(unsafe) private static var lockedDatasets: Set<String> = []
+    static let demoKey = String(repeating: "0123456789abcdef", count: 4)
     nonisolated(unsafe) private static var jobs: [Int: DemoJob] = [:]
     /// Lets tests finish jobs at once or make them fail.
     nonisolated(unsafe) static var jobDuration: TimeInterval?
     nonisolated(unsafe) static var jobError: String?
     private static let jobLock = NSLock()
 
-    private static func startJob(seconds: TimeInterval) -> Int {
+    private static func startJob(seconds: TimeInterval, result: Any = NSNull()) -> Int {
         jobLock.withLock {
             let id = 101 + jobs.count
-            jobs[id] = DemoJob(duration: jobDuration ?? seconds)
+            jobs[id] = DemoJob(duration: jobDuration ?? seconds,
+                               result: try? JSONSerialization.data(withJSONObject: result, options: .fragmentsAllowed))
             return id
         }
     }
@@ -51,6 +54,7 @@ nonisolated enum DemoServer {
         return [["id": id, "state": state, "abortable": true, "method": "demo.job", "description": "Demo task",
                  "time_started": ["$date": job.started.timeIntervalSince1970 * 1000],
                  "error": state == "FAILED" ? jobError! as Any : NSNull(),
+                 "result": job.result.flatMap { try? JSONSerialization.jsonObject(with: $0, options: .fragmentsAllowed) } ?? NSNull(),
                  "progress": ["percent": Int(done * 100), "description": "Demo job"]]]
     }
 
@@ -212,8 +216,24 @@ nonisolated enum DemoServer {
             let media = dataset("tank/media", "tank", used: 12 * tib, children: [
                 dataset("tank/media/a-very-long-dataset-name-used-to-check-truncation", "tank", used: 4 * tib)])
             return [dataset("tank", "tank", used: 19 * tib, children: [
-                        media, dataset("tank/private", "tank", used: 800 * gib, encrypted: true)]),
+                        media, dataset("tank/private", "tank", used: 800 * gib, encrypted: true, passphrase: true),
+                        dataset("tank/work", "tank", used: 90 * gib, encrypted: true)]),
                     dataset("backup-pool", "backup-pool", used: 7 * tib)]
+
+        case "pool.dataset.lock":
+            if let id = firstArgument(params) as? String { jobLock.withLock { _ = lockedDatasets.insert(id) } }
+            return startJob(seconds: 1, result: true)
+        case "pool.dataset.unlock":
+            guard let id = firstArgument(params) as? String else { return NSNull() }
+            if (sentParams[method] ?? "").contains("wrong") {
+                return startJob(seconds: 1, result: ["unlocked": [], "failed": [id: ["error": "Invalid Key", "skipped": []]]] as [String: Any])
+            }
+            jobLock.withLock { _ = lockedDatasets.remove(id) }
+            return startJob(seconds: 1, result: ["unlocked": [id], "failed": [:]] as [String: Any])
+        case "pool.dataset.change_key":
+            return startJob(seconds: 1)
+        case "pool.dataset.export_key":
+            return startJob(seconds: 1, result: demoKey)
 
         case "pool.dataset.attachments":
             return [["type": "SMB Share", "service": "cifs", "attachments": ["media"]],
@@ -352,9 +372,12 @@ nonisolated enum DemoServer {
                 "topology": ["data": [["type": disks.count > 2 ? "RAIDZ1" : "MIRROR", "status": status, "children": children]]]]
     }
 
-    private static func dataset(_ name: String, _ pool: String, used: Int64, encrypted: Bool = false,
+    private static func dataset(_ name: String, _ pool: String, used: Int64, encrypted: Bool = false, passphrase: Bool = false,
                                 children: [[String: Any]] = []) -> [String: Any] {
-        ["id": name, "name": name, "pool": pool, "type": "FILESYSTEM", "encrypted": encrypted, "locked": false,
+        ["id": name, "name": name, "pool": pool, "type": "FILESYSTEM", "encrypted": encrypted,
+         "locked": jobLock.withLock { lockedDatasets.contains(name) },
+         "encryption_root": encrypted ? name as Any : NSNull(),
+         "key_format": ["value": encrypted ? (passphrase ? "PASSPHRASE" : "HEX") as Any : NSNull()],
          "used": ["parsed": used], "available": ["parsed": 9 * tib], "referenced": ["parsed": used / 2],
          "compressratio": ["parsed": "1.32"],
          "compression": ["value": "LZ4", "parsed": "lz4", "source": "INHERITED"],

@@ -529,21 +529,16 @@ struct DatasetDetailView: View {
                     ? String(format: "%.2fx", dataset.compressionRatio) : "1.00x (off)")
                 LabeledContent("Dedup", value: dataset.deduplicationRatio > 1.05
                     ? String(format: "%.2fx", dataset.deduplicationRatio) : "Off")
-                LabeledContent("Encryption") {
-                    switch dataset.encryption {
-                    case .unencrypted:
-                        Text("None")
-                    case .encrypted(let locked):
-                        Label(locked ? "Locked" : "Unlocked", systemImage: locked ? "lock.fill" : "lock.open")
-                            .foregroundStyle(locked ? .red : .green)
-                    }
-                }
                 if !dataset.comments.isEmpty { LabeledContent("Comments", value: dataset.comments) }
             }
 
             Section {
                 NavigationLink { SnapshotsView(dataset: dataset.id) } label: {
                     LabeledContent { Text("\(dataset.snapshotCount)") } label: { Label("Snapshots", systemImage: "camera") }
+                }
+                NavigationLink { EncryptionView(id: dataset.id) } label: {
+                    LabeledContent { Text(dataset.encryption.isEncrypted && !dataset.encryption.isLocked ? "Unlocked" : dataset.encryption.label) }
+                        label: { Label("Encryption", systemImage: "lock") }
                 }
                 if dataset.type == .filesystem {
                     NavigationLink { QuotasView(dataset: dataset.id) } label: {
