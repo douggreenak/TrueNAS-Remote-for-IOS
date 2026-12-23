@@ -5,6 +5,7 @@ enum NetworkError: Error, LocalizedError {
     case notConfigured
     case connectionFailed(String)
     case authFailed
+    case untrustedCertificate(CertificateTrust.Rejection)
     case rpcError(Int, String)
     case decodingError(String)
 
@@ -13,25 +14,11 @@ enum NetworkError: Error, LocalizedError {
         case .notConfigured:           return "Host URL and API key not configured. Go to Settings."
         case .connectionFailed(let m): return "Connection failed: \(m)"
         case .authFailed:              return "Authentication failed. Check your API key in Settings."
+        case .untrustedCertificate(let r):
+            return r.changed ? "The server's certificate has changed." : "The server's certificate has not been approved."
         case .rpcError(let c, let m):  return "Server error \(c): \(m)"
         case .decodingError(let m):    return "Decode error: \(m)"
         }
-    }
-}
-
-// MARK: - TLS delegate (accepts self-signed certificates for local TrueNAS servers)
-/// TrueNAS ships with a self-signed certificate. We accept it unconditionally
-/// because we're connecting to a user-specified host on a trusted local network.
-private final class InsecureTLSDelegate: NSObject, URLSessionDelegate {
-    func urlSession(_ session: URLSession,
-                    didReceive challenge: URLAuthenticationChallenge,
-                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-              let trust = challenge.protectionSpace.serverTrust else {
-            completionHandler(.performDefaultHandling, nil)
-            return
-        }
-        completionHandler(.useCredential, URLCredential(trust: trust))
     }
 }
 
@@ -53,15 +40,17 @@ actor TrueNASNetworkManager {
     private var authenticated = false
     private var connecting:   Task<Void, Error>?
 
-    private let session: URLSession = {
+    private let certificates: CertificateDelegate
+    private let session: URLSession
+
+    init() {
+        let certificates = CertificateDelegate()
         let cfg = URLSessionConfiguration.default
         cfg.timeoutIntervalForRequest  = 30
         cfg.timeoutIntervalForResource = 300
-        // InsecureTLSDelegate accepts TrueNAS's self-signed certificate.
-        return URLSession(configuration: cfg,
-                          delegate: InsecureTLSDelegate(),
-                          delegateQueue: nil)
-    }()
+        self.certificates = certificates
+        session = URLSession(configuration: cfg, delegate: certificates, delegateQueue: nil)
+    }
 
     // MARK: - Configuration
 
@@ -295,6 +284,11 @@ actor TrueNASNetworkManager {
             // Clean up socket on any auth failure so the next call reconnects fresh.
             // Guard against calling _drop() twice if it was already called inside the continuation.
             if ws === task { _drop(reason: "auth failed: \(error.localizedDescription)") }
+            // A refused certificate surfaces as a generic "cancelled"; say why.
+            if let rejection = certificates.takeRejection() {
+                await ConnectionMonitor.shared.askToTrust(rejection)
+                throw NetworkError.untrustedCertificate(rejection)
+            }
             throw error
         }
         authenticated = true

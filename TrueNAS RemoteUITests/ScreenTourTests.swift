@@ -49,6 +49,18 @@ final class ScreenTourTests: XCTestCase {
         add(shot)
     }
 
+    @MainActor
+    func testUnverifiedCertificateAsks() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demoMode", "YES", "-demoScenario", "untrusted"]
+        app.launch()
+        XCTAssertTrue(app.alerts["Unverified Certificate"].waitForExistence(timeout: 5))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Certificate"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     /// Tabs that don't fit in the iPhone tab bar are listed under "More".
     @MainActor
     private func open(_ screen: String, in app: XCUIApplication) {

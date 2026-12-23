@@ -10,11 +10,16 @@ final class ConnectionMonitor {
     /// `nil` while connected, or before anything has been tried.
     private(set) var offlineReason: String?
     private(set) var isRetrying = false
+    /// A certificate waiting for the user to approve or refuse.
+    var untrusted: CertificateTrust.Rejection?
+    /// Screens able to show the question, front-most last.
+    var presenters: [UUID] = []
 
     @ObservationIgnored private let path = NWPathMonitor()
     @ObservationIgnored private var lastPath: NWPath?
 
     func report(_ reason: String?) { offlineReason = reason }
+    func askToTrust(_ rejection: CertificateTrust.Rejection) { untrusted = rejection }
 
     /// Rechecks the connection when the device moves between networks.
     func start() {

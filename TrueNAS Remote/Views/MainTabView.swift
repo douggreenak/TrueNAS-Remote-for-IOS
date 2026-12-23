@@ -81,6 +81,7 @@ struct MainTabView: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .tabViewCustomization($customization)
+        .certificatePrompt()
         .sheet(isPresented: $showSetup) {
             SetupWizardView()
                 .environment(settings)
