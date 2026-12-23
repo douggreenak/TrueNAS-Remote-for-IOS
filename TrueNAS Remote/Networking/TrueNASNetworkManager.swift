@@ -107,18 +107,65 @@ actor TrueNASNetworkManager {
         Task { try? await self._ensureConnected() }
     }
 
+    /// Checks that the connection still works, and replaces it if it does not. A
+    /// socket left over from before the app was suspended looks open but is dead.
+    func verifyConnection() async {
+        if DemoServer.isEnabled {
+            _ = try? await call(method: "core.ping")
+            return
+        }
+        if ws != nil && authenticated {
+            do {
+                _ = try await _send(method: "core.ping", params: nil, timeout: 5)
+                await _report(nil)
+                return
+            } catch {
+                _drop(reason: "connection went stale")
+            }
+        }
+        try? await _ensureConnected()
+    }
+
+    /// Reads can safely be sent again. Anything else might already have happened.
+    nonisolated static func isSafeToRepeat(_ method: String) -> Bool {
+        [".query", ".config", ".info", ".list", ".get_data", ".details", ".temperatures",
+         ".get_jobs", ".ping"].contains { method.hasSuffix($0) }
+    }
+
+    private func _report(_ reason: String?) async {
+        await ConnectionMonitor.shared.report(reason)
+    }
+
     /// Raw JSON-RPC call. `params` is a pre-serialised JSON array (e.g. `Data("[42]")`).
     /// Pass `nil` for methods that take no parameters — an empty array `[]` is sent.
     ///
     /// A per-call timeout (`callTimeout`) is enforced independently of the URLSession
     /// timeout. Any call that receives no server response within that window is failed
     /// with a `.connectionFailed("Timed out: …")` error so a single slow or missing
-    /// response can never block the app indefinitely.
+    /// response can never block the app indefinitely. Reads that lose the connection
+    /// are sent once more on a new one.
     @discardableResult
     func call(method: String, params: Data? = nil) async throws -> Data {
-        if DemoServer.isEnabled { return try DemoServer.respond(method: method, params: params) }
+        if DemoServer.isEnabled {
+            do {
+                let data = try DemoServer.respond(method: method, params: params)
+                await _report(nil)
+                return data
+            } catch NetworkError.connectionFailed(let reason) {
+                await _report(reason)
+                throw NetworkError.connectionFailed(reason)
+            }
+        }
         try await _ensureConnected()
+        do {
+            return try await _send(method: method, params: params, timeout: Self.callTimeout)
+        } catch NetworkError.connectionFailed where Self.isSafeToRepeat(method) && ws == nil {
+            try await _ensureConnected()
+            return try await _send(method: method, params: params, timeout: Self.callTimeout)
+        }
+    }
 
+    private func _send(method: String, params: Data?, timeout: Double) async throws -> Data {
         let id = UUID().uuidString
         // Build the JSON-RPC frame directly from the pre-serialised params Data.
         // This avoids a double-serialisation roundtrip (Data→Any→Data) and keeps
@@ -135,9 +182,9 @@ actor TrueNASNetworkManager {
             // server never responds. _fail() is a no-op when the response already
             // arrived (continuation was removed from `pending` by _receiveLoop).
             Task {
-                do { try await Task.sleep(for: .seconds(Self.callTimeout)) }
+                do { try await Task.sleep(for: .seconds(timeout)) }
                 catch { return }   // Task was cancelled — skip the timeout
-                await self._fail(id: id, err: .connectionFailed("Timed out: \(method)"))
+                self._fail(id: id, err: .connectionFailed("Timed out: \(method)"))
             }
             ws.send(.string(msgStr)) { error in
                 guard let error else { return }
@@ -146,9 +193,9 @@ actor TrueNASNetworkManager {
         }
     }
 
-    /// Per-request timeout in seconds. Generous enough for heavyweight
-    /// `reporting.get_data` calls while still bounding any hung request.
-    private static let callTimeout: Double = 15
+    /// Per-request timeout in seconds. Large snapshot and reporting queries can take
+    /// a while; dead connections are caught sooner by `verifyConnection`.
+    private static let callTimeout: Double = 60
 
     /// Typed JSON-RPC call — decodes the `result` field directly to `T`.
     /// Marked `nonisolated` so the JSONDecoder work runs on the cooperative thread
@@ -182,7 +229,13 @@ actor TrueNASNetworkManager {
         let task = Task<Void, Error> { try await self._connect() }
         connecting = task
         defer { connecting = nil }
-        try await task.value
+        do {
+            try await task.value
+            await _report(nil)
+        } catch {
+            await _report(error.localizedDescription)
+            throw error
+        }
     }
 
     private func _connect() async throws {
@@ -222,6 +275,12 @@ actor TrueNASNetworkManager {
                       let s = String(data: d, encoding: .utf8) else {
                     pending.removeValue(forKey: "__auth__")?.resume(throwing: NetworkError.authFailed)
                     return
+                }
+                Task {
+                    try? await Task.sleep(for: .seconds(15))
+                    if self.ws === task {
+                        self._fail(id: "__auth__", err: .connectionFailed("The server did not answer"))
+                    }
                 }
                 task.send(.string(s)) { error in
                     guard let error else { return }
@@ -335,7 +394,10 @@ actor TrueNASNetworkManager {
             } catch {
                 // Only call _drop if this is still the active socket.
                 // A stale loop (replaced by a reconnect) must exit silently.
-                if task === ws { _drop(reason: error.localizedDescription) }
+                if task === ws {
+                    _drop(reason: error.localizedDescription)
+                    await _report(error.localizedDescription)
+                }
                 return
             }
         }
