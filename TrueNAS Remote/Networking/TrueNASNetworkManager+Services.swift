@@ -25,6 +25,38 @@ extension TrueNASNetworkManager {
         return try await call(method: "service.control", params: params, as: Int.self)
     }
 
+    // MARK: - Containers
+    func fetchContainers() async throws -> [Container] {
+        struct Raw: Decodable {
+            let id: Int; let name: String; let description: String?
+            let memory: Int64?                  // MiB
+            let autostart: Bool?
+            let status: StatusRaw
+            struct StatusRaw: Decodable { let state: String }
+        }
+        /// 25.10 keeps containers with its other virtual instances.
+        struct Legacy: Decodable {
+            let id: String; let name: String; let type: String?; let status: String
+            let memory: Int64?                  // bytes
+            let autostart: Bool?
+        }
+        do {
+            return try await call(method: "container.query", as: [Raw].self).map {
+                Container(id: String($0.id), name: $0.name, description: $0.description ?? "",
+                          status: VMState(rawValue: $0.status.state) ?? .unknown,
+                          memoryBytes: $0.memory.map { $0 * 1_048_576 }, autostart: $0.autostart ?? false)
+            }
+        } catch NetworkError.rpcError(-32601, _) {
+            return try await call(method: "virt.instance.query", as: [Legacy].self)
+                .filter { $0.type != "VM" }
+                .map {
+                    Container(id: $0.id, name: $0.name, description: "",
+                              status: VMState(rawValue: $0.status) ?? .unknown,
+                              memoryBytes: $0.memory, autostart: $0.autostart ?? false)
+                }
+        }
+    }
+
     // MARK: - Virtual Machines
     func fetchVMs() async throws -> [VirtualMachine] {
         struct Raw: Decodable {

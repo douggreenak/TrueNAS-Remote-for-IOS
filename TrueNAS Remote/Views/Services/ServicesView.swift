@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct ServicesView: View {
+    let title: String
+    /// Which of `tabs` to offer.
+    let shown: [Int]
     @Environment(ServicesViewModel.self)  private var vm
     @Environment(SettingsViewModel.self)  private var settings
     @Environment(\.isCompactMode)        private var isCompactMode
@@ -15,22 +18,32 @@ struct ServicesView: View {
         ("Apps",     "square.grid.2x2.fill"),
         ("Daemons",  "gearshape.fill"),
         ("VMs",      "desktopcomputer"),
+        ("Containers", "shippingbox"),
     ]
+
+    init(title: String = "Services", shown: [Int] = Array(0..<4)) {
+        self.title = title
+        self.shown = shown
+        _segment = State(initialValue: shown[0])
+        _builtSegments = State(initialValue: [shown[0]])
+    }
 
     var body: some View {
         tabContent
             .animation(.none, value: segment)   // instant content switch – no flicker
             .onKeyPress(.leftArrow) {
-                guard segment > 0 else { return .ignored }
-                segment -= 1; return .handled
+                guard let next = shown.neighbour(of: segment, -1) else { return .ignored }
+                segment = next; return .handled
             }
             .onKeyPress(.rightArrow) {
-                guard segment < tabs.count - 1 else { return .ignored }
-                segment += 1; return .handled
+                guard let next = shown.neighbour(of: segment, 1) else { return .ignored }
+                segment = next; return .handled
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
-                    tabBar
+                    if shown.count > 1 {
+                        SegmentBar(tabs: tabs, shown: shown, selection: $segment)
+                    }
                     // Search bar only visible on the Services tab
                     if segment == 1 {
                         ListSearchBar(text: $searchText, prompt: "Search services")
@@ -38,9 +51,10 @@ struct ServicesView: View {
                     Divider()
                 }
             }
-            .navigationTitle("Services")
-            .loadFailures(vm.failures, shownInPlace: ["services", "virtual machines", "apps"])
-            .reload(on: "app.query", "vm.query", "service.query") { await vm.refresh(force: true) }
+            .navigationTitle(title)
+            .onChange(of: segment) { _, new in builtSegments.insert(new) }
+            .loadFailures(vm.failures, shownInPlace: ["services", "virtual machines", "apps", "containers"])
+            .reload(on: "app.query", "vm.query", "service.query", "container.query") { await vm.refresh(force: true) }
             .accessNotice("service.control", "app.start", "vm.start")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
@@ -72,46 +86,12 @@ struct ServicesView: View {
                     .opacity(segment == 2 ? 1 : 0)
                     .allowsHitTesting(segment == 2)
             }
-        }
-    }
-
-    // MARK: - Tab Bar
-    private var tabBar: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(tabs.indices, id: \.self) { i in
-                        Button { builtSegments.insert(i); segment = i } label: {
-                            VStack(spacing: 4) {
-                                HStack(spacing: 5) {
-                                    Image(systemName: tabs[i].icon).font(.caption2)
-                                    Text(tabs[i].label)
-                                        .font(.subheadline.weight(segment == i ? .semibold : .regular))
-                                }
-                                .foregroundStyle(segment == i ? .primary : .secondary)
-                                .padding(.horizontal, 14).padding(.vertical, 11)
-
-                                RoundedRectangle(cornerRadius: 2)
-                                    .fill(segment == i ? Color.accentColor : Color.clear)
-                                    .frame(height: 3)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .id(i)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .animation(.spring(response: 0.3, dampingFraction: 0.75), value: segment)
-            }
-            .onChange(of: segment) { _, new in
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                    proxy.scrollTo(new, anchor: .center)
-                }
+            if builtSegments.contains(3) {
+                containerList
+                    .opacity(segment == 3 ? 1 : 0)
+                    .allowsHitTesting(segment == 3)
             }
         }
-        .padding(.vertical, 2)
-        .background(.bar)
     }
 
     // MARK: - Apps List
@@ -168,6 +148,33 @@ struct ServicesView: View {
             .overlay {
                 if filteredServices.isEmpty { ContentUnavailableView.search(text: searchText) }
             }
+        }
+    }
+
+    // MARK: - Containers List
+    private var containerList: some View {
+        ItemList(items: vm.containers, failures: vm.failures, section: "containers",
+                 empty: EmptyText("No Containers", icon: "shippingbox", detail: "No containers configured."),
+                 searchText: { [$0.name, $0.description] },
+                 sorts: [.text("Name") { $0.name },
+                         .text("Status") { $0.status.label }],
+                 refresh: { await vm.refresh(force: true) }) { container in
+            HStack(spacing: 12) {
+                Image(systemName: "shippingbox.fill")
+                    .foregroundStyle(container.status.color)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(container.name).font(.body.weight(.medium))
+                    if !container.description.isEmpty {
+                        Text(container.description).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text(container.formattedMemory + (container.autostart ? " · Starts on boot" : ""))
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(container.status.label).font(.caption).foregroundStyle(container.status.color)
+            }
+            .accessibilityElement(children: .combine)
         }
     }
 

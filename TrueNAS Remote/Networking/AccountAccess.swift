@@ -97,10 +97,11 @@ private struct AccessNotice: ViewModifier {
 }
 
 private struct VersionNotice: ViewModifier {
+    let isEnabled: Bool
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom, spacing: 0) {
             let version = AccountAccess.shared.version
-            if !AccountAccess.isSupported(version: version) {
+            if isEnabled && !AccountAccess.isSupported(version: version) {
                 Label("TrueNAS \(version) is older than this app supports (25.10). Some things may not work.",
                       systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
@@ -113,7 +114,7 @@ private struct VersionNotice: ViewModifier {
 }
 
 extension View {
-    func versionNotice() -> some View { modifier(VersionNotice()) }
+    func versionNotice(if isEnabled: Bool) -> some View { modifier(VersionNotice(isEnabled: isEnabled)) }
 
     /// Disables a control the account is not permitted to use.
     func requires(_ method: String, service: String? = nil) -> some View {

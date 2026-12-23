@@ -6,6 +6,7 @@ class ServicesViewModel {
     var services    : [SystemService]  = []
     var vms         : [VirtualMachine] = []
     var apps        : [InstalledApp]   = []
+    var containers  : [Container]      = []
     var isLoading   = false
     var errorMessage: String?
     var failures = LoadFailures()
@@ -34,9 +35,11 @@ class ServicesViewModel {
         async let s = attempt { try await network.fetchServices() }
         async let v = attempt { try await network.fetchVMs() }
         async let a = attempt { try await network.fetchApps() }
+        async let c = attempt { try await network.fetchContainers() }
         if let value = failures.value("services", await s) { services = value }
         if let value = failures.value("virtual machines", await v) { vms = value }
         if let value = failures.value("apps", await a) { apps = value }
+        if let value = failures.value("containers", await c) { containers = value }
         if failures.isComplete { lastLoaded = Date() }
     }
 

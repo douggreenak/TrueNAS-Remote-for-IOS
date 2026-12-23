@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct SystemView: View {
+    let title: String
+    /// Which of `tabs` to offer.
+    let shown: [Int]
     @State private var pending: PendingAction?
     @Environment(SystemViewModel.self)     private var vm
     @Environment(DashboardViewModel.self)  private var dashboard
@@ -18,24 +21,44 @@ struct SystemView: View {
         ("Update",    "arrow.up.circle.fill"),
     ]
 
+    init(title: String = "System", shown: [Int] = Array(0..<6)) {
+        self.title = title
+        self.shown = shown
+        _segment = State(initialValue: shown[0])
+        _builtSegments = State(initialValue: [shown[0]])
+    }
+
     var body: some View {
         tabContent
             .animation(.none, value: segment)   // instant switch, no flicker
             .onKeyPress(.leftArrow) {
-                guard segment > 0 else { return .ignored }
-                segment -= 1; return .handled
+                guard let next = shown.neighbour(of: segment, -1) else { return .ignored }
+                segment = next; return .handled
             }
             .onKeyPress(.rightArrow) {
-                guard segment < tabs.count - 1 else { return .ignored }
-                segment += 1; return .handled
+                guard let next = shown.neighbour(of: segment, 1) else { return .ignored }
+                segment = next; return .handled
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
-                    tabBar
+                    if shown.count > 1 {
+                        SegmentBar(tabs: tabs, shown: shown, selection: $segment) { i in
+                            if i == 0 && vm.criticalCount > 0 {
+                                Text("\(vm.criticalCount)")
+                                    .font(.caption2.bold()).foregroundStyle(.white)
+                                    .padding(.horizontal, 5).padding(.vertical, 2)
+                                    .background(Color.red, in: Capsule())
+                            }
+                            if i == 5 && dashboard.systemInfo.updateAvailable {
+                                Circle().fill(Color.blue).frame(width: 7, height: 7)
+                            }
+                        }
+                    }
                     Divider()
                 }
             }
-            .navigationTitle("System")
+            .navigationTitle(title)
+            .onChange(of: segment) { _, new in builtSegments.insert(new) }
             .loadFailures(vm.failures, shownInPlace: ["alerts", "boot environments", "certificates", "the audit log"])
             .accessNotice("alert.dismiss", "boot.environment.activate")
             .confirmation($pending)
@@ -72,55 +95,6 @@ struct SystemView: View {
                 updateView.opacity(segment == 5 ? 1 : 0).allowsHitTesting(segment == 5)
             }
         }
-    }
-
-    private var tabBar: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(tabs.indices, id: \.self) { i in
-                        Button { builtSegments.insert(i); segment = i } label: {
-                            VStack(spacing: 4) {
-                                HStack(spacing: 5) {
-                                    Image(systemName: tabs[i].icon).font(.caption2)
-                                    Text(tabs[i].label)
-                                        .font(.subheadline.weight(segment == i ? .semibold : .regular))
-                                    // Alerts badge
-                                    if i == 0 && vm.criticalCount > 0 {
-                                        Text("\(vm.criticalCount)")
-                                            .font(.caption2.bold()).foregroundStyle(.white)
-                                            .padding(.horizontal, 5).padding(.vertical, 2)
-                                            .background(Color.red, in: Capsule())
-                                    }
-                                    // Update dot
-                                    if i == 5 && dashboard.systemInfo.updateAvailable {
-                                        Circle().fill(Color.blue).frame(width: 7, height: 7)
-                                    }
-                                }
-                                .foregroundStyle(segment == i ? .primary : .secondary)
-                                .padding(.horizontal, 14).padding(.vertical, 11)
-
-                                RoundedRectangle(cornerRadius: 2)
-                                    .fill(segment == i ? Color.accentColor : Color.clear)
-                                    .frame(height: 3)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .id(i)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .animation(.spring(response: 0.3, dampingFraction: 0.75), value: segment)
-            }
-            .onChange(of: segment) { _, new in
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                    proxy.scrollTo(new, anchor: .center)
-                }
-            }
-        }
-        .padding(.vertical, 2)
-        .background(.bar)
     }
 
     // MARK: - Alerts
