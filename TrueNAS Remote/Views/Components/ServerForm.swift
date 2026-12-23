@@ -49,6 +49,8 @@ struct ServerForm<Fields: View>: View {
     /// Names of the server's attributes that have a `ValidatedField`.
     let shownFields: Set<String>
     var canSubmit = true
+    /// Opens at full height, for forms with more than a few fields.
+    var isLong = false
     let submit: () async throws -> Void
     @ViewBuilder let fields: (FormErrors) -> Fields
 
@@ -59,7 +61,7 @@ struct ServerForm<Fields: View>: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section { fields(errors) }
+                fields(errors)
                 if !errors.general.isEmpty {
                     Section {
                         ForEach(errors.general, id: \.self) { Text($0).foregroundStyle(.red) }
@@ -82,7 +84,7 @@ struct ServerForm<Fields: View>: View {
             }
             .interactiveDismissDisabled(isSubmitting)
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents(isLong ? [.large] : [.medium, .large])
     }
 
     private func send() async {

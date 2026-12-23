@@ -490,4 +490,86 @@ final class DemoDecodingTests: XCTestCase {
         await dashboard.checkForUpdate()
         XCTAssertEqual(dashboard.availableUpdate, "27.0.1")
     }
+
+    func testRollbackDestroysNewerSnapshotsOnlyWhenThereAreSome() async throws {
+        let storage = StorageViewModel()
+        await storage.refreshSnapshots(dataset: "tank/media")
+        XCTAssertEqual(storage.snapshots.map(\.name), ["auto-1", "auto-2", "auto-3"])   // newest first
+        let oldest = try XCTUnwrap(storage.snapshots.last)
+        XCTAssertEqual(storage.snapshots(newerThan: oldest).map(\.name), ["auto-1", "auto-2"])
+        XCTAssertTrue(storage.snapshots(newerThan: storage.snapshots[0]).isEmpty)
+
+        await storage.rollbackSnapshot(oldest, destroyingNewer: true)
+        let args = try sent("pool.snapshot.rollback")
+        XCTAssertEqual(args[0] as? String, "tank/media@auto-3")
+        XCTAssertEqual(args[1] as? [String: Bool], ["recursive": true])
+        try await storage.renameSnapshot(oldest, to: "kept")
+        XCTAssertEqual((try sent("pool.snapshot.rename")[1] as? [String: Any])?["new_name"] as? String, "tank/media@kept")
+    }
+
+    func testDatasetEditSendsOnlyChanges() async throws {
+        let storage = StorageViewModel()
+        await storage.refreshDatasets()
+        let media = try XCTUnwrap(storage.dataset(id: "tank/media"))
+        let original = DatasetDraft(media)
+        XCTAssertEqual(original.compression, "INHERIT")
+        XCTAssertEqual(original.atime, "OFF")
+        XCTAssertEqual(original.recordsize, "1M")
+        XCTAssertNil(original.quota)
+        XCTAssertTrue(original.changes(from: original).isEmpty)
+
+        var edited = original
+        edited.refquota = nil
+        edited.compression = "ZSTD"
+        try await storage.updateDataset("tank/media", edited.changes(from: original))
+        let data = try XCTUnwrap(try sent("pool.dataset.update")[1] as? [String: Any])
+        XCTAssertEqual(Set(data.keys), ["refquota", "compression"])
+        XCTAssertEqual(data["refquota"] as? Int, 0)
+    }
+
+    func testDatasetCreation() {
+        var draft = DatasetDraft()
+        draft.name = " films "
+        draft.shareType = "SMB"
+        let data = draft.creation(parent: "tank/media")
+        XCTAssertEqual(data["name"] as? String, "tank/media/films")
+        XCTAssertEqual(data["share_type"] as? String, "SMB")
+        XCTAssertNil(data["quota"])
+        draft.isVolume = true
+        draft.volsize = 10 * 1_073_741_824
+        let volume = draft.creation(parent: "tank")
+        XCTAssertEqual(volume["type"] as? String, "VOLUME")
+        XCTAssertEqual(volume["volsize"] as? Int64, 10 * 1_073_741_824)
+        XCTAssertNil(volume["share_type"])
+    }
+
+    func testDeletingADatasetNamesWhatGoesWithIt() async throws {
+        let storage = StorageViewModel()
+        await storage.refreshDatasets()
+        let media = try XCTUnwrap(storage.dataset(id: "tank/media"))
+        let effects = await storage.deletionEffects(of: media).joined(separator: "\n")
+        XCTAssertTrue(effects.contains("a-very-long-dataset-name"), effects)
+        XCTAssertTrue(effects.contains("6 snapshots are destroyed"), effects)
+        XCTAssertTrue(effects.contains("SMB Share: media"), effects)
+        let deleted = await storage.deleteDataset(media)
+        XCTAssertTrue(deleted)
+        XCTAssertEqual(try sent("pool.dataset.delete")[1] as? [String: Bool], ["recursive": true])
+    }
+
+    func testQuotas() async throws {
+        let quotas = try await TrueNASNetworkManager.shared.fetchQuotas(dataset: "tank/media", kind: .user)
+        XCTAssertEqual(quotas.map(\.title), ["root", "alex", "ID 3071"])
+        try await TrueNASNetworkManager.shared.setQuota(dataset: "tank/media", kind: .group, account: "family", bytes: 0, objects: 5)
+        let list = try XCTUnwrap(try sent("pool.dataset.set_quota")[1] as? [[String: Any]])
+        XCTAssertEqual(list.map { $0["quota_type"] as? String }, ["GROUP", "GROUPOBJ"])
+        XCTAssertEqual(list.map { $0["quota_value"] as? Int }, [0, 5])
+    }
+
+    func testSizeFieldUnits() {
+        XCTAssertEqual(SizeField.unit(for: 2 * 1_099_511_627_776), .tib)
+        XCTAssertEqual(SizeField.unit(for: 1536 * 1_073_741_824), .gib)
+        XCTAssertEqual(SizeField.bytes("1.5", .gib), 1_610_612_736)
+        XCTAssertNil(SizeField.bytes("", .gib))
+        XCTAssertNil(SizeField.bytes("-1", .gib))
+    }
 }

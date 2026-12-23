@@ -63,7 +63,8 @@ private struct ConfirmationSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        // Every consequence must be in view, with the button that accepts them.
+        .presentationDetents(action.requiresName || action.effects.count > 2 ? [.large] : [.medium, .large])
     }
 }
 

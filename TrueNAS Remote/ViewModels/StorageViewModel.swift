@@ -166,24 +166,125 @@ class StorageViewModel {
         await refreshSnapshots(dataset: dataset)
     }
 
-    func deleteSnapshot(_ snap: Snapshot) async {
+    /// Runs an action, then says that it worked or why it did not.
+    @discardableResult
+    func act(_ done: String, _ operation: () async throws -> Void) async -> Bool {
         isActing = true
         defer { isActing = false }
         do {
-            try await network.deleteSnapshot(id: snap.id)
-            Notices.shared.show("Snapshot deleted")
-            snapshots.removeAll { $0.id == snap.id }
-        } catch { errorMessage = error.localizedDescription }
-    }
-
-    func rollbackSnapshot(_ snap: Snapshot) async {
-        isActing = true
-        defer { isActing = false }
-        do {
-            try await network.rollbackSnapshot(id: snap.id)
-            Notices.shared.show("Rolled back to \(snap.name)")
+            try await operation()
+            Notices.shared.show(done)
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
         }
-        catch { errorMessage = error.localizedDescription }
     }
 
+    /// Continues past failures, then reports them together.
+    func deleteSnapshots(_ snaps: [Snapshot]) async {
+        isActing = true
+        defer { isActing = false }
+        var problems: [String] = []
+        for snap in snaps {
+            do {
+                try await network.deleteSnapshot(id: snap.id)
+                snapshots.removeAll { $0.id == snap.id }
+            } catch { problems.append("\(snap.name): \(error.localizedDescription)") }
+        }
+        let deleted = snaps.count - problems.count
+        if deleted > 0 { Notices.shared.show(deleted == 1 ? "Snapshot deleted" : "\(deleted) snapshots deleted") }
+        if !problems.isEmpty { errorMessage = problems.joined(separator: "\n") }
+        await refreshDatasets(force: true)   // for the snapshot count
+    }
+
+    /// Snapshots that must be destroyed to roll back to `snap`.
+    func snapshots(newerThan snap: Snapshot) -> [Snapshot] {
+        snapshots.filter { $0.dataset == snap.dataset && $0.id != snap.id && $0.created >= snap.created }
+    }
+
+    func rollbackSnapshot(_ snap: Snapshot, destroyingNewer: Bool) async {
+        await act("Rolled back to \(snap.name)") {
+            try await network.rollbackSnapshot(id: snap.id, destroyingNewer: destroyingNewer)
+        }
+        await refreshSnapshots(dataset: snap.dataset)
+    }
+
+    func setHold(_ held: Bool, on snap: Snapshot) async {
+        await act(held ? "Snapshot on hold" : "Hold released") {
+            try await network.setHold(held, onSnapshot: snap.id)
+        }
+        await refreshSnapshots(dataset: snap.dataset)
+    }
+
+    func cloneSnapshot(_ snap: Snapshot, to dataset: String) async throws {
+        try await network.cloneSnapshot(id: snap.id, to: dataset)
+        Notices.shared.show("Created \(dataset)")
+        await refreshDatasets(force: true)
+    }
+
+    func renameSnapshot(_ snap: Snapshot, to name: String) async throws {
+        try await network.renameSnapshot(id: snap.id, newID: "\(snap.dataset)@\(name)")
+        Notices.shared.show("Snapshot renamed")
+        await refreshSnapshots(dataset: snap.dataset)
+    }
+
+    // MARK: - Datasets
+
+    func dataset(id: String) -> Dataset? {
+        func find(_ list: [Dataset]) -> Dataset? {
+            for item in list {
+                if item.id == id { return item }
+                if let found = find(item.children) { return found }
+            }
+            return nil
+        }
+        return find(datasets)
+    }
+
+    func createDataset(_ data: [String: Any]) async throws {
+        try await network.createDataset(params: JSONSerialization.data(withJSONObject: [data]))
+        Notices.shared.show("Dataset created")
+        await refreshDatasets(force: true)
+    }
+
+    func updateDataset(_ id: String, _ data: [String: Any]) async throws {
+        try await network.updateDataset(params: JSONSerialization.data(withJSONObject: [id, data] as [Any]))
+        Notices.shared.show("Changes saved")
+        await refreshDatasets(force: true)
+    }
+
+    /// What deleting a dataset would take with it. Says so when that cannot be found out.
+    func deletionEffects(of dataset: Dataset) async -> [String] {
+        func count(_ list: [Dataset]) -> (names: [String], snapshots: Int) {
+            list.reduce(into: ([], 0)) { total, item in
+                let inner = count(item.children)
+                total.0 += [item.id] + inner.names
+                total.1 += item.snapshotCount + inner.snapshots
+            }
+        }
+        let children = count(dataset.children)
+        let snapshots = dataset.snapshotCount + children.snapshots
+        var effects = ["All data in \(dataset.id) is destroyed."]
+        if !children.names.isEmpty {
+            effects.append("Also destroyed: \(children.names.joined(separator: ", "))")
+        }
+        if snapshots > 0 { effects.append("\(snapshots) snapshot\(snapshots == 1 ? " is" : "s are") destroyed.") }
+        switch await attempt({ try await network.datasetAttachments(id: dataset.id) }) {
+        case .success(let uses):
+            effects += uses.isEmpty ? ["No shares or tasks use it."] : ["These are removed too:"] + uses
+        case .failure(let error):
+            effects.append("The shares and tasks that use it could not be listed (\(error.localizedDescription)). They are removed too.")
+        }
+        return effects
+    }
+
+    func deleteDataset(_ dataset: Dataset) async -> Bool {
+        let done = await act("\(dataset.name) deleted") {
+            try await network.deleteDataset(id: dataset.id,
+                                            recursive: !dataset.children.isEmpty || dataset.snapshotCount > 0)
+        }
+        if done { await refreshDatasets(force: true) }
+        return done
+    }
 }

@@ -44,6 +44,20 @@ extension TrueNASNetworkManager {
             let snapshotCount: ZFSCount?
             let comments:     ZFSString?
             let userProperties: UserProperties?
+            let compression: DatasetOption?
+            let sync: DatasetOption?
+            let deduplication: DatasetOption?
+            let readonly: DatasetOption?
+            let atime: DatasetOption?
+            let exec: DatasetOption?
+            let snapdir: DatasetOption?
+            let checksum: DatasetOption?
+            let recordsize: DatasetOption?
+            let quota: DatasetOption?
+            let refquota: DatasetOption?
+            let reservation: DatasetOption?
+            let refreservation: DatasetOption?
+            let volsize: DatasetOption?
         }
 
         // params: [filters, options]. `flat` defaults to true, which would list every
@@ -75,7 +89,12 @@ extension TrueNASNetworkManager {
                 encryption:         enc,
                 snapshotCount:      r.snapshotCount?.count ?? 0,
                 children:           (r.children ?? []).map { convert($0) },
-                comments:           r.userProperties?.comments?.value ?? r.comments?.value ?? ""
+                comments:           r.userProperties?.comments?.value ?? r.comments?.value ?? "",
+                options:            ["compression": r.compression, "sync": r.sync, "deduplication": r.deduplication,
+                                     "readonly": r.readonly, "atime": r.atime, "exec": r.exec,
+                                     "snapdir": r.snapdir, "checksum": r.checksum, "recordsize": r.recordsize,
+                                     "quota": r.quota, "refquota": r.refquota, "reservation": r.reservation,
+                                     "refreservation": r.refreservation, "volsize": r.volsize].compactMapValues { $0 }
             )
         }
         return raws.map { convert($0) }
@@ -102,8 +121,8 @@ extension TrueNASNetworkManager {
         let params = try JSONSerialization.data(withJSONObject: [
             [["dataset", "=", dataset]],
             // Properties and holds are only returned when asked for.
-            ["limit": 200,
-             "extra": ["properties": ["creation", "used", "referenced"], "holds": true]] as [String: Any]
+            // No limit: rolling back must know of every newer snapshot.
+            ["extra": ["properties": ["creation", "used", "referenced"], "holds": true]] as [String: Any]
         ] as [Any])
         let raws = try await call(method: "pool.snapshot.query", params: params, as: [Raw].self)
 
@@ -123,6 +142,7 @@ extension TrueNASNetworkManager {
                 holdCount:       r.holds?.count ?? 0
             )
         }
+        .sorted { $0.created > $1.created }
     }
 
     func createSnapshot(dataset: String, name: String, recursive: Bool = false) async throws {
@@ -137,9 +157,72 @@ extension TrueNASNetworkManager {
         try await call(method: "pool.snapshot.delete", params: params)
     }
 
-    func rollbackSnapshot(id: String) async throws {
+    /// `destroyingNewer` is needed when later snapshots exist; it destroys them.
+    func rollbackSnapshot(id: String, destroyingNewer: Bool) async throws {
+        try await send("pool.snapshot.rollback", [id, ["recursive": destroyingNewer]])
+    }
+
+    func cloneSnapshot(id: String, to dataset: String) async throws {
+        try await send("pool.snapshot.clone", [["snapshot": id, "dataset_dst": dataset]])
+    }
+
+    /// `newID` is the full name, including the dataset. The server insists on `force`,
+    /// because it does not check what uses the snapshot.
+    func renameSnapshot(id: String, newID: String) async throws {
+        try await send("pool.snapshot.rename", [id, ["new_name": newID, "force": true]])
+    }
+
+    func setHold(_ held: Bool, onSnapshot id: String) async throws {
+        try await send(held ? "pool.snapshot.hold" : "pool.snapshot.release", [id])
+    }
+
+    // MARK: - Changing datasets
+    // These take the whole parameter list as JSON, since a dictionary of `Any` cannot cross actors.
+    func createDataset(params: Data) async throws {
+        try await call(method: "pool.dataset.create", params: params)
+    }
+
+    func updateDataset(params: Data) async throws {
+        try await call(method: "pool.dataset.update", params: params)
+    }
+
+    /// Also deletes the shares and tasks that use it.
+    func deleteDataset(id: String, recursive: Bool) async throws {
+        try await send("pool.dataset.delete", [id, ["recursive": recursive]])
+    }
+
+    /// Shares, tasks and services that use a dataset, one line each.
+    func datasetAttachments(id: String) async throws -> [String] {
+        struct Raw: Decodable { let type: String; let attachments: [String] }
         let params = try JSONSerialization.data(withJSONObject: [id])
-        try await call(method: "pool.snapshot.rollback", params: params)
+        return try await call(method: "pool.dataset.attachments", params: params, as: [Raw].self)
+            .map { "\($0.type): \($0.attachments.joined(separator: ", "))" }
+    }
+
+    // MARK: - Quotas
+    func fetchQuotas(dataset: String, kind: AccountQuota.Kind) async throws -> [AccountQuota] {
+        struct Raw: Decodable {
+            let id: Int; let name: String?
+            let usedBytes: Int64?; let quota: Int64?; let objUsed: Int64?; let objQuota: Int64?
+        }
+        let params = try JSONSerialization.data(withJSONObject: [dataset, kind.rawValue])
+        return try await call(method: "pool.dataset.get_quota", params: params, as: [Raw].self).map {
+            AccountQuota(xid: $0.id, name: $0.name, usedBytes: $0.usedBytes ?? 0, quota: $0.quota ?? 0,
+                         objectsUsed: $0.objUsed ?? 0, objectQuota: $0.objQuota ?? 0)
+        }
+    }
+
+    /// Zero removes a limit.
+    func setQuota(dataset: String, kind: AccountQuota.Kind, account: String, bytes: Int64, objects: Int64) async throws {
+        try await send("pool.dataset.set_quota", [dataset, [
+            ["quota_type": kind.rawValue, "id": account, "quota_value": bytes],
+            ["quota_type": kind.rawValue + "OBJ", "id": account, "quota_value": objects],
+        ]])
+    }
+
+    /// Calls a method whose result does not matter.
+    func send(_ method: String, _ params: [Any]) async throws {
+        try await call(method: method, params: try JSONSerialization.data(withJSONObject: params))
     }
 }
 

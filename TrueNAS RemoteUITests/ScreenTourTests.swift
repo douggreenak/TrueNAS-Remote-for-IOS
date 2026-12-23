@@ -210,7 +210,7 @@ final class ScreenTourTests: XCTestCase {
         XCTAssertTrue(dataset.waitForExistence(timeout: 30), app.debugDescription)
         dataset.tap()
         let create = app.buttons["Create Snapshot"].firstMatch
-        XCTAssertTrue(create.waitForExistence(timeout: 30), app.debugDescription)
+        scroll(to: create, in: app)
         create.tap()
         let name = app.textFields["snapshotName"]
         XCTAssertTrue(name.waitForExistence(timeout: 30), app.debugDescription)
@@ -306,11 +306,145 @@ final class ScreenTourTests: XCTestCase {
     }
 
     @MainActor
+    func testDatasetFormsAndSnapshots() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demoMode", "YES"]
+        app.launch()
+        open("Datasets", in: app)
+        let dataset = app.staticTexts["media"].firstMatch
+        XCTAssertTrue(dataset.waitForExistence(timeout: 30), app.debugDescription)
+        dataset.tap()
+        XCTAssertTrue(app.navigationBars["media"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("Dataset", app)
+        scroll(to: app.buttons["Add Dataset Inside"], in: app)
+        app.buttons["Add Dataset Inside"].tap()
+        XCTAssertTrue(app.textFields["datasetName"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("DatasetForm", app)
+        app.buttons["Cancel"].tap()
+
+        scroll(to: app.buttons["Delete"].firstMatch, in: app)
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["SMB Share: media"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.buttons["Delete Dataset"].isEnabled)
+        attach("DeleteDataset", app)
+        app.buttons["Cancel"].tap()
+
+        app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Snapshots'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["auto-2"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Select"].tap()
+        app.staticTexts["auto-2"].tap()
+        app.staticTexts["auto-3"].tap()
+        attach("Snapshots", app)
+        app.buttons["deleteSelected"].tap()
+        let name = app.textFields["confirmName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10), app.debugDescription)
+        attach("DeleteSnapshots", app)
+        name.tap()
+        name.typeText("tank/media")
+        let delete = app.buttons["Delete 2 Snapshots"].firstMatch
+        scroll(to: delete, in: app)
+        delete.tap()
+        // The demo server refuses to delete one of them.
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.alerts.staticTexts["auto-3: Snapshot has dependent clones"].exists, app.debugDescription)
+        app.alerts.buttons["OK"].tap()
+        XCTAssertTrue(app.staticTexts["auto-3"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["auto-2"].exists)
+    }
+
+    // MARK: - Every page, for looking at
+
+    @MainActor
+    func testPagesOfDataSections() {
+        let app = launchDemo()
+        pages("Storage", tabs: ["Pools", "Disks"], details: ["Pools": ["tank"], "Disks": ["sda"]], in: app)
+        pages("Datasets", details: ["": ["media"]], in: app)
+        pages("Shares", tabs: ["SMB", "NFS", "iSCSI"], in: app)
+        pages("Data Protection", tabs: ["Snapshots", "Replication", "Cloud Sync", "Rsync", "Scrub"],
+              details: ["Replication": ["Offsite copy"], "Cloud Sync": ["Photos to cloud"]], in: app)
+    }
+
+    @MainActor
+    func testPagesOfSystemSections() {
+        let app = launchDemo()
+        pages("Network", tabs: ["Interfaces", "Config", "Routes"], details: ["Interfaces": ["enp1s0"]], in: app)
+        pages("Credentials", tabs: ["Users", "Certs"], in: app)
+        pages("Services", in: app)
+        pages("Reporting", in: app)
+        pages("System", tabs: ["Alerts", "Boot Envs", "Audit", "Update"], in: app)
+        pages("App Settings", in: app)
+    }
+
+    @MainActor
+    func testPagesOfWorkloadsAndDashboard() {
+        let app = launchDemo()
+        pages("Dashboard", details: ["": ["CPU", "Memory", "demo-nas"]], in: app)
+        pages("Apps", details: ["": ["jellyfin"]], in: app)
+        pages("Virtual Machines", details: ["": ["homeassistant"]], in: app)
+        pages("Containers", in: app)
+        app.tabBars.buttons["Browse"].tap()
+        sleep(1)
+        attach("P-Browse", app)
+    }
+
+    @MainActor
+    private func launchDemo() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demoMode", "YES"]
+        app.launch()
+        return app
+    }
+
+    /// Captures a section: each tab, what is below the fold, and the named detail pages.
+    @MainActor
+    private func pages(_ screen: String, tabs: [String] = [""], details: [String: [String]] = [:],
+                       in app: XCUIApplication) {
+        open(screen, in: app)
+        for tab in tabs {
+            if !tab.isEmpty { hittable(tab, in: app)?.tap() }
+            sleep(1)
+            let name = "P-\(screen)-\(tab)"
+            attach(name, app)
+            for detail in details[tab] ?? [] {
+                guard let row = hittable(detail, in: app) else { XCTFail("No \(detail) on \(name)"); continue }
+                row.tap()
+                sleep(1)
+                attach("\(name)-\(detail)", app)
+                app.swipeUp()
+                attach("\(name)-\(detail)-below", app)
+                app.navigationBars.buttons.firstMatch.tap()
+                sleep(1)
+            }
+            app.swipeUp()
+            attach("\(name)-below", app)
+            app.swipeDown()
+        }
+    }
+
+    /// Hidden tabs keep their views, so the first match may not be the one on screen.
+    @MainActor
+    private func hittable(_ label: String, in app: XCUIApplication) -> XCUIElement? {
+        let match = NSPredicate(format: "label == %@", label)
+        for query in [app.buttons.matching(match), app.staticTexts.matching(match)] {
+            if let found = query.allElementsBoundByIndex.first(where: { $0.isHittable }) { return found }
+        }
+        return nil
+    }
+
+    @MainActor
     private func attach(_ name: String, _ app: XCUIApplication) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
+    }
+
+    /// Rows below the visible part of a list do not exist until scrolled to.
+    @MainActor
+    private func scroll(to element: XCUIElement, in app: XCUIApplication) {
+        _ = element.waitForExistence(timeout: 5)
+        for _ in 0..<4 where !(element.exists && element.isHittable) { app.swipeUp() }
+        XCTAssertTrue(element.exists, app.debugDescription)
     }
 
     /// At most two taps: a tab, or Browse and a row in it.
