@@ -279,9 +279,9 @@ private struct ACLForm: View {
                     NavigationLink { ACLEntryEditor(entry: $entry, kind: acl.kind) } label: { ACLEntryRow(entry: entry, kind: acl.kind) }
                 }
                 .onDelete { entries.remove(atOffsets: $0) }
-                Menu {
+                RowMenu("Add Entry", systemImage: "plus") {
                     ForEach(newTags, id: \.self) { tag in Button(ACLEntry.title(of: tag)) { entries.append(new(tag)) } }
-                } label: { Label("Add Entry", systemImage: "plus") }
+                }
             } header: { Text("Entries") } footer: { Text("Swipe an entry to remove it. Make sure you keep access for yourself.") }
             ScopeFields(scope: $scope)
         }

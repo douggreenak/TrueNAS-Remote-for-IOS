@@ -78,7 +78,7 @@ struct S3GrantsSection: View {
                 }
             }
             .onDelete { var all = grants; all.remove(atOffsets: $0); draft[key] = .array(all) }
-            Menu("Add", systemImage: "plus") {
+            RowMenu("Add", systemImage: "plus") {
                 Button("Everyone with a key") { add("EVERYONE", nil, "") }
                 Menu("Person") { ForEach(users.filter { !$0.builtIn }) { user in Button(user.username) { add("USER", user.id, user.username) } } }
                 Menu("Group") { ForEach(groups.filter { !$0.builtIn }) { group in Button(group.name) { add("GROUP", group.id, group.name) } } }

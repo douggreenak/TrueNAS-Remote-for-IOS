@@ -537,7 +537,7 @@ private struct IPMIForm: View {
                 NumberSetting(title: "VLAN", key: "vlan", draft: $draft, errors: errors, prompt: "None")
             }
             Section {
-                ValidatedField(key: "password", errors: errors) { SecureField("New password", text: $draft.text("password", emptyAsNull: true)).notSavedByiOS() }
+                ValidatedField(key: "password", errors: errors) { SecretField("New password", text: $draft.text("password", emptyAsNull: true)) }
             } footer: { Text("Leave empty to keep the password. 8 to 16 characters, with three of: capitals, small letters, digits and symbols.") }
         }
     }

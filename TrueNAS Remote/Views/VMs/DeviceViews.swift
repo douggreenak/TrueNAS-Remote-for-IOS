@@ -145,7 +145,7 @@ struct DeviceSection: View {
                     .contextMenu { removal(kind, device) }
                 }
             }
-            Menu("Add Device", systemImage: "plus") {
+            RowMenu("Add Device", systemImage: "plus") {
                 ForEach(owner.kinds) { kind in Button(kind.title, systemImage: kind.icon) { editing = Edited(kind: kind, device: nil) } }
             }
             .requires("\(owner.service).create")
@@ -286,7 +286,7 @@ struct DeviceFields: View {
     }
 
     @ViewBuilder private var display: some View {
-        LabeledContent("Password") { SecureField("Required", text: $attributes.text("password")).notSavedByiOS().multilineTextAlignment(.trailing) }
+        LabeledContent("Password") { SecretField("Required", text: $attributes.text("password")).multilineTextAlignment(.trailing) }
         Picker("Resolution", selection: $attributes.text("resolution")) {
             ForEach(["1920x1200", "1920x1080", "1600x1200", "1600x900", "1400x1050", "1280x1024", "1280x720", "1024x768", "800x600", "640x480"], id: \.self) { Text($0).tag($0) }
         }

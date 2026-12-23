@@ -395,7 +395,7 @@ struct VMWizard: View {
             } header: { Text("Installer") } footer: { Text("Optional. The file must be in a dataset, not directly in a pool.") }
             Section {
                 Toggle("Add a display", isOn: $hasDisplay)
-                if hasDisplay { LabeledContent("Password") { SecureField("Required", text: $password).notSavedByiOS().multilineTextAlignment(.trailing).accessibilityIdentifier("displayPassword") } }
+                if hasDisplay { LabeledContent("Password") { SecretField("Required", text: $password).multilineTextAlignment(.trailing).accessibilityIdentifier("displayPassword") } }
             } header: { Text("Display") } footer: { Text("Opens in a web browser. Needed to install most systems.") }
             Section { Toggle("Start it now", isOn: $starts) }
         }

@@ -48,8 +48,12 @@ struct HealthWidgetView: View {
                                 .foregroundStyle(pool.isHealthy || s.isStale(at: now) ? Color.secondary : .red)
                         }
                         .font(.caption)
-                        ProgressView(value: min(max(pool.usedFraction, 0), 1))
-                            .tint(s.isStale(at: now) ? .gray : pool.usedFraction >= 0.9 ? .orange : .blue)
+                        Capsule().fill(.quaternary).frame(height: 5).overlay(alignment: .leading) {
+                            GeometryReader { area in
+                                Capsule().fill(s.isStale(at: now) ? .gray : pool.usedFraction >= 0.9 ? .orange : .blue)
+                                    .frame(width: area.size.width * min(max(pool.usedFraction, 0), 1))
+                            }
+                        }
                     }
                     .accessibilityElement(children: .combine)
                 }

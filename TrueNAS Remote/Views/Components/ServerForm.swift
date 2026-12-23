@@ -68,6 +68,7 @@ struct ServerForm<Fields: View>: View {
     @Environment(\.dismiss) private var dismiss
     @State private var errors = FormErrors()
     @State private var isSubmitting = false
+    @State private var isClosing = false
 
     var body: some View {
         NavigationStack {
@@ -84,7 +85,7 @@ struct ServerForm<Fields: View>: View {
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { Task { await close() } }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if isSubmitting {
@@ -96,7 +97,14 @@ struct ServerForm<Fields: View>: View {
             }
             .interactiveDismissDisabled(isSubmitting)
         }
+        .environment(\.formIsClosing, isClosing)
         .presentationDetents(isLong ? [.large] : [.medium, .large])
+    }
+
+    private func close() async {
+        isClosing = true
+        try? await Task.sleep(for: .milliseconds(50))   // for `SecretField` to empty itself
+        dismiss()
     }
 
     private func send() async {
@@ -104,15 +112,52 @@ struct ServerForm<Fields: View>: View {
         defer { isSubmitting = false }
         do {
             try await submit()
-            dismiss()
+            await close()
         } catch {
             errors = FormErrors(error, shownFields: shownFields)
         }
     }
 }
 
-extension View {
-    /// For a password that belongs to another system. Without this, iOS offers to save it as the
-    /// password for this app, in a sheet that covers the page.
-    func notSavedByiOS() -> some View { textContentType(.oneTimeCode) }
+/// For a password that belongs to another system.
+///
+/// iOS offers to save what a password field holds when the field goes away, as the password for
+/// this app and in a sheet that covers the page. So the field empties itself just before its form
+/// closes. The value the form sends is not affected.
+struct SecretField: View {
+    let prompt: String
+    @Binding var text: String
+    @Environment(\.formIsClosing) private var isClosing
+
+    init(_ prompt: String, text: Binding<String>) {
+        self.prompt = prompt
+        _text = text
+    }
+
+    var body: some View {
+        SecureField(prompt, text: isClosing ? .constant("") : $text).textContentType(.oneTimeCode)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var formIsClosing = false
+}
+
+/// A menu that is a row of a list. A plain `Menu` answers only to taps on its words.
+struct RowMenu<Content: View>: View {
+    let title: String
+    let systemImage: String
+    @ViewBuilder let content: Content
+
+    init(_ title: String, systemImage: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.systemImage = systemImage
+        self.content = content()
+    }
+
+    var body: some View {
+        Menu { content } label: {
+            Label(title, systemImage: systemImage).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+        }
+    }
 }

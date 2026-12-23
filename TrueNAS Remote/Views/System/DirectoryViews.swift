@@ -371,7 +371,7 @@ private struct DirectoryJoinForm: View {
             if ["KERBEROS_USER", "LDAP_PLAIN"].contains(join.credentialType) {
                 TextField(join.type == .ldap ? "Bind DN" : "Administrator", text: $join.username).autocorrectionDisabled().textInputAutocapitalization(.never)
                     .accessibilityIdentifier("directoryUser")
-                SecureField("Password", text: $join.password).notSavedByiOS().accessibilityIdentifier("directoryPassword")
+                SecretField("Password", text: $join.password).accessibilityIdentifier("directoryPassword")
             }
             if join.credentialType == "LDAP_MTLS" {
                 Picker("Certificate", selection: $join.certificate) {
@@ -433,7 +433,7 @@ private struct DirectoryLeaveForm: View {
             }
             Section {
                 TextField("Administrator", text: $username).autocorrectionDisabled().textInputAutocapitalization(.never)
-                SecureField("Password", text: $password).notSavedByiOS()
+                SecretField("Password", text: $password)
             } footer: { Text("An account that may remove computers from the domain. It is not kept.") }
         }
     }

@@ -364,7 +364,7 @@ struct CertificateForm: View {
     }
 
     private func passphrase(_ errors: FormErrors) -> some View {
-        Section { ValidatedField(key: "passphrase", errors: errors) { SecureField("Passphrase of the key, if it has one", text: $draft.text("passphrase", emptyAsNull: true)).notSavedByiOS() } }
+        Section { ValidatedField(key: "passphrase", errors: errors) { SecretField("Passphrase of the key, if it has one", text: $draft.text("passphrase", emptyAsNull: true)) } }
     }
 }
 
@@ -431,7 +431,7 @@ struct DNSAuthenticatorFields: View {
             ForEach(DNSProvider.all.first { $0.id == id }?.fields ?? [], id: \.key) { field in
                 if field.isNumber { NumberSetting(title: field.title, key: field.key, draft: attributes, errors: errors) }
                 else if field.isSecret {
-                    LabeledContent(field.title) { SecureField(id == "cloudflare" ? "None" : "Required", text: attributes.text(field.key, emptyAsNull: true)).notSavedByiOS().multilineTextAlignment(.trailing) }
+                    LabeledContent(field.title) { SecretField(id == "cloudflare" ? "None" : "Required", text: attributes.text(field.key, emptyAsNull: true)).multilineTextAlignment(.trailing) }
                 } else { TextSetting(title: field.title, key: field.key, draft: attributes, errors: errors, prompt: id == "cloudflare" ? "None" : "Required", emptyAsNull: true) }
             }
         } footer: { if id == "cloudflare" { Text("Enter either a token, or the email and global key.") } }

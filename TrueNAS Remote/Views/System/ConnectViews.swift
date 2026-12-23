@@ -92,7 +92,7 @@ struct TrueCommandForm: View {
             }
             Section {
                 ValidatedField(key: "enabled", errors: errors) { Toggle("Connect to TrueCommand Cloud", isOn: $draft.bool("enabled")) }
-                ValidatedField(key: "api_key", errors: errors) { LabeledContent("API key") { SecureField("16 characters", text: $draft.text("api_key", emptyAsNull: true)).notSavedByiOS().multilineTextAlignment(.trailing) } }
+                ValidatedField(key: "api_key", errors: errors) { LabeledContent("API key") { SecretField("16 characters", text: $draft.text("api_key", emptyAsNull: true)).multilineTextAlignment(.trailing) } }
             } footer: { Text("Lets your TrueCommand account manage this server. The key comes from that account.") }
         }
     }

@@ -1421,7 +1421,7 @@ final class ScreenTourTests: XCTestCase {
         app.buttons["Leave Domain"].tap()
         XCTAssertTrue(app.navigationBars["Leave Domain"].waitForExistence(timeout: 10), app.debugDescription)
         attach("DirectoryLeave", app)
-        app.buttons["Sheet Grabber"].tap()   // Cancel cannot be tapped at half height
+        sleep(2)   // long enough for iOS to offer to save the password, which would cover the page
         app.navigationBars["Leave Domain"].buttons["Cancel"].tap()
         XCTAssertTrue(app.navigationBars["Leave Domain"].waitForNonExistence(timeout: 10))
         app.buttons["Realms"].tap()
@@ -1600,7 +1600,7 @@ final class ScreenTourTests: XCTestCase {
 
     /// Hidden tabs keep their views, so the first match may not be the one on screen.
     @MainActor
-    private func hittable(_ label: String, in app: XCUIApplication) -> XCUIElement? {
+    private func hittable(_ label: String, in app: XCUIApplication, scrolls: Int = 3) -> XCUIElement? {
         let match = NSPredicate(format: "label == %@", label)
         for query in [app.buttons.matching(match), app.staticTexts.matching(match)] {
             // Asking whether something off screen can be tapped fails the test.
@@ -1608,7 +1608,13 @@ final class ScreenTourTests: XCTestCase {
             let shown = query.allElementsBoundByIndex.filter { !$0.frame.isEmpty && screen.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
             if let found = shown.first(where: { $0.isHittable }) { return found }
         }
-        return nil
+        // It may be further along in the row of tabs.
+        let screen = app.frame
+        guard scrolls > 0, let hidden = app.buttons.matching(match).allElementsBoundByIndex.map(\.frame).first(where: { !$0.isEmpty && $0.midX > screen.maxX && $0.maxY < 200 }) else { return nil }
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: screen.maxX - 60, dy: hidden.midY))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -220, dy: 0)))
+        sleep(1)
+        return hittable(label, in: app, scrolls: scrolls - 1)
     }
 
     @MainActor

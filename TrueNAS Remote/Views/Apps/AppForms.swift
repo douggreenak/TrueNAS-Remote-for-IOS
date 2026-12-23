@@ -57,7 +57,7 @@ private struct AppQuestionField: View {
                     .autocorrectionDisabled().textInputAutocapitalization(.never)
             case "list":     Text(question.title)
             default:
-                if schema.private == true { LabeledContent(question.title) { SecureField(prompt, text: $answers.text(key)).notSavedByiOS().multilineTextAlignment(.trailing) } }
+                if schema.private == true { LabeledContent(question.title) { SecretField(prompt, text: $answers.text(key)).multilineTextAlignment(.trailing) } }
                 else { TextSetting(title: question.title, key: key, draft: $answers, errors: FormErrors(), prompt: prompt) }
             }
         }
