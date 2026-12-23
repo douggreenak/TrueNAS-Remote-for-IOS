@@ -264,9 +264,9 @@ struct ReportingChartCard: View {
     // Format value with unit for display
     private func formatValue(_ v: Double) -> String {
         // Use fewer decimal places for large numbers
-        if abs(v) >= 100 { return String(format: "%.0f\(unit)", v) }
-        if abs(v) >= 10  { return String(format: "%.1f\(unit)", v) }
-        return String(format: "%.2f\(unit)", v)
+        if abs(v) >= 100 { return String(format: "%.0f", v) + unit }
+        if abs(v) >= 10  { return String(format: "%.1f", v) + unit }
+        return String(format: "%.2f", v) + unit
     }
 }
 

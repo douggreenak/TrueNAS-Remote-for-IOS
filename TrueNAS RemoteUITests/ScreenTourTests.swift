@@ -612,6 +612,57 @@ final class ScreenTourTests: XCTestCase {
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 10), app.debugDescription)
     }
 
+    @MainActor
+    func testSMBShares() {
+        let app = launchDemo()
+        open("Shares", in: app)
+        app.buttons["Manage SMB"].tap()
+        app.buttons["Add Share"].tap()
+        let form = app.navigationBars["New SMB Share"]
+        XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(form.buttons["Create"].isEnabled)
+        app.buttons["Browse"].tap()
+        for folder in ["tank", "media"] {
+            XCTAssertTrue(app.buttons[folder].waitForExistence(timeout: 10), app.debugDescription)
+            app.buttons[folder].tap()
+        }
+        XCTAssertTrue(app.buttons["films"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("FolderPicker", app)
+        app.buttons["Choose"].tap()
+        sleep(1)
+        XCTAssertEqual(app.textFields["shareName"].value as? String, "media")
+        form.buttons["Create"].tap()
+        XCTAssertTrue(app.staticTexts["error.name"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("SMBForm", app)
+        form.buttons["Cancel"].tap()
+        XCTAssertTrue(form.waitForNonExistence(timeout: 10))
+        sleep(1)
+
+        app.buttons["Manage SMB"].tap()
+        app.buttons["SMB Settings"].tap()
+        XCTAssertTrue(app.staticTexts["Workgroup"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("SMBSettings", app)
+        app.navigationBars["SMB Settings"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["SMB Settings"].waitForNonExistence(timeout: 10))
+        sleep(1)
+
+        app.buttons["Manage SMB"].tap()
+        app.buttons["Connected People"].tap()
+        XCTAssertTrue(app.staticTexts["alex"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("SMBSessions", app)
+        app.navigationBars["SMB Sessions"].buttons.firstMatch.tap()
+
+        app.staticTexts["media"].tap()
+        let access = app.buttons["Share Access"]
+        XCTAssertTrue(access.waitForExistence(timeout: 10), app.debugDescription)
+        attach("SMBShare", app)
+        access.tap()
+        XCTAssertTrue(app.staticTexts["alex"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("SMBAccess", app)
+        app.navigationBars["Share Access"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Share Access"].waitForNonExistence(timeout: 10))
+    }
+
     // MARK: - Every page, for looking at
 
     @MainActor

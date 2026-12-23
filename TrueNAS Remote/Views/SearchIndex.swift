@@ -16,7 +16,7 @@ struct SearchEntry: Identifiable, Hashable {
         .init(title: "Pools", section: .storage, tab: 0, keywords: "zfs vdev raid scrub capacity"),
         .init(title: "Disks", section: .storage, tab: 1, keywords: "drives hdd ssd nvme smart temperature serial wipe erase standby spin down"),
         .init(title: "Datasets", section: .datasets, keywords: "zvol snapshots quota encryption folders"),
-        .init(title: "SMB Shares", section: .shares, tab: 0, keywords: "windows cifs samba"),
+        .init(title: "SMB Shares", section: .shares, tab: 0, keywords: "windows cifs samba time machine sessions connected workgroup netbios"),
         .init(title: "NFS Exports", section: .shares, tab: 1, keywords: "unix linux shares"),
         .init(title: "iSCSI", section: .shares, tab: 2, keywords: "targets extents block shares"),
         .init(title: "Snapshot Tasks", section: .dataProtection, tab: 0, keywords: "periodic schedule backup"),

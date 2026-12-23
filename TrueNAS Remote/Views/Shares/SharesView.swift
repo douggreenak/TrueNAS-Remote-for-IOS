@@ -5,6 +5,9 @@ struct SharesView: View {
     /// Which of `tabs` to offer.
     let shown: [Int]
     @State private var pending: PendingAction?
+    @State private var isAdding = false
+    @State private var isConfiguring = false
+    @State private var showsSessions = false
     @Environment(SharesViewModel.self)   private var vm
     @Environment(SettingsViewModel.self) private var settings
     @Environment(\.isCompactMode)        private var isCompactMode
@@ -55,8 +58,20 @@ struct SharesView: View {
                 ToolbarItem(placement: .primaryAction) {
                     if vm.isLoading { ProgressView().controlSize(.small) }
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    if segment == 0 {
+                        Menu("Manage SMB", systemImage: "ellipsis") {
+                            Button("Add Share", systemImage: "plus") { isAdding = true }.requires("sharing.smb.create")
+                            Button("Connected People", systemImage: "person.2") { showsSessions = true }
+                            Button("SMB Settings", systemImage: "gearshape") { isConfiguring = true }.requires("smb.update")
+                        }
+                    }
+                }
             }
             .task { await vm.refresh() }
+            .sheet(isPresented: $isAdding) { SMBShareForm(share: nil, vm: vm) }
+            .sheet(isPresented: $isConfiguring) { SMBServiceForm() }
+            .navigationDestination(isPresented: $showsSessions) { SMBSessionsView() }
             .errorAlert(Bindable(vm).errorMessage)
     }
 
@@ -82,6 +97,7 @@ struct SharesView: View {
                  sorts: [.text("Name") { $0.name },
                          .text("Path") { $0.path }],
                  refresh: { await vm.refresh(force: true) }) { share in
+            NavigationLink { SMBShareDetailView(id: share.id) } label: {
             SMBShareRow(share: share,
                         isToggling: vm.togglingShareIDs.contains(share.id)) {
                 Haptics.impact(.light)
@@ -95,7 +111,7 @@ struct SharesView: View {
                     Task { await vm.toggleSMB(share: share) }
                 }
             }
-            .requires("sharing.smb.update")
+            }
         }
     }
 
@@ -174,6 +190,7 @@ private struct SMBShareRow: View {
             } else {
                 Toggle("Enable \(share.name)", isOn: .init(get: { share.enabled }, set: { _ in onToggle() }))
                     .labelsHidden()
+                    .requires("sharing.smb.update")
             }
         }
         .padding(.vertical, isCompactMode ? 0 : 4)

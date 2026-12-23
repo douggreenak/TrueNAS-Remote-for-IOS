@@ -47,12 +47,25 @@ class SharesViewModel {
             try await network.toggleSMBShare(id: share.id, enabled: !share.enabled)
             Notices.shared.show("\(share.name) \(share.enabled ? "disabled" : "enabled")")
             if let i = smbShares.firstIndex(where: { $0.id == share.id }) {
-                smbShares[i] = SMBShare(id: share.id, name: share.name, path: share.path,
-                                        enabled: !share.enabled, comment: share.comment,
-                                        readOnly: share.readOnly, browsable: share.browsable,
-                                        guestOk: share.guestOk)
+                smbShares[i].settings["enabled"] = .bool(!share.enabled)
             }
         } catch { errorMessage = error.localizedDescription }
     }
 
+    /// Creates something, or changes the one with `id`. `service` is such as "sharing.smb".
+    /// Throws so that the form can show what was wrong and stay open.
+    func save(_ service: String, id: Int?, _ changes: Draft) async throws {
+        if let id { try await network.update("\(service).update", id: id, changes) }
+        else { try await network.create("\(service).create", changes) }
+        Notices.shared.show(id == nil ? "Created" : "Changes saved")
+        await refresh(force: true)
+    }
+
+    func delete(_ method: String, id: Int, done: String) async {
+        do {
+            try await network.remove(method, id: id)
+            Notices.shared.show(done)
+        } catch { errorMessage = error.localizedDescription }
+        await refresh(force: true)
+    }
 }

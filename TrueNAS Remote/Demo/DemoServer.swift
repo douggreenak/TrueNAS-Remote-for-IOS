@@ -113,6 +113,9 @@ nonisolated enum DemoServer {
            text.contains("@") {
             throw NetworkError.invalid([FieldError(field: "name", message: "Invalid snapshot name")])
         }
+        if method == "sharing.smb.create", (firstArgument(params) as? [String: Any])?["name"] as? String == "media" {
+            throw NetworkError.invalid([FieldError(field: "name", message: "Share with this name already exists.")])
+        }
         if method == "disk.unlock_sed", (firstArgument(params) as? [String: Any])?["password"] == nil {
             throw NetworkError.invalid([FieldError(field: "password", message: "Please specify a password to be used for unlocking SED disk")])
         }
@@ -294,8 +297,25 @@ nonisolated enum DemoServer {
             return [["id": 1, "destination": "198.51.100.0/24", "gateway": "192.0.2.254", "description": "Lab network"]]
 
         case "sharing.smb.query":
-            return [["id": 1, "name": "media", "path": "/mnt/tank/media", "enabled": true, "comment": "Films and music", "readonly": true],
-                    ["id": 2, "name": "private", "path": "/mnt/tank/private", "enabled": false, "comment": ""]]
+            return [smbShare(1, "media", comment: "Films and music", readOnly: true),
+                    smbShare(2, "private", enabled: false)]
+        case "sharing.smb.getacl":
+            return ["share_name": "media", "share_acl": [
+                ["ae_who_sid": "S-1-1-0", "ae_who_id": NSNull(), "ae_who_str": "everyone@", "ae_perm": "READ", "ae_type": "ALLOWED"] as [String: Any],
+                ["ae_who_sid": "S-1-5-21-1-2-3-3000", "ae_who_id": ["id_type": "USER", "id": 3000] as [String: Any], "ae_who_str": "alex",
+                 "ae_perm": "FULL", "ae_type": "ALLOWED"] as [String: Any]]] as [String: Any]
+        case "smb.config":
+            return ["id": 1, "netbiosname": "DEMO-NAS", "netbiosalias": [String](), "workgroup": "WORKGROUP", "description": "Demo server",
+                    "minimum_protocol": "SMB2", "localmaster": true, "aapl_extensions": true, "admin_group": NSNull(), "guest": "nobody",
+                    "ntlmv1_auth": false, "multichannel": false, "encryption": "DEFAULT", "bindip": [String]()] as [String: Any]
+        case "smb.bindip_choices": return ["192.0.2.10": "192.0.2.10"]
+        case "smb.status":
+            let connection: [String: Any] = ["service": "media", "session_id": "1001"]
+            return [["session_id": "1001", "username": "alex", "hostname": "192.0.2.50", "remote_machine": "192.0.2.50",
+                     "session_dialect": "SMB3_11", "encryption": ["cipher": "", "degree": "none"], "share_connections": [connection]] as [String: Any]]
+        case "filesystem.listdir":
+            let folders = ["/mnt": ["backup-pool", "tank"], "/mnt/tank": ["media", "private"], "/mnt/tank/media": ["films", "music"]]
+            return (folders[firstArgument(params) as? String ?? ""] ?? []).map { ["name": $0, "type": "DIRECTORY"] }
         case "sharing.nfs.query":
             return [["id": 1, "path": "/mnt/tank/media", "enabled": true, "comment": "", "networks": ["192.0.2.0/24"], "hosts": []]]
         case "iscsi.target.query":
@@ -526,6 +546,14 @@ nonisolated enum DemoServer {
          "user_properties": ["comments": ["value": "Demo dataset"]],
          "tier": pool == "tank" ? ["tier_type": "REGULAR", "tier_job": NSNull()] as [String: Any] as Any : NSNull(),
          "snapshot_count": 3, "children": children]
+    }
+
+    private static func smbShare(_ id: Int, _ name: String, enabled: Bool = true, comment: String = "", readOnly: Bool = false) -> [String: Any] {
+        let options: [String: Any] = ["purpose": "DEFAULT_SHARE", "aapl_name_mangling": false, "hostsallow": [String](), "hostsdeny": [String]()]
+        let audit: [String: Any] = ["enable": false, "watch_list": [String](), "ignore_list": [String]()]
+        return ["id": id, "purpose": "DEFAULT_SHARE", "name": name, "path": "/mnt/tank/\(name)", "enabled": enabled, "comment": comment,
+                "readonly": readOnly, "browsable": true, "access_based_share_enumeration": false, "locked": false,
+                "audit": audit, "options": options]
     }
 
     private static func interface(_ name: String, up: Bool, address: String?) -> [String: Any] {

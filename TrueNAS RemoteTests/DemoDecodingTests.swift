@@ -904,6 +904,68 @@ final class DemoDecodingTests: XCTestCase {
                        [["dataset_name": "tank/media", "tier_type": "PERFORMANCE", "move_existing_data": true] as [String: Any]] as NSArray)
     }
 
+    func testDraftSendsOnlyChanges() throws {
+        let json = Data(#"{"some_key":{"inner_key":[1,2.5,"a",true,null]},"count":3,"on":false}"#.utf8)
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase   // as the app decodes
+        let old = try decoder.decode(Draft.self, from: json)
+        XCTAssertEqual(old["some_key"].object?["inner_key"], .array([.int(1), .double(2.5), .string("a"), .bool(true), .null]))
+        XCTAssertEqual(old["count"], .int(3))
+        XCTAssertEqual(old["on"], .bool(false))
+        var new = old
+        XCTAssertTrue(new.changes(from: old).isEmpty)
+        new["on"] = .bool(true)
+        XCTAssertEqual(new.changes(from: old), Draft(["on": .bool(true)]))
+    }
+
+    func testSMBShareChanges() async throws {
+        let shares = try await network.fetchSMBShares()
+        let old = try XCTUnwrap(shares.first).settings
+        var new = old
+        new["comment"] = .string("Hello")
+        XCTAssertEqual(SMBShare.changes(to: new, from: old), Draft(["comment": .string("Hello")]))
+
+        // The options are replaced as a whole, so the ones left alone must be sent too.
+        new = old
+        var options = try XCTUnwrap(new["options"].object)
+        options["aapl_name_mangling"] = .bool(true)
+        new["options"] = .object(options)
+        let sent = SMBShare.changes(to: new, from: old)
+        XCTAssertEqual(Set(sent.values.keys), ["options", "purpose"])
+        XCTAssertEqual(sent["options"].object?["hostsallow"], .array([]))
+        XCTAssertEqual(sent["options"].object?["purpose"], .string("DEFAULT_SHARE"))
+
+        // Options of the old purpose must not go along, nor those left empty.
+        new["purpose"] = .string("TIME_LOCKED_SHARE")
+        new["options"] = .object(["grace_period": .null])
+        XCTAssertEqual(SMBShare.changes(to: new, from: old)["options"], .object(["purpose": .string("TIME_LOCKED_SHARE")]))
+    }
+
+    func testSMBAccessAndSessions() async throws {
+        var entries = try await network.fetchSMBAccess(share: "media")
+        XCTAssertEqual(entries.map(\.name), ["Everyone", "alex"])
+        XCTAssertEqual(entries.map(\.level), [.read, .full])
+        entries.append(SMBAccess(SMBAccount(name: "family", number: 3000, isGroup: true)))
+        try await network.setSMBAccess(share: "media", entries)
+        let call = try XCTUnwrap(try sent("sharing.smb.setacl").first as? [String: Any])
+        XCTAssertEqual(call["share_acl"] as? NSArray, [
+            ["ae_who_sid": "S-1-1-0", "ae_perm": "READ", "ae_type": "ALLOWED"],
+            ["ae_who_sid": "S-1-5-21-1-2-3-3000", "ae_perm": "FULL", "ae_type": "ALLOWED"],
+            ["ae_who_id": ["id_type": "GROUP", "id": 3000] as [String: Any], "ae_perm": "CHANGE", "ae_type": "ALLOWED"] as [String: Any]] as NSArray)
+        // A level this app cannot express must not be dropped silently.
+        entries[0].level = nil
+        do {
+            try await network.setSMBAccess(share: "media", entries)
+            XCTFail("Expected an error")
+        } catch {}
+
+        let sessions = try await network.fetchSMBSessions()
+        XCTAssertEqual(sessions.first?.user, "alex")
+        XCTAssertEqual(sessions.first?.dialect, "SMB 3.11")
+        XCTAssertEqual(sessions.first?.isEncrypted, false)
+        XCTAssertEqual(sessions.first?.shares, ["media"])
+    }
+
     func testNetworkRatesAreInBits() {
         XCTAssertEqual(NetworkInterface.rate(5_250_000), "42 Mb/s")
         XCTAssertEqual(NetworkInterface.rate(1_250_000_000), "10.0 Gb/s")
