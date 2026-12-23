@@ -18,6 +18,11 @@ final class AccountAccess {
 
     /// Checked against the 25.10 and 27.0 middleware source. Older releases lack
     /// methods the app relies on, or take them differently.
+    /// Whether the server is at least TrueNAS `major`. False while its version is unknown.
+    func isAtLeast(_ major: Int) -> Bool {
+        version.split(whereSeparator: { !$0.isNumber }).first.flatMap { Int($0) }.map { $0 >= major } ?? false
+    }
+
     nonisolated static func isSupported(version: String) -> Bool {
         let parts = version.split(whereSeparator: { !$0.isNumber }).prefix(2).compactMap { Int($0) }
         guard parts.count == 2 else { return true }     // unknown: say nothing
@@ -57,17 +62,20 @@ final class AccountAccess {
         case "vm.start":                  return ["VM_WRITE"]
         case "sharing.smb.update":        return ["SHARING_SMB_WRITE"]
         case "pool.export", "pool.import_pool", "pool.replace", "pool.offline", "pool.online", "pool.detach",
-             "pool.attach", "pool.remove", "pool.expand", "pool.upgrade", "pool.update", "pool.create",
+             "pool.attach", "pool.remove", "pool.expand", "pool.upgrade", "pool.update", "pool.create", "pool.reimport",
+             "pool.prefetch",
              "pool.scrub.scrub",
              "pool.resilver.update":      return ["POOL_WRITE"]
         case "pool.scrub.create", "pool.scrub.update",
              "pool.scrub.delete":         return ["POOL_SCRUB_WRITE"]
         case "filesystem.setacl",
              "filesystem.setperm":        return ["FILESYSTEM_ATTRS_WRITE"]
-        case "disk.update", "disk.wipe":  return ["DISK_WRITE"]
+        case "disk.update", "disk.wipe", "disk.setup_sed", "disk.unlock_sed",
+             "disk.reset_sed":            return ["DISK_WRITE"]
         case "pool.dataset.create", "pool.dataset.update", "pool.dataset.set_quota",
              "pool.dataset.lock", "pool.dataset.unlock", "pool.dataset.change_key",
-             "pool.dataset.export_key", "pool.dataset.inherit_parent_encryption_properties":
+             "pool.dataset.export_key", "zfs.tier.dataset_set_tier", "zfs.tier.rewrite_job_cancel",
+             "pool.dataset.inherit_parent_encryption_properties":
                                           return ["DATASET_WRITE"]
         case "pool.dataset.delete":       return ["DATASET_DELETE"]
         case "pool.snapshot.clone":       return ["SNAPSHOT_WRITE", "DATASET_WRITE"]

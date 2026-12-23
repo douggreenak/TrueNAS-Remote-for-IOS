@@ -60,6 +60,8 @@ nonisolated struct DiskSettings: Equatable, Sendable {
     /// Minutes, or "ALWAYS ON".
     var standby: String
     var powerManagement: String
+    /// The drive can encrypt itself.
+    var isSelfEncrypting = false
 
     static let standbyChoices = ["ALWAYS ON", "5", "10", "20", "30", "60", "120", "180", "240", "300", "330"]
     static let powerChoices = ["DISABLED", "1", "64", "127", "128", "192", "254"]
@@ -89,6 +91,28 @@ nonisolated struct DiskSettings: Equatable, Sendable {
         if standby != old.standby { data["hddstandby"] = standby }
         if powerManagement != old.powerManagement { data["advpowermgmt"] = powerManagement }
         return data
+    }
+}
+
+/// State of a self-encrypting drive.
+nonisolated enum DriveLock: Equatable, Sendable {
+    case notSetUp, locked, unlocked, other(String)
+
+    init(_ status: String) {
+        self = switch status {
+        case "UNINITIALIZED": .notSetUp
+        case "LOCKED":        .locked
+        case "UNLOCKED":      .unlocked
+        default:              .other(status)
+        }
+    }
+    var title: String {
+        switch self {
+        case .notSetUp:  "Not set up"
+        case .locked:    "Locked"
+        case .unlocked:  "Unlocked"
+        case .other(let status): status.replacingOccurrences(of: "_", with: " ").capitalized
+        }
     }
 }
 

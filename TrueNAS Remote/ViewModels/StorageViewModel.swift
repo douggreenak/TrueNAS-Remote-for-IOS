@@ -219,12 +219,34 @@ class StorageViewModel {
         await refresh(force: true)
     }
 
-    /// Asks the server afresh first, since a disk may have joined a pool since the list loaded.
-    /// Returns the job.
-    func startWipe(_ disk: Disk, mode: WipeMode) async throws -> Int {
+    private func requireUnused(_ disk: Disk) async throws {
         guard try await network.isDiskUnused(disk.id) else {
             throw NetworkError.rpcError(-32001, "\(disk.id) belongs to a pool, so it was not wiped.")
         }
+    }
+
+    func resetDrive(_ disk: Disk, psid: String) async throws {
+        try await requireUnused(disk)
+        try await network.resetDrive(name: disk.id, psid: psid)
+        Notices.shared.show("\(disk.id) was reset")
+        await refresh(force: true)
+    }
+
+    func setTier(_ dataset: Dataset, _ kind: DatasetTier.Kind, moveExisting: Bool) async throws {
+        try await network.setTier(dataset: dataset.id, kind, moveExisting: moveExisting)
+        Notices.shared.show(moveExisting ? "Moving the data to the \(kind.title) tier" : "New data goes to the \(kind.title) tier")
+        await refreshDatasets(force: true)
+    }
+
+    func cancelTierMove(_ id: String) async {
+        await act("Move stopped") { try await network.cancelTierMove(id) }
+        await refreshDatasets(force: true)
+    }
+
+    /// Asks the server afresh first, since a disk may have joined a pool since the list loaded.
+    /// Returns the job.
+    func startWipe(_ disk: Disk, mode: WipeMode) async throws -> Int {
+        try await requireUnused(disk)
         return try await network.wipeDisk(name: disk.id, mode: mode)
     }
 

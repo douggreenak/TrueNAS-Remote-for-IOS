@@ -86,6 +86,8 @@ struct Dataset: Identifiable {
     var comments: String
     /// Settings by the server's name for them, such as "compression".
     var options: [String: DatasetOption] = [:]
+    /// `nil` unless the server and the pool support tiers.
+    var tier: DatasetTier?
 
     var formattedUsed:      String { fmt(usedBytes) }
     var formattedAvailable: String { fmt(availableBytes) }
@@ -97,6 +99,23 @@ struct Dataset: Identifiable {
     var isEncryptionRoot: Bool { encryptionRoot == id }
 
     var depth: Int { id.components(separatedBy: "/").count - 1 }
+}
+
+// MARK: - Tier
+/// Whether new files go to the pool's disks or to its fast metadata devices.
+nonisolated struct DatasetTier: Decodable, Equatable, Sendable {
+    enum Kind: String, Decodable, CaseIterable, Identifiable, Sendable {
+        case regular = "REGULAR", performance = "PERFORMANCE"
+        var id: String { rawValue }
+        var title: String { rawValue.capitalized }
+    }
+    struct Move: Decodable, Equatable, Sendable {
+        let tierJobId: String
+        let status: String
+        var isActive: Bool { status == "RUNNING" || status == "QUEUED" }
+    }
+    let tierType: Kind
+    let tierJob: Move?
 }
 
 // MARK: - Settings

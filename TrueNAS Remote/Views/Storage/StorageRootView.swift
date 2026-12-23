@@ -397,6 +397,8 @@ struct DiskDetailView: View {
     @Environment(StorageViewModel.self) private var vm
     @State private var editing: DiskSettings?
     @State private var isWiping = false
+    @State private var lock: DriveLock?
+    @State private var driveAction: DriveForm.Action?
 
     init(disk: Disk) { opened = disk }
 
@@ -423,6 +425,17 @@ struct DiskDetailView: View {
                 Section("Power") {
                     LabeledContent("Spin down after", value: DiskSettings.standbyTitle(settings.standby))
                     LabeledContent("Power management", value: settings.powerManagement == "DISABLED" ? "Off" : settings.powerManagement)
+                }
+            }
+
+            if let lock {
+                Section("Drive Encryption") {
+                    LabeledContent("Status", value: lock.title)
+                    if lock == .locked { Button("Unlock", systemImage: "lock.open") { driveAction = .unlock }.requires("disk.unlock_sed") }
+                    if lock == .notSetUp { Button("Set Up", systemImage: "lock.badge.clock") { driveAction = .setUp }.requires("disk.setup_sed") }
+                    if lock != .notSetUp, disk.poolName == nil {
+                        Button("Factory Reset", systemImage: "eraser", role: .destructive) { driveAction = .reset }.requires("disk.reset_sed")
+                    }
                 }
             }
 
@@ -506,16 +519,76 @@ struct DiskDetailView: View {
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
         .accessNotice("disk.update")
+        .task(id: disk.settings?.isSelfEncrypting) { await loadLock() }
+        .sheet(item: $driveAction, onDismiss: { Task { await loadLock() } }) { DriveForm(action: $0, disk: disk, vm: vm) }
         .sheet(isPresented: $isWiping) { WipeForm(disk: disk, vm: vm) }
         .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
             if let editing { DiskForm(name: disk.id, settings: editing, vm: vm) }
         }
         .errorAlert(Bindable(vm).errorMessage)
     }
+    private func loadLock() async {
+        guard disk.settings?.isSelfEncrypting == true else { return }
+        lock = try? await TrueNASNetworkManager.shared.driveLock(name: disk.id)
+    }
+
     private func formatBytes(_ b: Int64) -> String {
         let tb = Double(b) / 1e12; let gb = Double(b) / 1e9
         if tb >= 1 { return String(format: "%.2f TB", tb) }
         return String(format: "%.1f GB", gb)
+    }
+}
+
+/// Sets up, unlocks or resets a self-encrypting drive.
+private struct DriveForm: View {
+    enum Action: String, Identifiable { case setUp = "Set Up", unlock = "Unlock", reset = "Reset"; var id: String { rawValue } }
+    let action: Action
+    let disk: Disk
+    let vm: StorageViewModel
+    @State private var password = ""
+    @State private var repeated = ""
+    @State private var psid = ""
+
+    private var canSubmit: Bool {
+        switch action {
+        case .setUp:  password == repeated
+        case .unlock: true
+        case .reset:  !psid.trimmingCharacters(in: .whitespaces).isEmpty
+        }
+    }
+
+    var body: some View {
+        ServerForm(title: "\(action.rawValue) \(disk.id)", submitLabel: action.rawValue, shownFields: ["password", "psid"], canSubmit: canSubmit) {
+            let network = TrueNASNetworkManager.shared
+            let password = password.isEmpty ? nil : password
+            switch action {
+            case .setUp:  try await network.setUpDrive(name: disk.id, password: password); Notices.shared.show("\(disk.id) is set up")
+            case .unlock: try await network.unlockDrive(name: disk.id, password: password); Notices.shared.show("\(disk.id) unlocked")
+            case .reset:  try await vm.resetDrive(disk, psid: psid.trimmingCharacters(in: .whitespaces))
+            }
+        } fields: { errors in
+            if action == .reset {
+                Section {
+                    ValidatedField(key: "psid", errors: errors) {
+                        TextField("PSID", text: $psid)
+                            .font(.body.monospaced())
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.characters)
+                    }
+                } footer: { Text("The PSID is printed on the drive\u{2019}s label. **Everything on the drive is lost**, and its password is removed.") }
+            } else {
+                Section {
+                    ValidatedField(key: "password", errors: errors) {
+                        SecureField("Password (optional)", text: $password).textContentType(action == .setUp ? .newPassword : .password)
+                    }
+                    if action == .setUp { SecureField("Repeat it", text: $repeated).textContentType(.newPassword) }
+                } footer: {
+                    Text(action == .setUp
+                         ? "Leave it empty to use the server\u{2019}s password for such drives. A drive whose password is lost can only be reset, which erases it."
+                         : "Leave it empty to use the password the server has saved.")
+                }
+            }
+        }
     }
 }
 
@@ -644,6 +717,7 @@ struct DatasetDetailView: View {
     }
 
     private var dataset: Dataset { vm.dataset(id: opened.id) ?? opened }
+    @State private var isChangingTier = false
     @State private var showSnapshot = false
     @State private var pending: PendingAction?
 
@@ -676,6 +750,18 @@ struct DatasetDetailView: View {
                         Label("User and Group Quotas", systemImage: "chart.pie")
                     }
                 }
+                if let tier = dataset.tier {
+                    Button { isChangingTier = true } label: {
+                        LabeledContent { Text(tier.tierType.title) } label: { Label("Storage Tier", systemImage: "speedometer") }
+                    }
+                    .disabled(tier.tierJob?.isActive == true)
+                    .requires("zfs.tier.dataset_set_tier")
+                    if let move = tier.tierJob, move.isActive {
+                        LabeledContent("Moving data", value: move.status == "QUEUED" ? "Waiting" : "Running")
+                        Button("Stop Moving", systemImage: "stop", role: .destructive) { Task { await vm.cancelTierMove(move.tierJobId) } }
+                            .requires("zfs.tier.rewrite_job_cancel")
+                    }
+                }
             }
 
             Section("Actions") {
@@ -704,6 +790,9 @@ struct DatasetDetailView: View {
         .sheet(isPresented: Binding(get: { form != nil }, set: { if !$0 { form = nil } })) {
             if let form { DatasetForm(mode: form, vm: vm) }
         }
+        .sheet(isPresented: $isChangingTier) {
+            if let tier = dataset.tier { TierForm(dataset: dataset, current: tier.tierType, vm: vm) }
+        }
         .sheet(isPresented: $showSnapshot) {
             CreateSnapshotForm(dataset: dataset.id, vm: vm)
         }
@@ -723,6 +812,34 @@ struct DatasetDetailView: View {
 
     private func formatBytes(_ b: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: b, countStyle: .binary)
+    }
+}
+
+private struct TierForm: View {
+    let dataset: Dataset
+    let current: DatasetTier.Kind
+    let vm: StorageViewModel
+    @State private var kind: DatasetTier.Kind
+    @State private var movesExisting = false
+
+    init(dataset: Dataset, current: DatasetTier.Kind, vm: StorageViewModel) {
+        self.dataset = dataset
+        self.current = current
+        self.vm = vm
+        _kind = State(initialValue: current)
+    }
+
+    var body: some View {
+        ServerForm(title: "Storage Tier", submitLabel: "Save", shownFields: [], canSubmit: kind != current || movesExisting) {
+            try await vm.setTier(dataset, kind, moveExisting: movesExisting)
+        } fields: { _ in
+            Section {
+                Picker("Tier", selection: $kind) { ForEach(DatasetTier.Kind.allCases) { Text($0.title).tag($0) } }
+            } footer: { Text("Performance keeps files on the pool\u{2019}s fast metadata devices, Regular on its data disks.") }
+            Section {
+                Toggle("Move existing data too", isOn: $movesExisting)
+            } footer: { Text(movesExisting ? "Every file is rewritten in the background, which can take hours." : "Only files written from now on go to the chosen tier.") }
+        }
     }
 }
 
