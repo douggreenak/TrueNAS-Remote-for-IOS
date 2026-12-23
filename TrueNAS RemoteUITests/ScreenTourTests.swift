@@ -130,6 +130,31 @@ final class ScreenTourTests: XCTestCase {
         add(shot)
     }
 
+    @MainActor
+    func testRejectedValueIsShownByItsField() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demoMode", "YES"]
+        app.launch()
+        open("Storage", in: app)
+        app.buttons["Datasets"].firstMatch.tap()
+        let dataset = app.staticTexts["media"].firstMatch
+        XCTAssertTrue(dataset.waitForExistence(timeout: 30), app.debugDescription)
+        dataset.tap()
+        let create = app.buttons["Create Snapshot"].firstMatch
+        XCTAssertTrue(create.waitForExistence(timeout: 30), app.debugDescription)
+        create.tap()
+        let name = app.textFields["snapshotName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 30), app.debugDescription)
+        name.tap()
+        name.typeText("@")
+        app.buttons["Create"].tap()
+        XCTAssertTrue(app.staticTexts["error.name"].waitForExistence(timeout: 30), app.debugDescription)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Form"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     /// Tabs that don't fit in the iPhone tab bar are listed under "More".
     @MainActor
     private func open(_ screen: String, in app: XCUIApplication) {

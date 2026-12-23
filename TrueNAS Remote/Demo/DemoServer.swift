@@ -69,6 +69,11 @@ nonisolated enum DemoServer {
             Task { @MainActor in ConnectionMonitor.shared.askToTrust(rejection) }
             throw NetworkError.untrustedCertificate(rejection)
         }
+        // As the server would reject a snapshot name ZFS cannot use.
+        if method == "pool.snapshot.create", let text = sentParams[method],
+           text.contains("@") {
+            throw NetworkError.invalid([FieldError(field: "name", message: "Invalid snapshot name")])
+        }
         // Methods that 27.0 does not offer to clients.
         if ["service.start", "service.stop", "service.restart", "disk.smart_test"].contains(method) {
             throw NetworkError.rpcError(-32601, "Method does not exist: \(method)")

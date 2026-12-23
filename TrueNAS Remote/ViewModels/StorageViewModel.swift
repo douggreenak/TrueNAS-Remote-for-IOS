@@ -159,14 +159,13 @@ class StorageViewModel {
         catch { errorMessage = error.localizedDescription }
     }
 
-    func createSnapshot(dataset: String, name: String) async {
+    /// Throws so that the form can show what was wrong and stay open.
+    func createSnapshot(dataset: String, name: String, recursive: Bool) async throws {
         isActing = true
         defer { isActing = false }
-        do {
-            try await network.createSnapshot(dataset: dataset, name: name)
-            Notices.shared.show("Snapshot created")
-            await refreshSnapshots(dataset: dataset)
-        } catch { errorMessage = error.localizedDescription }
+        try await network.createSnapshot(dataset: dataset, name: name, recursive: recursive)
+        Notices.shared.show("Snapshot created")
+        await refreshSnapshots(dataset: dataset)
     }
 
     func deleteSnapshot(_ snap: Snapshot) async {

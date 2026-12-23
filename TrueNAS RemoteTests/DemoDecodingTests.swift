@@ -256,6 +256,19 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(AccountAccess.shared.version, "24.10.2")
     }
 
+    func testValidationErrorsAreReadPerField() {
+        let error: [String: Any] = ["code": -32602, "data": ["extra": [
+            ["pool_snapshot_create.name", "Name is taken", 17],
+            ["pool_snapshot_create.dataset", "Dataset is locked", 22]]]]
+        let fields = FieldError.list(from: error)
+        XCTAssertEqual(fields.map(\.field), ["name", "dataset"])
+        XCTAssertTrue(FieldError.list(from: ["code": -32001]).isEmpty)
+
+        let shown = FormErrors(NetworkError.invalid(fields), shownFields: ["name"])
+        XCTAssertEqual(shown.messages(for: "name"), ["Name is taken"])
+        XCTAssertEqual(shown.general, ["dataset: Dataset is locked"])
+    }
+
     private func sent(_ method: String) throws -> [Any] {
         let text = try XCTUnwrap(DemoServer.sentParams[method], "\(method) was not called")
         return try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Any])
