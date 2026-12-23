@@ -7,14 +7,30 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testScreenTour() {
+        tour()
+    }
+
+    @MainActor
+    func testScreenTourInDarkMode() {
+        tour(arguments: ["-demoAppearance", "dark"], suffix: "-dark")
+    }
+
+    @MainActor
+    func testScreenTourWithLargeText() {
+        tour(arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"],
+             suffix: "-large")
+    }
+
+    @MainActor
+    private func tour(arguments: [String] = [], suffix: String = "") {
         let app = XCUIApplication()
-        app.launchArguments = ["-demoMode", "YES"]
+        app.launchArguments = ["-demoMode", "YES"] + arguments
         app.launch()
         for screen in screens {
             open(screen, in: app)
             sleep(2)
             let shot = XCTAttachment(screenshot: app.screenshot())
-            shot.name = screen
+            shot.name = screen + suffix
             shot.lifetime = .keepAlways
             add(shot)
         }

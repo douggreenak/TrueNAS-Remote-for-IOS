@@ -16,6 +16,7 @@ struct DashboardView: View {
     /// Manually managed so it can be cancelled when the tab goes off-screen.
     @State private var pollingTask: Task<Void, Never>?
     @State private var showServerSwitcher = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ScrollView {
@@ -185,7 +186,11 @@ struct DashboardView: View {
     // MARK: - System Card
     private var systemCard: some View {
         NavigationLink(destination: SystemSummaryDetailView(vm: vm)) {
-            HStack(alignment: .center, spacing: 0) {
+            // At accessibility sizes the load averages move below the name.
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 0))
+            layout {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(vm.systemInfo.hostname)
                         .font(.title2.bold())
@@ -201,8 +206,8 @@ struct DashboardView: View {
                         .font(.caption).foregroundStyle(.tertiary)
                         .lineLimit(1)
                 }
-                Spacer(minLength: 8)
-                VStack(alignment: .trailing, spacing: 5) {
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+                VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 5) {
                     Text("Load Average").font(.caption2).foregroundStyle(.tertiary)
                     HStack(spacing: 8) {
                         loadIndicator("1m",  value: vm.systemInfo.loadAvg1)
@@ -210,9 +215,12 @@ struct DashboardView: View {
                         loadIndicator("15m", value: vm.systemInfo.loadAvg15)
                     }
                 }
-                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
-                    .padding(.leading, 8)
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+                        .padding(.leading, 8)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
         }

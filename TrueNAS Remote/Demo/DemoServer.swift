@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// In-process stand-in for a TrueNAS server, for UI work and tests without a NAS.
 ///
@@ -7,6 +8,12 @@ import Foundation
 /// Responses are raw JSON in the server's shape, so they pass through the same
 /// decoders as real data.
 nonisolated enum DemoServer {
+    /// `-demoAppearance dark` in demo mode, for screenshots. The simulator does not
+    /// reliably honour the appearance a UI test asks for.
+    @MainActor static var forcedColorScheme: ColorScheme? {
+        isEnabled && UserDefaults.standard.string(forKey: "demoAppearance") == "dark" ? .dark : nil
+    }
+
     static var isEnabled: Bool {
         #if DEBUG
         UserDefaults.standard.bool(forKey: "demoMode")
