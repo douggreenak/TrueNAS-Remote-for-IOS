@@ -58,6 +58,7 @@ final class AccountAccess {
                         "targetextent": "TARGETEXTENT", "global": "GLOBAL"][method.split(separator: ".")[1]] ?? ""
             return ["SHARING_ISCSI_WRITE", "SHARING_ISCSI_\(part)_WRITE"]
         }
+        if method.hasPrefix("nvmet.") { return ["SHARING_NVME_TARGET_WRITE"] }
         switch method {
         case "service.control":
             let sharing = ["cifs": "SHARING_SMB_WRITE", "nfs": "SHARING_NFS_WRITE",

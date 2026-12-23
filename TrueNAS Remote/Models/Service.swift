@@ -30,6 +30,7 @@ struct SystemService: Identifiable {
         "ssh":         "SSH",
         "ftp":         "FTP",
         "iscsitarget": "iSCSI",
+        "nvmet":       "NVMe-oF",
         "smart":       "S.M.A.R.T.",
         "snmp":        "SNMP",
         "ups":         "UPS",

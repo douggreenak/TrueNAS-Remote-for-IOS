@@ -171,3 +171,16 @@ struct Snapshot: Identifiable {
         ByteCountFormatter.string(fromByteCount: usedBytes, countStyle: .binary)
     }
 }
+
+extension Dataset {
+    /// The names of every dataset or zvol in the tree that is not locked.
+    static func unlockedNames(in all: [Dataset], of type: DatasetType) -> [String] {
+        var found: [String] = []
+        for dataset in all {
+            if dataset.encryption.isLocked { continue }
+            if dataset.type == type { found.append(dataset.id) }
+            found += unlockedNames(in: dataset.children, of: type)
+        }
+        return found
+    }
+}

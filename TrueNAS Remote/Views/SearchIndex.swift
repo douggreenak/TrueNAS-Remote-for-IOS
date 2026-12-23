@@ -19,6 +19,7 @@ struct SearchEntry: Identifiable, Hashable {
         .init(title: "SMB Shares", section: .shares, tab: 0, keywords: "windows cifs samba time machine sessions connected workgroup netbios"),
         .init(title: "NFS Exports", section: .shares, tab: 1, keywords: "unix linux shares clients mounts nfsv4 kerberos"),
         .init(title: "iSCSI", section: .shares, tab: 2, keywords: "targets extents block shares portals initiators chap sessions iqn lun"),
+        .init(title: "NVMe-oF", section: .shares, tab: 3, keywords: "nvme over fabrics subsystems namespaces ports hosts nqn tcp rdma"),
         .init(title: "Snapshot Tasks", section: .dataProtection, tab: 0, keywords: "periodic schedule backup"),
         .init(title: "Replication", section: .dataProtection, tab: 1, keywords: "backup remote ssh tasks"),
         .init(title: "Cloud Sync", section: .dataProtection, tab: 2, keywords: "backup s3 b2 google drive tasks"),

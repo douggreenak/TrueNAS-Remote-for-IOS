@@ -664,6 +664,56 @@ final class ScreenTourTests: XCTestCase {
     }
 
     @MainActor
+    func testNVMe() {
+        let app = launchDemo()
+        open("Shares", in: app)
+        hittable("NVMe-oF", in: app)?.tap()
+        let menu = app.buttons["Manage NVMe-oF"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), app.debugDescription)
+        attach("NVMe", app)
+        menu.tap()
+        app.buttons["Add Subsystem"].tap()
+        XCTAssertTrue(app.navigationBars["New Subsystem"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("NVMeSubsystemForm", app)
+        app.navigationBars["New Subsystem"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["New Subsystem"].waitForNonExistence(timeout: 10))
+
+        menu.tap()
+        app.buttons["Hosts"].tap()
+        app.buttons["Add Host"].tap()
+        let form = app.navigationBars["New Host"]
+        XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(form.buttons["Create"].isEnabled)
+        app.descendants(matching: .any)["hostNQN"].firstMatch.tap()
+        app.typeText("nqn.2014-08.org.nvmexpress:uuid:pc")
+        app.buttons["Generate"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["SERVER KEY"].waitForExistence(timeout: 10) || app.staticTexts["Server Key"].exists, app.debugDescription)
+        attach("NVMeHostForm", app)
+        form.buttons["Create"].tap()
+        XCTAssertTrue(form.waitForNonExistence(timeout: 10), app.debugDescription)
+        attach("NVMeHosts", app)
+        app.navigationBars["Hosts"].buttons.firstMatch.tap()
+
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), app.debugDescription)
+        menu.tap()
+        app.buttons["Ports"].tap()
+        XCTAssertTrue(app.navigationBars["Ports"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons.containing(NSPredicate(format: "label CONTAINS '192.0.2.10'")).firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Edit Port"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("NVMePortForm", app)
+        app.navigationBars["Edit Port"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Edit Port"].waitForNonExistence(timeout: 10))
+        app.navigationBars["Ports"].buttons.firstMatch.tap()
+
+        app.staticTexts["fast-vms"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Add Namespace"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("NVMeSubsystem", app)
+        app.buttons["Add Namespace"].tap()
+        XCTAssertTrue(app.navigationBars["New Namespace"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("NVMeNamespaceForm", app)
+    }
+
+    @MainActor
     func testISCSI() {
         let app = launchDemo()
         open("Shares", in: app)

@@ -273,11 +273,13 @@ struct ISCSITargetDetailView: View {
                     }
                     let linked = Set(vm.iscsiLinks.compactMap { $0["extent"].int })
                     let free = vm.iscsiExtents.filter { !linked.contains(Int64($0.id)) }
-                    Menu("Add Extent", systemImage: "plus") {
-                        ForEach(free) { extent in Button(extent.name) { add(extent) } }
+                    if !free.isEmpty {
+                        Menu("Add Extent", systemImage: "plus") {
+                            ForEach(free) { extent in Button(extent.name) { add(extent) } }
+                        }
+                        .requires("iscsi.targetextent.create")
                     }
-                    .disabled(free.isEmpty)
-                    .requires("iscsi.targetextent.create")
+                    if links.isEmpty, free.isEmpty { Text("No free extents").foregroundStyle(.secondary) }
                 } header: { Text("Disks It Offers") } footer: { Text(links.isEmpty ? "Clients see no disks until you add an extent." : "Swipe a disk to remove it.") }
                 Section {
                     Button("Edit", systemImage: "pencil") { isEditing = true }.requires("iscsi.target.update")
@@ -496,15 +498,7 @@ struct ISCSISetupForm: View {
             portal = vm.iscsiPortals.first?["id"].int
             let network = TrueNASNetworkManager.shared
             volumes = (try? await network.fetchDraft("iscsi.extent.disk_choices"))?.values.keys.sorted() ?? []
-            @MainActor func names(_ all: [Dataset]) -> [String] {
-                var found: [String] = []
-                for dataset in all where dataset.type == .filesystem {
-                    if dataset.encryption.isLocked { continue }
-                    found += [dataset.id] + names(dataset.children)
-                }
-                return found
-            }
-            parents = names((try? await network.fetchDatasets()) ?? [])
+            parents = Dataset.unlockedNames(in: (try? await network.fetchDatasets()) ?? [], of: .filesystem)
             if parent.isEmpty { parent = parents.first ?? "" }
         }
     }

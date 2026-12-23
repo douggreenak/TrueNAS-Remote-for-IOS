@@ -325,7 +325,7 @@ final class DemoDecodingTests: XCTestCase {
         UserDefaults.standard.set("error", forKey: "demoScenario")
         let shares = SharesViewModel()
         await shares.refresh()
-        XCTAssertEqual(shares.failures.items.count, 4)
+        XCTAssertEqual(shares.failures.items.count, 15)
         let system = SystemViewModel()
         await system.refresh()
         XCTAssertEqual(system.failures.items.count, 6)    // includes the audit log, once silent
@@ -977,6 +977,27 @@ final class DemoDecodingTests: XCTestCase {
         let shared = SharesViewModel()
         try await shared.save("sharing.nfs", id: 1, Draft(["mapall_user": .null, "ro": .bool(true)]))
         XCTAssertEqual(try sent("sharing.nfs.update") as NSArray, [1, ["mapall_user": NSNull(), "ro": true] as [String: Any]] as NSArray)
+    }
+
+    func testNVMeSubsystemPartsAreJoined() async throws {
+        let shares = SharesViewModel()
+        await shares.refresh(force: true)
+        XCTAssertTrue(shares.failures.isComplete)
+        let id = try XCTUnwrap(shares.nvmeSubsystems.first?["id"].int)
+        XCTAssertEqual(shares.nvmeNamespaces.first?["subsys"].object?["id"]?.int, id)
+        XCTAssertEqual(shares.nvmePorts.map(ObjectType.nvmePort.title), ["Every IPv4 address, port 4420", "192.0.2.10, port 4420"])
+
+        let type = ObjectType.nvmeNamespace(in: id)
+        var draft = type.blank
+        XCTAssertFalse(type.isValid(draft))
+        draft["device_path"] = .string("zvol/tank/a")
+        draft["filesize"] = .int(1)
+        XCTAssertTrue(type.isValid(draft))
+        XCTAssertFalse(type.prepare(draft).has("filesize"))
+        XCTAssertEqual(type.prepare(draft)["subsys_id"].int, id)
+
+        try await network.removeForced("nvmet.subsys.delete", id: 1)
+        XCTAssertEqual(try sent("nvmet.subsys.delete") as NSArray, [1, ["force": true]] as NSArray)
     }
 
     func testISCSISetupCreatesEverythingOnce() async throws {
