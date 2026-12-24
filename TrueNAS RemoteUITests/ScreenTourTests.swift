@@ -1568,6 +1568,53 @@ final class ScreenTourTests: XCTestCase {
         attach("P-Activity-Alerts", app)
     }
 
+    /// Every section with the sidebar, then upright. Only an iPad has either.
+    @MainActor
+    func testPagesOnIPad() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "For an iPad")
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let details = ["Dashboard": ["CPU"], "Storage": ["tank"], "Datasets": ["media"], "Shares": ["media"], "Network": ["enp1s0"],
+                       "Apps": ["jellyfin"], "Virtual Machines": ["homeassistant"]]
+        for (orientation, suffix) in [(UIDeviceOrientation.landscapeLeft, ""), (.portrait, "-upright")] {
+            XCUIDevice.shared.orientation = orientation
+            let app = launchDemo()
+            for screen in screens {
+                openInSidebar(screen, in: app)
+                sleep(1)
+                attach("I-\(screen)\(suffix)", app)
+                for detail in details[screen] ?? [] {
+                    guard let row = hittable(detail, in: app) else { XCTFail("No \(detail) on \(screen)\(suffix)"); continue }
+                    row.tap()
+                    sleep(1)
+                    attach("I-\(screen)-\(detail)\(suffix)", app)
+                    let back = app.buttons["BackButton"].firstMatch
+                    if back.exists { back.tap() } else if app.buttons["Cancel"].firstMatch.exists { app.buttons["Cancel"].firstMatch.tap() }
+                    sleep(1)
+                }
+            }
+            app.buttons["activity"].firstMatch.tap()
+            sleep(1)
+            attach("I-Activity\(suffix)", app)
+        }
+    }
+
+    @MainActor
+    private func openInSidebar(_ screen: String, in app: XCUIApplication) {
+        // Only sections have an icon: "System" is also the name of a group.
+        let row = app.cells.matching(NSPredicate(format: "label BEGINSWITH %@ AND identifier != ''", screen)).firstMatch
+        for attempt in 0..<8 {
+            if row.exists, row.frame.minY > 80, row.frame.maxY < app.frame.maxY - 10 { row.tap(); return }
+            if !app.cells["magnifyingglass"].exists, !row.exists {
+                let toggle = app.buttons.matching(NSPredicate(format: "identifier ==[c] 'ToggleSidebar'")).firstMatch
+                if toggle.exists { toggle.tap(); sleep(1); continue }
+            }
+            let middle = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 140, dy: 450))
+            middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: attempt < 4 ? -200 : 300)))
+            sleep(1)
+        }
+        XCTFail("No way to reach \(screen): \(app.debugDescription)")
+    }
+
     @MainActor
     private func launchDemo() -> XCUIApplication {
         let app = XCUIApplication()
@@ -1623,7 +1670,9 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     private func attach(_ name: String, _ app: XCUIApplication) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
+        // A turned iPad's app screenshot is cut off.
+        let turned = XCUIDevice.shared.orientation.isLandscape
+        let shot = XCTAttachment(screenshot: turned ? XCUIScreen.main.screenshot() : app.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
