@@ -51,6 +51,35 @@ final class DemoDecodingTests: XCTestCase {
         _ = try await network.fetchNetworkConfig()
     }
 
+    func testUploadPutsTheDescriptionFirst() throws {
+        let body = TrueNASNetworkManager.multipart(Data(#"{"method":"config.upload"}"#.utf8), file: Data("DB".utf8), filename: "my\"\r\nX: file.db", boundary: "B")
+        XCTAssertEqual(String(data: body, encoding: .utf8),
+                       "--B\r\nContent-Disposition: form-data; name=\"data\"\r\n\r\n{\"method\":\"config.upload\"}\r\n--B\r\nContent-Disposition: form-data; name=\"file\"; filename=\"myX: file.db\"\r\nContent-Type: application/octet-stream\r\n\r\nDB\r\n--B--\r\n")
+    }
+
+    func testBootEnvironmentsTellRunningFromNext() async throws {
+        let found = try await network.fetchBootEnvironments()
+        XCTAssertEqual(found.map(\.isRunning), [true, false])
+        XCTAssertEqual(found.map(\.isNext), [true, false])
+    }
+
+    func testScheduleSummaries() {
+        XCTAssertEqual(CronSchedule(minute: "30", hour: "3").summary, "Daily at 3:30 AM")
+        XCTAssertEqual(CronSchedule(minute: "0", hour: "0", dom: "1", month: "1").summary, "Cron: 0 0 1 1 *")
+    }
+
+    @MainActor
+    func testJobAnswersAreFollowed() async throws {
+        DemoServer.jobDuration = 0
+        defer { DemoServer.jobDuration = nil; DemoServer.jobError = nil }
+        try await network.sendFollowing("tunable.create", [["var": "a", "value": "1"]], title: "Save tunable")
+        DemoServer.jobError = "Sysctl does not exist"
+        do {
+            try await network.sendFollowing("tunable.create", [["var": "a", "value": "1"]], title: "Save tunable")
+            XCTFail("A failed job must throw")
+        } catch { XCTAssertTrue(error.localizedDescription.contains("Sysctl"), error.localizedDescription) }
+    }
+
     @MainActor
     func testInterfacePayloads() {
         var bridge = InterfaceForm.blank

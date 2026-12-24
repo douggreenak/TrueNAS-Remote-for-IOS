@@ -30,6 +30,11 @@ nonisolated struct CronSchedule: Decodable, Equatable, Sendable {
         dow    = try c.decodeIfPresent(String.self, forKey: .dow) ?? "*"
     }
 
+    /// In words where possible, otherwise as cron writes it.
+    var summary: String {
+        month == "*" ? TrueNASNetworkManager.shared.scheduleString(hour, minute, dow: dow, dom: dom) : "Cron: \(minute) \(hour) \(dom) \(month) \(dow)"
+    }
+
     var parameters: [String: String] { ["minute": minute, "hour": hour, "dom": dom, "month": month, "dow": dow] }
 
     /// Days chosen, or `nil` when `dow` is not a plain list of them.

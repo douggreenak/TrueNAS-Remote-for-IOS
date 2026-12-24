@@ -210,6 +210,58 @@ nonisolated enum DemoServer {
                     "status": ["current_version": ["train": "TrueNAS-27", "profile": "GENERAL", "matches_profile": true],
                                "new_version": ["version": "27.0.1", "manifest": [String: Any](),
                                                "release_notes": NSNull(), "release_notes_url": ""]]]
+        case "update.config": return ["id": 1, "autocheck": true, "profile": "GENERAL"] as [String: Any]
+        case "update.update": return ["id": 1]
+        case "update.profile_choices":
+            return ["GENERAL": ["name": "General", "footnote": "", "description": "Field tested software with mature features.", "available": true] as [String: Any],
+                    "EARLY_ADOPTER": ["name": "Early Adopter", "footnote": "", "description": "Released software with new features.", "available": true] as [String: Any]]
+        case "update.available_versions":
+            return [["train": "TrueNAS-27", "version": ["version": "27.0.1", "manifest": [String: Any](), "release_notes": "**Fixes** for replication and *faster* SMB browsing.",
+                                                        "release_notes_url": "https://www.truenas.com/docs/"] as [String: Any]] as [String: Any]]
+        case "update.run", "config.upload", "config.reset", "boot.scrub", "boot.attach", "boot.replace", "cronjob.run", "system.reboot", "system.shutdown",
+             "tunable.create", "tunable.update", "tunable.delete", "systemdataset.update", "kmip.update":
+            return startJob(seconds: 2)
+        case "boot.environment.clone", "boot.environment.destroy", "boot.environment.keep", "boot.detach", "system.general.update", "system.general.checkin",
+             "system.advanced.update", "system.advanced.update_gpu_pci_ids", "cronjob.create", "cronjob.update", "cronjob.delete", "initshutdownscript.create",
+             "initshutdownscript.update", "initshutdownscript.delete", "system.ntpserver.create", "system.ntpserver.update", "system.ntpserver.delete":
+            return ["id": 1]
+        case "boot.set_scrub_interval": return firstArgument(params) ?? 7
+        case "boot.get_state":
+            return ["name": "boot-pool", "status": "ONLINE", "healthy": true, "size": 118 * gib, "allocated": 9 * gib, "scan": ["function": "SCRUB", "state": "FINISHED"],
+                    "topology": ["data": [["type": "DISK", "name": "nvme0n1p3", "guid": "901", "status": "ONLINE", "disk": "nvme0n1", "children": [Any]()] as [String: Any]]]] as [String: Any]
+        case "system.reboot.info": return ["boot_id": "demo", "reboot_required_reasons": [["code": "GPU", "reason": "Isolated GPUs were changed."]]] as [String: Any]
+        case "system.general.config":
+            return ["id": 1, "ui_certificate": 1, "ui_httpsport": 443, "ui_port": 80, "ui_httpsredirect": false, "ui_httpsprotocols": ["TLSv1.2", "TLSv1.3"], "ui_address": ["0.0.0.0"],
+                    "ui_v6address": ["::"], "ui_allowlist": [String](), "ui_consolemsg": false, "kbdmap": "us", "timezone": "America/Los_Angeles", "usage_collection": true] as [String: Any]
+        case "system.general.ui_certificate_choices": return ["1": "demo-cert"]
+        case "system.general.ui_address_choices": return ["0.0.0.0": "0.0.0.0", "192.0.2.10": "192.0.2.10"]
+        case "system.general.ui_v6address_choices": return ["::": "::"]
+        case "system.general.timezone_choices": return ["America/Los_Angeles": "America/Los_Angeles", "Europe/Berlin": "Europe/Berlin", "UTC": "UTC"]
+        case "system.general.kbdmap_choices": return ["us": "English (US)", "de": "German"]
+        case "system.ntpserver.query":
+            return (0...1).map { ["id": $0 + 1, "address": "\($0).pool.ntp.org", "burst": false, "iburst": true, "prefer": $0 == 0, "minpoll": 6, "maxpoll": 10] as [String: Any] }
+        case "cronjob.query":
+            return [["id": 1, "command": "/mnt/tank/scripts/cleanup.sh", "description": "Clean up downloads", "user": "root", "enabled": true, "stdout": true, "stderr": false,
+                     "schedule": ["minute": "30", "hour": "3", "dom": "*", "month": "*", "dow": "*"]] as [String: Any]]
+        case "initshutdownscript.query":
+            return [["id": 1, "type": "COMMAND", "command": "echo ready", "script": "", "when": "POSTINIT", "enabled": true, "timeout": 10, "comment": "Say hello"] as [String: Any]]
+        case "tunable.query":
+            return [["id": 1, "type": "SYSCTL", "var": "net.core.somaxconn", "value": "4096", "orig_value": "128", "comment": "", "enabled": true] as [String: Any]]
+        case "system.advanced.config":
+            return ["id": 1, "autotune": false, "kdump_enabled": false, "boot_scrub": 7, "consolemenu": true, "debugkernel": false, "fqdn_syslog": false, "motd": "Welcome to TrueNAS",
+                    "login_banner": "", "powerdaemon": false, "serialconsole": false, "serialport": "ttyS0", "serialspeed": "9600", "sed_user": "USER", "sysloglevel": "F_INFO",
+                    "syslogservers": [["host": "log.example.com", "transport": "UDP", "tls_certificate": NSNull()] as [String: Any]], "syslog_audit": false,
+                    "isolated_gpu_pci_ids": [String](), "kernel_extra_options": "", "nvidia": false] as [String: Any]
+        case "system.advanced.serial_port_choices": return ["ttyS0": "ttyS0"]
+        case "system.advanced.syslog_certificate_choices": return ["1": "demo-cert"]
+        case "system.advanced.sed_global_password_is_set": return false
+        case "system.advanced.get_gpu_pci_choices":
+            return ["Demo Graphics [0000:01:00.0]": ["pci_slot": "0000:01:00.0", "uses_system_critical_devices": false, "critical_reason": NSNull()] as [String: Any],
+                    "Built-in Graphics [0000:00:02.0]": ["pci_slot": "0000:00:02.0", "uses_system_critical_devices": true, "critical_reason": "The only display of the server."] as [String: Any]]
+        case "systemdataset.config": return ["id": 1, "pool": "tank", "pool_set": true, "uuid": "demo", "basename": "tank/.system", "path": "/var/db/system"] as [String: Any]
+        case "systemdataset.pool_choices": return ["tank": "tank", "boot-pool": "boot-pool"]
+        case "kmip.config":
+            return ["id": 1, "enabled": false, "manage_sed_disks": false, "manage_zfs_keys": false, "certificate": NSNull(), "certificate_authority": NSNull(), "port": 5696, "server": NSNull(), "ssl_version": "PROTOCOL_TLSv1_2"] as [String: Any]
 
         case "alert.dismiss", "alert.restore":
             if let id = firstArgument(params) as? String {

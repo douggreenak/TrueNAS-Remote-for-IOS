@@ -66,6 +66,9 @@ final class AccountAccess {
         if method.hasPrefix("directoryservices.") || method.hasPrefix("kerberos.") || method.hasPrefix("idmap.") { return ["DIRECTORY_SERVICE_WRITE"] }
         if method.hasPrefix("interface.") || method.hasPrefix("staticroute.") { return ["NETWORK_INTERFACE_WRITE"] }
         if method.hasPrefix("network.configuration.") { return ["NETWORK_GENERAL_WRITE"] }
+        if method.hasPrefix("system.ntpserver.") { return ["NETWORK_GENERAL_WRITE"] }
+        if method.hasPrefix("cronjob.") || method.hasPrefix("initshutdownscript.") { return ["SYSTEM_CRON_WRITE"] }
+        if method.hasPrefix("tunable.") { return ["SYSTEM_TUNABLE_WRITE"] }
         if method.hasPrefix("ipmi.") { return ["IPMI_WRITE"] }
         if method.hasPrefix("vm.device.") { return ["VM_DEVICE_WRITE"] }
         if method.hasPrefix("vm.") { return ["VM_WRITE"] }
@@ -124,7 +127,15 @@ final class AccountAccess {
         case "cloudsync.sync":            return ["CLOUD_SYNC_WRITE"]
         case "alert.dismiss",
              "alert.restore":             return ["ALERT_LIST_WRITE"]
-        case "boot.environment.activate": return ["BOOT_ENV_WRITE"]
+        case "boot.environment.activate", "boot.scrub", "boot.set_scrub_interval":
+                                          return ["BOOT_ENV_WRITE"]
+        case "boot.attach", "boot.replace", "boot.detach":
+                                          return ["DISK_WRITE"]
+        case "update.run", "update.update": return ["SYSTEM_UPDATE_WRITE"]
+        case "system.general.update":     return ["SYSTEM_GENERAL_WRITE"]
+        case "system.advanced.update", "system.advanced.update_gpu_pci_ids":
+                                          return ["SYSTEM_ADVANCED_WRITE"]
+        case "kmip.update":               return ["KMIP_WRITE"]
         default:                          return []
         }
     }
