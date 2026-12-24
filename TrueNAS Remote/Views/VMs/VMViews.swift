@@ -8,6 +8,7 @@ struct VMDetailView: View {
     @State private var pending: PendingAction?
     @State private var sheet: Sheet?
     @State private var log: ServerLog?
+    @State private var deviceForms = DeviceForms()
     @State private var isBusy = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -27,7 +28,7 @@ struct VMDetailView: View {
                 LabeledContent("Virtual CPUs", value: "\(virtualMachine.cpuCount)")
                 LabeledContent("Memory", value: virtualMachine.formattedMemory)
             }
-            DeviceSection(owner: .vm, id: Int64(id), devices: devices, isStopped: state == .stopped) { await load() }
+            DeviceSection(owner: .vm, devices: devices, isStopped: state == .stopped, forms: deviceForms)
             Section("Configuration") {
                 LabeledContent("Firmware", value: virtualMachine.bootloader == "UEFI_CSM" ? "Legacy BIOS" : virtualMachine.bootloader)
                 LabeledContent("Starts with the server", value: virtualMachine.autostart ? "Yes" : "No")
@@ -49,6 +50,7 @@ struct VMDetailView: View {
                 .disabled(machine == nil)
             }
         }
+        .deviceForms(deviceForms, owner: .vm, id: Int64(id)) { await load() }
         .confirmation($pending)
         .sheet(item: $sheet) { sheet in
             let machine = machine ?? Draft()

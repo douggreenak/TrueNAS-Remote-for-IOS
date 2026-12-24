@@ -46,18 +46,18 @@ private struct KeytabFields: View {
             TextSetting(title: "Name", key: "name", draft: $draft, errors: errors, prompt: "Required")
             ValidatedField(key: "file", errors: errors) {
                 Button(chosen ?? "Choose File", systemImage: "doc") { isChoosing = true }
+                    .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.data]) { result in
+                        do {
+                            let url = try result.get()
+                            let isScoped = url.startAccessingSecurityScopedResource()
+                            defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
+                            draft["file"] = .string(try Data(contentsOf: url).base64EncodedString())
+                            chosen = url.lastPathComponent
+                            problem = nil
+                        } catch { problem = error.localizedDescription }
+                    }
             }
         } footer: { if let problem { Text(problem).foregroundStyle(.red) } }
-        .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.data]) { result in
-            do {
-                let url = try result.get()
-                let isScoped = url.startAccessingSecurityScopedResource()
-                defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
-                draft["file"] = .string(try Data(contentsOf: url).base64EncodedString())
-                chosen = url.lastPathComponent
-                problem = nil
-            } catch { problem = error.localizedDescription }
-        }
     }
 }
 

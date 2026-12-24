@@ -250,6 +250,8 @@ struct CloudTaskFields: View {
                     TextSetting(title: "Folder", key: "folder", draft: attributes, errors: errors, prompt: "/")
                     Button("Browse Cloud", systemImage: "folder") { isBrowsing = true }.labelStyle(.iconOnly).buttonStyle(.borderless)
                         .disabled(provider?.buckets == true && attributes.wrappedValue.text("bucket").isEmpty)
+                        // Here, not on the section: each row of a section would try to open it.
+                        .sheet(isPresented: $isBrowsing) { CloudFolderPicker(task: draft, folder: attributes.text("folder")) }
                 }
             }
             if provider?.takes("storage_class") == true {
@@ -264,7 +266,6 @@ struct CloudTaskFields: View {
             if let problem { Text(problem).foregroundStyle(.red) }
             else if isBackup { Text("TrueCloud uses Storj accounts. Add one under Credentials, Cloud.") }
         }
-        .sheet(isPresented: $isBrowsing) { CloudFolderPicker(task: draft, folder: attributes.text("folder")) }
         ScheduleEditor(schedule: $draft.schedule)
         if isBackup {
             Section {

@@ -10,6 +10,7 @@ struct ContainerDetailView: View {
     @State private var pending: PendingAction?
     @State private var sheet: Sheet?
     @State private var isBusy = false
+    @State private var deviceForms = DeviceForms()
     @State private var use: ContainerUse?
     @Environment(\.dismiss) private var dismiss
 
@@ -50,7 +51,7 @@ struct ContainerDetailView: View {
                     await ServerEvents.shared.follow("container.metrics", #"{"interval": 3}"#) { use = ContainerUse(event: $0, container: id) ?? use }
                 }
             }
-            DeviceSection(owner: .container, id: Int64(id), devices: (details?["devices"].array ?? []).compactMap { $0.object.map(Draft.init) }, isStopped: state == .stopped) { await load() }
+            DeviceSection(owner: .container, devices: (details?["devices"].array ?? []).compactMap { $0.object.map(Draft.init) }, isStopped: state == .stopped, forms: deviceForms)
             Section("Configuration") {
                 LabeledContent("Memory limit", value: container.formattedMemory)
                 LabeledContent("Starts with the server", value: container.autostart ? "Yes" : "No")
@@ -73,6 +74,7 @@ struct ContainerDetailView: View {
                 .disabled(details == nil)
             }
         }
+        .deviceForms(deviceForms, owner: .container, id: Int64(id)) { await load() }
         .confirmation($pending)
         .sheet(item: $sheet) { sheet in
             switch sheet {
