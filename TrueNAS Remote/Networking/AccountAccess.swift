@@ -64,6 +64,9 @@ final class AccountAccess {
         if method == "user.renew_2fa_secret" { return ["FULL_ADMIN"] }
         if method.hasPrefix("user.") || method.hasPrefix("group.") { return ["ACCOUNT_WRITE"] }
         if method.hasPrefix("directoryservices.") || method.hasPrefix("kerberos.") || method.hasPrefix("idmap.") { return ["DIRECTORY_SERVICE_WRITE"] }
+        if method.hasPrefix("interface.") || method.hasPrefix("staticroute.") { return ["NETWORK_INTERFACE_WRITE"] }
+        if method.hasPrefix("network.configuration.") { return ["NETWORK_GENERAL_WRITE"] }
+        if method.hasPrefix("ipmi.") { return ["IPMI_WRITE"] }
         if method.hasPrefix("vm.device.") { return ["VM_DEVICE_WRITE"] }
         if method.hasPrefix("vm.") { return ["VM_WRITE"] }
         if method.hasPrefix("container.device.") { return ["CONTAINER_DEVICE_WRITE"] }

@@ -7,7 +7,9 @@ class NetworkViewModel {
     var networkConfig = NetworkConfig(hostname: "—", domain: "—", ipv4Gateway: "—",
                                       ipv6Gateway: "—", nameservers: [], httpProxy: "",
                                       outboundInterface: "—")
-    var staticRoutes : [StaticRoute] = []
+    /// Whether the server has a management processor.
+    private(set) var hasIPMI = false
+    @ObservationIgnored private var hasAskedAboutIPMI = false
     var isLoading    = false
     var errorMessage : String?
     var failures = LoadFailures()
@@ -35,9 +37,11 @@ class NetworkViewModel {
         defer { isLoading = false }
         async let i = attempt { try await network.fetchInterfaces() }
         async let c = attempt { try await network.fetchNetworkConfig() }
-        async let r = attempt { try await network.fetchStaticRoutes() }
+        if !hasAskedAboutIPMI, let found = try? await network.call(method: "ipmi.is_loaded", as: Bool.self) {
+            hasIPMI = found
+            hasAskedAboutIPMI = true
+        }
         if let value = failures.value("the configuration", await c) { networkConfig = value }
-        if let value = failures.value("static routes", await r) { staticRoutes = value }
 
         if let rawIfaces = failures.value("interfaces", await i) {
             let now = Date()
@@ -106,6 +110,8 @@ class NetworkViewModel {
     func invalidateCache() {
         lastFetchTime          = nil
         previousInterfaceBytes = [:]
+        hasAskedAboutIPMI = false
+        hasIPMI = false
     }
 
 }

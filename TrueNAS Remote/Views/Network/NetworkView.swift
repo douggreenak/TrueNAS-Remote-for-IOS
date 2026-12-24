@@ -3,8 +3,13 @@ import Charts   // Used only by InterfaceDetailView — not in any scrolling lis
 
 struct NetworkView: View {
     let title: String
-    /// Which of `tabs` to offer.
-    let shown: [Int]
+    private let offered: [Int]
+    /// Which of `tabs` to offer. IPMI only where the server has it.
+    private var shown: [Int] { offered.filter { $0 != 3 || vm.hasIPMI } }
+    @State private var changes = InterfaceChanges()
+    @State private var sheet: Sheet?
+    @State private var isAddingRoute = false
+    private enum Sheet: Int, Identifiable { case interface, settings; var id: Int { rawValue } }
     @Environment(NetworkViewModel.self)  private var vm
     @Environment(SettingsViewModel.self) private var settings
     @Environment(\.isCompactMode)        private var isCompactMode
@@ -15,11 +20,12 @@ struct NetworkView: View {
         ("Interfaces", "network"),
         ("Config",     "slider.horizontal.3"),
         ("Routes",     "arrow.triangle.swap"),
+        ("IPMI",       "cpu"),
     ]
 
-    init(title: String = "Network", shown: [Int] = Array(0..<3)) {
+    init(title: String = "Network", shown: [Int] = Array(0..<4)) {
         self.title = title
-        self.shown = shown
+        self.offered = shown
         _segment = State(initialValue: shown[0])
         _builtSegments = State(initialValue: [shown[0]])
     }
@@ -40,27 +46,51 @@ struct NetworkView: View {
                     if shown.count > 1 {
                         SegmentBar(tabs: tabs, shown: shown, selection: $segment)
                     }
+                    InterfaceChangesBanner(changes: changes)
                     Divider()
                 }
             }
             .navigationTitle(title)
             .onChange(of: segment) { _, new in builtSegments.insert(new) }
             .opensRequestedTab(title: title, shown: shown, segment: $segment)
-            .loadFailures(vm.failures, shownInPlace: ["interfaces", "static routes"])
+            .loadFailures(vm.failures, shownInPlace: ["interfaces"])
             .toolbarTitleDisplayMode(.inline)
             .activityButton()
+            .accessNotice("interface.update")
             .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    switch segment {
+                    case 0: Button("Add Interface", systemImage: "plus") { sheet = .interface }.requires("interface.create")
+                    case 1: Button("Edit Network Settings", systemImage: "pencil") { sheet = .settings }.requires("network.configuration.update")
+                    case 2: Button("Add Static Route", systemImage: "plus") { isAddingRoute = true }.requires("staticroute.create")
+                    default: EmptyView()
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     if vm.isLoading { ProgressView().controlSize(.small) }
                 }
             }
-            .task {
-                await vm.refresh()
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(5))
-                    await vm.refresh(force: true)
+            .sheet(item: $sheet, onDismiss: { Task { await reload() } }) { sheet in
+                switch sheet {
+                case .interface: InterfaceForm(interface: nil, done: reload)
+                case .settings:  NetworkSettingsForm()
                 }
             }
+            .background { Color.clear.sheet(item: Binding(get: { changes.isPageOpen ? nil : changes.losses }, set: { changes.losses = $0 })) { NetworkLossesForm(losses: $0, changes: changes) } }
+            .errorAlert(Binding(get: { changes.isPageOpen ? nil : changes.problem }, set: { changes.problem = $0 }))
+            .task {
+                await vm.refresh()
+                await changes.refresh()
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(5))
+                    await reload()
+                }
+            }
+    }
+
+    private func reload() async {
+        await vm.refresh(force: true)
+        await changes.refresh()
     }
 
     @ViewBuilder private var tabContent: some View {
@@ -74,6 +104,9 @@ struct NetworkView: View {
             if builtSegments.contains(2) {
                 routesList.opacity(segment == 2 ? 1 : 0).allowsHitTesting(segment == 2)
             }
+            if builtSegments.contains(3) {
+                IPMIView().opacity(segment == 3 ? 1 : 0).allowsHitTesting(segment == 3)
+            }
         }
     }
 
@@ -85,7 +118,7 @@ struct NetworkView: View {
                  sorts: [.text("Name") { $0.name },
                          SortOption(name: "Connected First") { $0.linkState && !$1.linkState }],
                  refresh: { await vm.refresh(force: true) }) { iface in
-            NavigationLink(destination: InterfaceDetailView(interface: iface)) {
+            NavigationLink(destination: InterfaceDetailView(interface: iface, changes: changes, reload: reload)) {
                 InterfaceRow(interface: iface)
             }
         }
@@ -170,24 +203,11 @@ struct NetworkView: View {
 
     // MARK: - Static Routes
     private var routesList: some View {
-        ItemList(items: vm.staticRoutes, failures: vm.failures, section: "static routes",
-                 empty: EmptyText("No Static Routes", icon: "arrow.triangle.branch", detail: "No static routes configured."),
-                 searchText: { [$0.destination, $0.gateway, $0.description] },
-                 sorts: [.text("Destination") { $0.destination },
-                         .text("Gateway") { $0.gateway }],
-                 refresh: { await vm.refresh(force: true) }) { route in
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(route.destination).font(.body.monospaced())
-                    Spacer()
-                    Text("via \(route.gateway)").font(.caption.monospaced()).foregroundStyle(.secondary)
-                }
-                if !route.description.isEmpty {
-                    Text(route.description).font(.caption).foregroundStyle(.secondary)
-                }
+        ObjectPage(type: .staticRoute, changed: reload, isAdding: $isAddingRoute) { StaticRouteFields(draft: $0, errors: $1) }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                NavigationLink { SystemRoutesView() } label: { Label("Routes in Use", systemImage: "arrow.triangle.swap").frame(maxWidth: .infinity).padding(12) }
+                    .background(.bar)
             }
-            .padding(.vertical, 2)
-        }
     }
 }
 
@@ -305,6 +325,13 @@ private struct NetSparkline: View {
 // MARK: - Interface Detail
 struct InterfaceDetailView: View {
     let interface: NetworkInterface
+    let changes: InterfaceChanges
+    let reload: () async -> Void
+    @State private var editing: Edited?
+    @State private var pending: PendingAction?
+    @State private var problem: String?
+    @Environment(\.dismiss) private var dismiss
+    private struct Edited: Identifiable { let id = UUID(); let interface: Draft }
     @State private var netChartSelection: Date? = nil
 
     var body: some View {
@@ -395,8 +422,58 @@ struct InterfaceDetailView: View {
         .navigationTitle(interface.name)
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu("Interface Actions", systemImage: "ellipsis") {
+                    Button("Edit", systemImage: "pencil") { edit() }
+                    Button(interface.type == .physical ? "Reset Settings" : "Delete", systemImage: "trash", role: .destructive) { confirmDeletion() }
+                }
+                .requires("interface.update")
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) { InterfaceChangesBanner(changes: changes) }
+        .confirmation($pending)
+        .sheet(item: $editing) { InterfaceForm(interface: $0.interface, done: reload) }
+        .errorAlert($problem)
+        .onAppear { changes.isPageOpen = true }
+        .onDisappear { changes.isPageOpen = false }
+        .background { Color.clear.errorAlert(Bindable(changes).problem) }
+        .background { Color.clear.sheet(item: Bindable(changes).losses) { NetworkLossesForm(losses: $0, changes: changes) } }
+        .task {
+            // The page underneath stops refreshing while this one is open.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                await changes.refresh()
+            }
+        }
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
+    }
+
+    private func edit() {
+        Task {
+            do {
+                let params = try JSONSerialization.data(withJSONObject: [[["id", "=", interface.id]]])
+                let found = try await TrueNASNetworkManager.shared.call(method: "interface.query", params: params, as: [Draft].self)
+                guard let current = found.first(where: { $0.text("id") == interface.id }) else { problem = "The server no longer has \(interface.name)."; return }
+                editing = Edited(interface: current)
+            } catch { problem = error.localizedDescription }
+        }
+    }
+
+    private func confirmDeletion() {
+        let isPhysical = interface.type == .physical
+        pending = PendingAction(title: isPhysical ? "Reset \(interface.name)" : "Delete \(interface.name)", target: interface.name,
+                                effects: [isPhysical ? "Its addresses and other settings are removed." : "The interface and its addresses are removed.",
+                                          "Nothing changes until you test it, and the test is undone after a minute unless you keep it."], button: isPhysical ? "Reset" : "Delete") {
+            Task {
+                do {
+                    try await TrueNASNetworkManager.shared.send("interface.delete", [interface.id])
+                    await reload()
+                    dismiss()
+                } catch { problem = error.localizedDescription }
+            }
+        }
     }
 
     private func formatBytes(_ b: Int64) -> String {

@@ -1081,6 +1081,69 @@ final class ScreenTourTests: XCTestCase {
     }
 
     @MainActor
+    func testNetworkChanges() {
+        let app = launchDemo()
+        open("Network", in: app)
+        app.buttons["Add Interface"].tap()
+        let form = app.navigationBars["New Interface"]
+        XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+        let member = app.switches["enp2s0"]
+        XCTAssertTrue(member.waitForExistence(timeout: 10), app.debugDescription)
+        member.switches.firstMatch.tap()
+        attach("NewInterface", app)
+        form.buttons["Save"].tap()
+        XCTAssertTrue(form.waitForNonExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["br0"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("NetworkWaiting", app)
+        app.buttons["Test Changes"].tap()
+        let losses = app.navigationBars["Before Testing"]
+        XCTAssertTrue(losses.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.textFields["Required"].waitForExistence(timeout: 5) || app.staticTexts["Gateway"].exists)
+        sleep(1)
+        attach("NetworkLosses", app)
+        losses.buttons["Test"].tap()
+        XCTAssertTrue(app.buttons["Keep Changes"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("NetworkTesting", app)
+        app.buttons["Keep Changes"].tap()
+        XCTAssertTrue(app.buttons["Keep Changes"].waitForNonExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["br0"].exists)
+
+        app.staticTexts["enp1s0"].firstMatch.tap()
+        app.buttons["Interface Actions"].tap()
+        app.buttons["Edit"].tap()
+        XCTAssertTrue(app.staticTexts["192.0.2.10/24"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("EditInterface", app)
+        app.navigationBars["Edit enp1s0"].buttons["Cancel"].tap()
+    }
+
+    @MainActor
+    func testNetworkSettingsRoutesAndIPMI() {
+        let app = launchDemo()
+        open("Network", in: app)
+        hittable("Config", in: app)?.tap()
+        app.buttons["Edit Network Settings"].tap()
+        XCTAssertTrue(app.staticTexts["Hostname"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)
+        attach("NetworkSettings", app)
+        app.navigationBars["Network Settings"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Network Settings"].waitForNonExistence(timeout: 10))
+        hittable("Routes", in: app)?.tap()
+        XCTAssertTrue(app.staticTexts["198.51.100.0/24"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("StaticRoutes", app)
+        app.buttons["Routes in Use"].tap()
+        XCTAssertTrue(app.staticTexts["Everything else"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("RoutesInUse", app)
+        app.navigationBars.buttons.firstMatch.tap()
+        hittable("IPMI", in: app)?.tap()
+        XCTAssertTrue(app.staticTexts["192.0.2.9"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("IPMI", app)
+        for _ in 0..<4 where !app.buttons["Read Events"].isHittable { app.swipeUp() }
+        app.buttons["Read Events"].tap()
+        XCTAssertTrue(app.staticTexts["PS2 Status: Power Supply input lost"].waitForExistence(timeout: 20), app.debugDescription)
+        attach("IPMIEvents", app)
+    }
+
+    @MainActor
     func testSSHConnections() {
         let app = launchDemo()
         open("Credentials", in: app)
@@ -1243,7 +1306,7 @@ final class ScreenTourTests: XCTestCase {
     @MainActor
     func testPagesOfSystemSections() {
         let app = launchDemo()
-        pages("Network", tabs: ["Interfaces", "Config", "Routes"], details: ["Interfaces": ["enp1s0"]], in: app)
+        pages("Network", tabs: ["Interfaces", "Config", "Routes", "IPMI"], details: ["Interfaces": ["enp1s0"]], in: app)
         pages("Credentials", tabs: ["Users", "Certs"], in: app)
         pages("Services", in: app)
         pages("Reporting", in: app)

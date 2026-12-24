@@ -45,6 +45,10 @@ nonisolated enum DemoServer {
     private struct DemoJob { let started = Date(); var duration: TimeInterval; var aborted = false; var result: Data? }
     nonisolated(unsafe) private static var scrubs: [String: (started: Date, paused: Date?, stopped: Bool)] = [:]
     nonisolated(unsafe) private static var scrubJobs: [String: Int] = [:]
+    private enum InterfaceStage: Equatable { case none, waiting, testing(until: Date) }
+    nonisolated(unsafe) private static var interfaceStage = InterfaceStage.none
+    nonisolated(unsafe) private static var interfacesKept = false
+    nonisolated(unsafe) private static var addedInterfaces: [[String: Any]] = []
     nonisolated(unsafe) private static var exportedPools: Set<String> = []
     nonisolated(unsafe) private static var offlineDisks: Set<String> = []
     nonisolated(unsafe) private static var lockedDatasets: Set<String> = []
@@ -310,11 +314,68 @@ nonisolated enum DemoServer {
         case "interface.query":
             // 27.0 does not report byte counters on interfaces.
             return [interface("enp1s0", up: true, address: "192.0.2.10"),
-                    interface("enp2s0", up: false, address: nil)]
+                    interface("enp2s0", up: false, address: nil)] + addedInterfaces.filter { _ in interfaceStage != .none || interfacesKept }
+        case "interface.create", "interface.update", "interface.delete":
+            if method == "interface.create", var new = firstArgument(params) as? [String: Any] {
+                let name = new["name"] as? String ?? "br0"
+                new.merge(interface(name, up: true, address: nil)) { mine, _ in mine }
+                new["id"] = name
+                new["name"] = name
+                addedInterfaces = [new]
+                interfacesKept = false
+            }
+            interfaceStage = .waiting
+            return NSNull()
+        case "interface.has_pending_changes":
+            if case .testing(let until) = interfaceStage, until < Date() { interfaceStage = .none }
+            return interfaceStage != .none
+        case "interface.checkin_waiting":
+            if case .testing(let until) = interfaceStage { return Int(until.timeIntervalSinceNow) }
+            return NSNull()
+        case "interface.network_config_to_be_removed":
+            return sentParams["interface.save_network_config"] == nil ? ["ipv4gateway", "nameserver1"] : [String]()
+        case "interface.save_network_config":
+            return NSNull()
+        case "interface.commit":
+            interfaceStage = .testing(until: Date().addingTimeInterval(60))
+            return NSNull()
+        case "interface.checkin":
+            interfaceStage = .none
+            interfacesKept = true
+            return NSNull()
+        case "interface.rollback":
+            interfaceStage = .none
+            return NSNull()
+        case "interface.bridge_members_choices", "interface.lag_ports_choices", "interface.vlan_parent_interface_choices":
+            return ["enp1s0": "enp1s0", "enp2s0": "enp2s0"]
+        case "network.configuration.activity_choices":
+            return [["catalog", "TrueNAS Apps"], ["mail", "Mail"], ["update", "Update"]]
+        case "network.configuration.update", "staticroute.create", "staticroute.update", "staticroute.delete":
+            return ["id": 1]
+        case "route.system_routes":
+            return [["network": "0.0.0.0", "netmask": "0.0.0.0", "gateway": "192.0.2.1", "interface": "enp1s0", "flags": [String](), "table_id": 254, "scope": 0, "preferred_source": NSNull()] as [String: Any],
+                    ["network": "192.0.2.0", "netmask": "255.255.255.0", "gateway": NSNull(), "interface": "enp1s0", "flags": [String](), "table_id": 254, "scope": 253, "preferred_source": "192.0.2.10"] as [String: Any]]
+        case "ipmi.is_loaded":
+            return true
+        case "ipmi.lan.query":
+            return [["channel": 1, "id": 1, "ip_address_source": "static", "ip_address": "192.0.2.9", "mac_address": "00:00:5e:00:53:09", "subnet_mask": "255.255.255.0",
+                     "default_gateway_ip_address": "192.0.2.1", "vlan_id": NSNull(), "vlan_id_enable": false] as [String: Any]]
+        case "ipmi.lan.update":
+            return 1
+        case "ipmi.chassis.info":
+            return ["system_power": "on", "last_power_event": "ac-failed", "power_fault": "false", "drive_fault": "false", "chassis_identify_state": "off"]
+        case "ipmi.chassis.identify":
+            return NSNull()
+        case "ipmi.sel.elist":
+            return startJob(seconds: 1, result: [["id": "1", "date": "Dec-20-2026", "time": "04:12:09", "name": "PS2 Status", "type": "Power Supply",
+                                                  "event_direction": "Assertion Event", "event": "Power Supply input lost"]])
+        case "ipmi.sel.clear":
+            return startJob(seconds: 1)
         case "network.configuration.config":
             // A DHCP server: nothing configured by hand, live values under `state`.
             return ["hostname": "demo-nas", "domain": "example.test", "ipv4gateway": "", "ipv6gateway": "",
-                    "nameserver1": "", "nameserver2": "", "nameserver3": "", "httpproxy": "",
+                    "nameserver1": "", "nameserver2": "", "nameserver3": "", "httpproxy": "", "hosts": [String](), "domains": [String](),
+                    "service_announcement": ["mdns": true, "wsd": true, "netbios": false], "activity": ["type": "DENY", "activities": [String]()] as [String: Any],
                     "state": ["ipv4gateway": "192.0.2.1", "ipv6gateway": "",
                               "nameserver1": "192.0.2.1", "nameserver2": "192.0.2.2", "nameserver3": ""]]
         case "staticroute.query":
@@ -815,7 +876,7 @@ nonisolated enum DemoServer {
 
     private static func interface(_ name: String, up: Bool, address: String?) -> [String: Any] {
         let aliases: [[String: Any]] = address.map { [["type": "INET", "address": $0, "netmask": 24]] } ?? []
-        return ["id": name, "name": name, "type": "PHYSICAL", "ipv4_dhcp": false,
+        return ["id": name, "name": name, "type": "PHYSICAL", "ipv4_dhcp": false, "ipv6_auto": false, "description": "", "mtu": NSNull(), "aliases": aliases,
                 "state": ["link_state": up ? "LINK_STATE_UP" : "LINK_STATE_DOWN", "link_address": "00:00:5e:00:53:01", "mtu": 1500,
                           "media_subtype": "2500Mb/s Twisted Pair", "aliases": aliases]]
     }
