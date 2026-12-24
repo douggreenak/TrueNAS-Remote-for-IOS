@@ -14,13 +14,13 @@ concurrency:
 
 jobs:
   test:
-    name: Tests ${{ matrix.part }} of 4
+    name: Tests ${{ matrix.part }} of 2
     runs-on: xcode-27   # the app is developed with Xcode 27; the macos-26 image stops at 26
     timeout-minutes: 90
     strategy:
       fail-fast: false   # one failure should not hide others
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2]   # GitHub rarely has more than two of these Macs free, and gives up on jobs that wait too long
     steps:
       - uses: actions/checkout@v4
 
@@ -33,7 +33,7 @@ jobs:
       - name: Test
         env:
           PART: ${{ matrix.part }}
-          PARTS: 4
+          PARTS: 2
         run: |
           python3 .github/ui-tests.py "$PART" "$PARTS" > tests.txt
           cat tests.txt
@@ -63,6 +63,8 @@ jobs:
 
   build:
     name: Release and Mac builds
+    needs: test
+    if: ${{ !cancelled() }}   # also when a test failed
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
