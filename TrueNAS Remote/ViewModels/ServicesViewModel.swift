@@ -94,11 +94,7 @@ class ServicesViewModel {
             Notices.shared.show("\(action.capitalized) \(app.name): done")
             let newStatus: AppStatus = action == "stop" ? .stopped : .running
             if let i = apps.firstIndex(where: { $0.id == app.id }) {
-                apps[i] = InstalledApp(id: app.id, name: app.name, version: app.version,
-                                       status: newStatus, updateAvailable: app.updateAvailable,
-                                       latestVersion: app.latestVersion, description: app.description,
-                                       catalog: app.catalog, iconURL: app.iconURL,
-                                       metadata: nil, portals: app.portals)
+                apps[i].status = newStatus
             }
         } catch { actionError = error.localizedDescription }
     }

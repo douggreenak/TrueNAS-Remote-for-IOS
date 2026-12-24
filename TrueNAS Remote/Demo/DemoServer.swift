@@ -339,6 +339,9 @@ nonisolated enum DemoServer {
                      "session_dialect": "SMB3_11", "encryption": ["cipher": "", "degree": "none"], "share_connections": [connection]] as [String: Any]]
         case "filesystem.listdir":
             let folders = ["/mnt": ["backup-pool", "tank"], "/mnt/tank": ["media", "private"], "/mnt/tank/media": ["films", "music"]]
+            if String(data: params ?? Data(), encoding: .utf8)?.contains("\"FILE\"") == true {
+                return firstArgument(params) as? String == "/mnt/tank/media" ? [["name": "installer.iso", "type": "FILE"]] : []
+            }
             return (folders[firstArgument(params) as? String ?? ""] ?? []).map { ["name": $0, "type": "DIRECTORY"] }
         case "sharing.nfs.query":
             let export: [String: Any] = [
@@ -497,18 +500,77 @@ nonisolated enum DemoServer {
                 ["id": i + 1, "service": s.0, "state": s.1 ? "RUNNING" : "STOPPED", "enable": s.1] as [String: Any]
             }
         case "vm.query":
-            return [["id": 1, "name": "homeassistant", "description": "Home automation", "vcpus": 2, "memory": 4096,
-                     "autostart": true, "status": ["state": "RUNNING", "pid": 4242]],
-                    ["id": 2, "name": "windows-test", "description": "", "vcpus": 4, "memory": 8192,
-                     "autostart": false, "status": ["state": "STOPPED"]]]
+            func machine(_ id: Int, _ name: String, _ about: String, cores: Int, memory: Int, state: String, devices: [[String: Any]]) -> [String: Any] {
+                ["id": id, "name": name, "description": about, "vcpus": 1, "cores": cores, "threads": 1, "memory": memory, "min_memory": NSNull(), "cpu_mode": "HOST-MODEL", "cpu_model": NSNull(),
+                 "bootloader": "UEFI", "autostart": id == 1, "time": "UTC", "shutdown_timeout": 90, "cpuset": NSNull(), "nodeset": NSNull(), "pin_vcpus": false, "suspend_on_snapshot": false,
+                 "hide_from_msr": false, "ensure_display_device": true, "hyperv_enlightenments": false, "trusted_platform_module": false, "command_line_args": "", "display_available": true,
+                 "devices": devices, "status": ["state": state, "pid": state == "RUNNING" ? 4242 : NSNull(), "domain_state": state] as [String: Any]]
+            }
+            func device(_ id: Int, _ vm: Int, _ attributes: [String: Any]) -> [String: Any] { ["id": id, "vm": vm, "order": 1000 + id, "attributes": attributes] }
+            return [machine(1, "homeassistant", "Home automation", cores: 2, memory: 4096, state: "RUNNING", devices: [
+                        device(1, 1, ["dtype": "DISK", "path": "/dev/zvol/tank/vms/homeassistant", "type": "VIRTIO", "iotype": "THREADS", "serial": "A1B2C3"]),
+                        device(2, 1, ["dtype": "NIC", "type": "VIRTIO", "nic_attach": "br0", "mac": "00:a0:98:12:34:56", "trust_guest_rx_filters": false]),
+                        device(3, 1, ["dtype": "DISPLAY", "type": "SPICE", "resolution": "1024x768", "bind": "0.0.0.0", "port": 5900, "web_port": 5901, "password": "demo", "web": true, "wait": false])]),
+                    machine(2, "windows_test", "", cores: 4, memory: 8192, state: "STOPPED", devices: [
+                        device(4, 2, ["dtype": "DISK", "path": "/dev/zvol/tank/vms/windows", "type": "AHCI", "iotype": "THREADS", "serial": NSNull()]),
+                        device(5, 2, ["dtype": "CDROM", "path": "/mnt/tank/media/installer.iso"])])]
+        case "vm.create": return ["id": 3]
+        case "vm.device.disk_choices": return ["/dev/zvol/tank/vms/spare": "tank/vms/spare"]
+        case "vm.device.nic_attach_choices", "container.device.nic_attach_choices": return ["BRIDGE": ["br0"], "MACVLAN": ["enp1s0"]]
+        case "vm.device.bind_choices": return ["0.0.0.0": "0.0.0.0", "192.0.2.10": "192.0.2.10"]
+        case "vm.device.passthrough_device_choices":
+            return ["pci_0000_01_00_0": ["description": "0000:01:00.0 Demo network card", "available": true, "critical": false] as [String: Any],
+                    "pci_0000_00_1f_0": ["description": "0000:00:1f.0 Chipset", "available": true, "critical": true] as [String: Any]]
+        case "vm.device.usb_passthrough_choices", "container.device.usb_choices":
+            return ["usb_1_2": ["capability": ["vendor": "Demo", "product": "Zigbee stick"], "available": true, "description": ""] as [String: Any]]
+        case "container.device.gpu_choices": return ["0000:02:00.0": "INTEL"]
+        case "vm.get_display_web_uri": return ["error": NSNull(), "uri": "https://demo-nas/vm/display/3/spice_auto.html"] as [String: Any]
+        case "core.download": return [1, "/_download/1?auth_token=demo"] as [Any]
         case "container.query":
-            return [["id": 1, "name": "pihole", "description": "DNS filter", "memory": 512, "autostart": true,
-                     "status": ["state": "RUNNING", "pid": 5150, "domain_state": NSNull()]],
-                    ["id": 2, "name": "build-box", "description": "", "memory": NSNull(), "autostart": false,
-                     "status": ["state": "STOPPED", "pid": NSNull(), "domain_state": NSNull()]]]
+            func item(_ id: Int, _ name: String, _ about: String, memory: Any, running: Bool, devices: [[String: Any]]) -> [String: Any] {
+                ["id": id, "name": name, "description": about, "memory": memory, "autostart": running, "cpuset": NSNull(), "time": "LOCAL", "shutdown_timeout": 90, "dataset": "tank/.truenas_containers/containers/\(name)",
+                 "init": "/sbin/init", "initdir": NSNull(), "inituser": NSNull(), "initgroup": NSNull(), "idmap": ["type": "DEFAULT"], "capabilities_policy": "DEFAULT", "capabilities_state": [String: Bool](),
+                 "devices": devices, "status": ["state": running ? "RUNNING" : "STOPPED", "pid": running ? 5150 : NSNull(), "domain_state": NSNull()] as [String: Any]]
+            }
+            return [item(1, "pihole", "DNS filter", memory: 512, running: true, devices: [
+                        ["id": 1, "container": 1, "attributes": ["dtype": "NIC", "type": "VIRTIO", "nic_attach": "br0", "mac": "00:a0:98:65:43:21", "trust_guest_rx_filters": false] as [String: Any]],
+                        ["id": 2, "container": 1, "attributes": ["dtype": "FILESYSTEM", "source": "/mnt/tank/media", "target": "/media"]]]),
+                    item(2, "build-box", "", memory: NSNull(), running: false, devices: [])]
+        case "container.create", "container.delete", "container.stop", "container.migrate": return startJob(seconds: 1)
+        case "container.pool_choices": return ["tank": "tank", "backup-pool": "backup-pool"]
+        case "container.image.query_registry":
+            return ["alpine:3.22:amd64:default", "debian:trixie:amd64:default", "debian:trixie:arm64:default", "ubuntu:noble:amd64:cloud"].map { ["name": $0, "versions": [["version": "20261220_05:24"], ["version": "20261221_05:24"]]] as [String: Any] }
+        case "lxc.config": return ["id": 1, "preferred_pool": "tank", "bridge": NSNull(), "v4_network": "172.200.0.0/24", "v6_network": "fd42::/64"] as [String: Any]
+        case "lxc.bridge_choices": return ["[AUTO]": "Automatic", "br0": "br0"]
         case "app.query":
+            if wantsOne(params) { return app("jellyfin", "RUNNING", update: true).merging(["version_details": ["schema": appSchema]]) { $1 } }
             return [app("jellyfin", "RUNNING", update: true), app("nextcloud", "STOPPED"), app("immich", "DEPLOYING"),
                     app("paperless", "CRASHED")]
+        case "app.config":
+            return ["TZ": "Etc/UTC", "player": ["title": "Living room", "password": "", "secret": "kept"], "network": ["mode": "published", "port": 30013],
+                    "storage": [["path": "/mnt/tank/media", "read_only": true] as [String: Any]], "ix_context": ["app_name": "jellyfin"]] as [String: Any]
+        case "app.available":
+            func item(_ name: String, _ title: String, _ about: String, _ category: String, _ rank: Int, installed: Bool = false) -> [String: Any] {
+                ["name": name, "title": title, "description": about, "train": "community", "icon_url": NSNull(), "categories": [category], "tags": [category], "latest_app_version": "1.5.0",
+                 "installed": installed, "recommended": false, "popularity_rank": rank, "home": "https://example.test", "healthy": true]
+            }
+            return [item("jellyfin", "Jellyfin", "Streams your films and music.", "media", 1, installed: true), item("nextcloud", "Nextcloud", "Files, calendars and contacts.", "productivity", 2, installed: true),
+                    item("home-assistant", "Home Assistant", "Runs a smart home.", "home-automation", 3), item("syncthing", "Syncthing", "Keeps folders in step between devices.", "storage", 4)]
+        case "catalog.get_app_details":
+            return ["versions": ["1.9.0": ["version": "1.9.0", "human_version": "1.4.0_1.9.0", "healthy": true, "supported": true, "schema": appSchema] as [String: Any],
+                                 "1.10.0": ["version": "1.10.0", "human_version": "1.5.0_1.10.0", "healthy": true, "supported": true, "schema": appSchema] as [String: Any]]]
+        case "app.upgrade_summary":
+            return ["latest_version": "1.10.0", "latest_human_version": "1.5.0_1.10.0", "upgrade_version": "1.10.0", "upgrade_human_version": "1.5.0_1.10.0",
+                    "changelog": "**1.5.0**\n- Faster scanning\n- Fixes for subtitles", "available_versions_for_upgrade": [["version": "1.10.0", "human_version": "1.5.0_1.10.0"]]] as [String: Any]
+        case "app.rollback_versions": return ["1.9.0", "1.8.2"]
+        case "app.create", "app.update", "app.upgrade", "app.rollback", "app.delete", "app.convert_to_custom", "app.image.pull", "catalog.sync", "docker.update": return startJob(seconds: 1)
+        case "app.image.query":
+            return [["id": "sha256:1", "repo_tags": ["jellyfin/jellyfin:1.4.2"], "size": 1_200_000_000, "dangling": false, "update_available": true] as [String: Any],
+                    ["id": "sha256:2", "repo_tags": [String](), "size": 340_000_000, "dangling": true, "update_available": false] as [String: Any]]
+        case "app.registry.query":
+            return [["id": 1, "name": "Docker Hub", "description": NSNull(), "username": "demo", "password": "demo", "uri": "https://index.docker.io/v1/"] as [String: Any]]
+        case "docker.config": return ["id": 1, "enable_image_updates": true, "pool": "tank", "dataset": "tank/ix-apps", "nvidia": false, "address_pools": [Any](), "cidr_v6": "fdd0::/64"] as [String: Any]
+        case "docker.status": return ["status": "RUNNING", "description": "Application(s) are currently running"]
 
         case "user.query":
             func user(_ id: Int, _ uid: Int, _ name: String, _ full: String, group: Int, groups: [Int], roles: [String], more: [String: Any] = [:]) -> [String: Any] {
@@ -758,9 +820,49 @@ nonisolated enum DemoServer {
                           "media_subtype": "2500Mb/s Twisted Pair", "aliases": aliases]]
     }
 
-    private static func app(_ name: String, _ state: String, update: Bool = false) -> [String: Any] {
-        ["id": name, "name": name, "state": state, "human_version": "1.4.2", "upgrade_available": update,
+    private static func app(_ name: String, _ state: String, update: Bool = false, custom: Bool = false) -> [String: Any] {
+        ["id": name, "name": name, "state": state, "human_version": "1.4.2", "upgrade_available": update, "custom_app": custom, "notes": "Open the **web page** to finish setting up.",
+         "active_workloads": ["container_details": [["id": "\(name)-1", "service_name": name, "image": "\(name)/\(name):1.4.2", "state": state == "RUNNING" ? "running" : "exited"]]],
          "metadata": ["description": "Demo \(name) app", "train": "community"], "portals": [:]]
+    }
+
+    /// What a stream sends next, or nil for one the demo does not have.
+    static func streamEvent(_ stream: String) -> Data? {
+        let fields: Any
+        switch stream {
+        case "app.stats":
+            fields = [["app_name": "jellyfin", "cpu_usage": 12, "memory": 420 * 1_048_576, "networks": [["interface_name": "eth0", "rx_bytes": 125_000, "tx_bytes": 2_400_000]],
+                       "blkio": ["read": 0, "write": 0]] as [String: Any]]
+        case "container.metrics":
+            fields = ["1": ["cpu": ["cpu_user_percentage": 3.0, "cpu_system_percentage": 1.0], "mem_usage": ["mem_usage_ram_mib": 96.0]]]
+        case "app.container_log_follow":
+            fields = ["data": "[\(Date().formatted(date: .omitted, time: .standard))] Playback started for a demo film", "timestamp": NSNull()] as [String: Any]
+        default: return nil
+        }
+        return try? JSONSerialization.data(withJSONObject: ["msg": "added", "collection": "\(stream):{}", "fields": fields] as [String: Any])
+    }
+
+    /// Questions of every kind the app draws.
+    private static var appSchema: [String: Any] {
+        func question(_ variable: String, _ label: String, _ group: String? = nil, _ schema: [String: Any]) -> [String: Any] {
+            var q: [String: Any] = ["variable": variable, "label": label, "schema": schema]
+            q["group"] = group
+            return q
+        }
+        return ["groups": [["name": "Player", "description": "How the player works"], ["name": "Network", "description": ""], ["name": "Storage", "description": ""]],
+                "questions": [
+                    question("TZ", "Timezone", "Player", ["type": "string", "default": "Etc/UTC", "enum": [["value": "Etc/UTC", "description": "UTC"], ["value": "America/Anchorage", "description": "Anchorage"]]]),
+                    question("player", "", "Player", ["type": "dict", "attrs": [
+                        question("title", "Server name", nil, ["type": "string", "required": true]),
+                        question("password", "Password", nil, ["type": "string", "private": true, "default": ""]),
+                        question("secret", "Hidden", nil, ["type": "string", "hidden": true, "default": "kept"])]]),
+                    question("network", "", "Network", ["type": "dict", "attrs": [
+                        question("mode", "Port", nil, ["type": "string", "default": "published", "enum": [["value": "published", "description": "Open"], ["value": "none", "description": "Closed"]]]),
+                        question("port", "Port number", nil, ["type": "int", "default": 30013, "min": 1, "max": 65535, "required": true, "show_if": [["mode", "=", "published"]]])]]),
+                    question("storage", "Folders", "Storage", ["type": "list", "default": [Any](), "items": [
+                        question("folder", "Folder", nil, ["type": "dict", "attrs": [
+                            question("path", "Folder on the server", nil, ["type": "hostpath", "required": true]),
+                            question("read_only", "Read-only", nil, ["type": "boolean", "default": false])]])]])]] as [String: Any]
     }
 
     private static func reporting(_ params: Data?) -> [[String: Any]] {

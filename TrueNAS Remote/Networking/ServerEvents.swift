@@ -21,6 +21,27 @@ final class ServerEvents {
     private(set) var live: LiveStats?
     private(set) var liveAt = Date.distantPast
 
+    /// Who gets each stream that is being followed, by its name without arguments.
+    @ObservationIgnored private var streams: [String: (Data) -> Void] = [:]
+
+    /// Passes on what a stream sends until cancelled. `arguments` is JSON. Runs for one connection:
+    /// start it again when `connections` changes.
+    func follow(_ stream: String, _ arguments: String, _ receive: @escaping (Data) -> Void) async {
+        streams[stream] = receive
+        defer { streams[stream] = nil }
+        if DemoServer.isEnabled {
+            while !Task.isCancelled {
+                if let body = DemoServer.streamEvent(stream) { self.receive(body) }
+                try? await Task.sleep(for: .seconds(3))
+            }
+            return
+        }
+        let network = TrueNASNetworkManager.shared
+        guard let id = try? await network.subscribe(to: "\(stream):\(arguments)") else { return }
+        while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+        Task { try? await network.unsubscribe(id) }
+    }
+
     func revision(of collections: [String]) -> Int {
         collections.reduce(0) { $0 + (revisions[$1] ?? 0) }
     }
@@ -40,6 +61,7 @@ final class ServerEvents {
             }
             return
         }
+        if let stream = streams[String(update.collection.prefix { $0 != ":" })] { stream(params); return }
         revisions[update.collection, default: 0] += 1
         if update.collection == "core.get_jobs" { JobCenter.shared.apply(event: params) }
     }

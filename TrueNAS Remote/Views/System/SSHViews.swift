@@ -210,7 +210,7 @@ private struct SSHSetupForm: View {
                     TextSetting(title: "Address", key: "url", draft: $setup.automatic, errors: errors, prompt: "https://nas.example.com")
                     Toggle("Check its certificate", isOn: $setup.automatic.bool("verify_ssl"))
                     TextSetting(title: "Administrator", key: "admin_username", draft: $setup.automatic, errors: errors, prompt: "Required")
-                    ValidatedField(key: "password", errors: errors) { SecureField("Password", text: $setup.automatic.text("password")) }
+                    ValidatedField(key: "password", errors: errors) { SecureField("Password", text: $setup.automatic.text("password")).notSavedByiOS() }
                     TextSetting(title: "Two-factor code", key: "otp_token", draft: $setup.automatic, errors: errors, prompt: "If it asks for one", emptyAsNull: true)
                 } header: { Text("Sign In Once") } footer: { Text("Used to give the other server the key. It is not kept.") }
                 Section {

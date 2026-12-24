@@ -13,6 +13,44 @@ struct ServicesView: View {
     /// opacity=0) so switching back to it is instant — no rebuild cost.
     @State private var builtSegments: Set<Int> = [0]
 
+    @State private var appPage: AppPage?
+    @State private var isEditingApps = false
+    @State private var pending: PendingAction?
+    @State private var isAddingVM = false
+    @State private var containerSheet: ContainerSheet?
+    private enum ContainerSheet: Int, Identifiable { case new, settings; var id: Int { rawValue } }
+
+    private func confirmMigration() {
+        pending = PendingAction(title: "Bring Over Containers", target: "Containers made before TrueNAS 27",
+                                effects: ["The server moves their data to its new kind of container.", "They stay stopped until you start them."], button: "Bring Over") {
+            Task {
+                do {
+                    try await TrueNASNetworkManager.shared.runJob("container.migrate", Data("[]".utf8), title: "Bring over containers")
+                    Notices.shared.show("Containers brought over")
+                } catch { vm.actionError = error.localizedDescription }
+                await vm.refresh(force: true)
+            }
+        }
+    }
+
+    private enum AppPage { case catalog, images, registries }
+
+    /// One after another, so that a failure stops only its own app.
+    private func confirmUpgrade(of apps: [InstalledApp]) {
+        pending = PendingAction(title: "Upgrade Apps", target: apps.map(\.name).joined(separator: ", "),
+                                effects: ["Each app stops for a short while.", "To read what changed first, upgrade them one at a time."], button: "Upgrade") {
+            Task {
+                var failed: [String] = []
+                for app in apps {
+                    do { try await TrueNASNetworkManager.shared.runJob("app.upgrade", JSONSerialization.data(withJSONObject: [app.id]), title: "Upgrade \(app.name)") }
+                    catch { failed.append("\(app.name): \(error.localizedDescription)") }
+                }
+                if failed.isEmpty { Notices.shared.show("Apps upgraded") } else { vm.actionError = failed.joined(separator: "\n") }
+                await vm.refresh(force: true)
+            }
+        }
+    }
+
     // Apps tab is first (most commonly used feature in TrueNAS)
     private let tabs: [(label: String, icon: String)] = [
         ("Apps",     "square.grid.2x2.fill"),
@@ -60,10 +98,58 @@ struct ServicesView: View {
             .toolbarTitleDisplayMode(.inline)
             .activityButton()
             .toolbar {
+                if segment == 0 {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu("Manage Apps", systemImage: "ellipsis") {
+                            Button("Install Apps", systemImage: "square.and.arrow.down") { appPage = .catalog }
+                            let updates = vm.apps.filter(\.updateAvailable)
+                            if !updates.isEmpty {
+                                Button("Upgrade All (\(updates.count))", systemImage: "arrow.up.circle") { confirmUpgrade(of: updates) }.requires("app.upgrade")
+                            }
+                            Divider()
+                            Button("Images", systemImage: "square.stack.3d.down.right") { appPage = .images }
+                            Button("Registries", systemImage: "tray.full") { appPage = .registries }
+                            Button("Settings", systemImage: "gearshape") { isEditingApps = true }.requires("docker.update")
+                        }
+                    }
+                }
+                if segment == 2 {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("New Virtual Machine", systemImage: "plus") { isAddingVM = true }.requires("vm.create")
+                    }
+                }
+                // Older servers have containers of another kind, which the app only lists.
+                if segment == 3, !vm.containers.contains(where: { Int($0.id) == nil }) {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu("Manage Containers", systemImage: "ellipsis") {
+                            Button("New Container", systemImage: "plus") { containerSheet = .new }.requires("container.create")
+                            Button("Settings", systemImage: "gearshape") { containerSheet = .settings }.requires("lxc.update")
+                            Button("Bring Over From 25.10", systemImage: "arrow.right.doc.on.clipboard") { confirmMigration() }.requires("container.migrate")
+                        }
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     if vm.isLoading { ProgressView().controlSize(.small) }
                 }
             }
+            .navigationDestination(item: $appPage) { page in
+                switch page {
+                case .catalog:    AppCatalogView { await vm.refresh(force: true) }
+                case .images:     AppImagesView()
+                case .registries: ObjectPage(type: .appRegistry) { AppRegistryFields(draft: $0, errors: $1) }
+                }
+            }
+            .confirmation($pending)
+            .background { Color.clear.sheet(isPresented: $isAddingVM) { VMWizard { await vm.refresh(force: true) } } }
+            .background {
+                Color.clear.sheet(item: $containerSheet) { sheet in
+                    switch sheet {
+                    case .new:      ContainerForm { await vm.refresh(force: true) }
+                    case .settings: ContainerDefaultsForm()
+                    }
+                }
+            }
+            .sheet(isPresented: $isEditingApps) { AppSettingsForm { await vm.refresh(force: true) } }
             .task { await vm.refresh() }
             .errorAlert(Bindable(vm).actionError)
             .onChange(of: segment) { _, _ in searchText = "" }
@@ -159,23 +245,29 @@ struct ServicesView: View {
                  sorts: [.text("Name") { $0.name },
                          .text("Status") { $0.status.label }],
                  refresh: { await vm.refresh(force: true) }) { container in
-            HStack(spacing: 12) {
-                Image(systemName: "shippingbox.fill")
-                    .foregroundStyle(container.status.color)
-                    .frame(width: 24)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(container.name).font(.body.weight(.medium))
-                    if !container.description.isEmpty {
-                        Text(container.description).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Text(container.formattedMemory + (container.autostart ? " · Starts on boot" : ""))
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Text(container.status.label).font(.caption).foregroundStyle(container.status.color)
-            }
-            .accessibilityElement(children: .combine)
+            if let id = Int(container.id) {
+                NavigationLink { ContainerDetailView(container: container, id: id, servicesVM: vm) } label: { containerRow(container) }
+            } else { containerRow(container) }
         }
+    }
+
+    private func containerRow(_ container: Container) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "shippingbox.fill")
+                .foregroundStyle(container.status.color)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(container.name).font(.body.weight(.medium))
+                if !container.description.isEmpty {
+                    Text(container.description).font(.caption).foregroundStyle(.secondary)
+                }
+                Text(container.formattedMemory + (container.autostart ? " · Starts on boot" : ""))
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(container.status.label).font(.caption).foregroundStyle(container.status.color)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - VMs List
@@ -255,6 +347,22 @@ struct AppDetailView: View {
     let vm: ServicesViewModel
     @State private var pendingAction: String?
     @State private var showConfirm = false
+    @State private var sheet: Sheet?
+    @Environment(\.dismiss) private var dismiss
+    private enum Sheet: Int, Identifiable { case edit, upgrade, rollback, delete; var id: Int { rawValue } }
+
+    @State private var pending: PendingAction?
+
+    private func confirmConversion() {
+        pending = PendingAction(title: "Convert to Custom App", target: app.name,
+                                effects: ["You can then edit its Compose file.", "The catalog no longer offers upgrades for it.", "This cannot be undone."], button: "Convert") {
+            Task {
+                do { try await TrueNASNetworkManager.shared.runJob("app.convert_to_custom", JSONSerialization.data(withJSONObject: [app.id]), title: "Convert \(app.name)") }
+                catch { vm.actionError = error.localizedDescription }
+                await vm.refresh(force: true)
+            }
+        }
+    }
 
     var body: some View {
         List {
@@ -311,10 +419,9 @@ struct AppDetailView: View {
                     }
                     if app.updateAvailable {
                         Button {
-                            Haptics.impact()
-                            Task { await vm.controlApp(app, action: "upgrade") }
+                            sheet = .upgrade
                         } label: {
-                            Label("Upgrade Available", systemImage: "arrow.up.circle.fill")
+                            Label("Upgrade", systemImage: "arrow.up.circle.fill")
                                 .foregroundStyle(.blue)
                         }
                     }
@@ -337,6 +444,29 @@ struct AppDetailView: View {
                             }
                         }
                     }
+                }
+            }
+
+            if app.status == .running { AppStatsSection(appID: app.id) }
+
+            if !app.containers.isEmpty {
+                Section("Containers") {
+                    ForEach(app.containers) { container in
+                        NavigationLink { AppLogView(appID: app.id, container: container) } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(container.serviceName)
+                                Text("\(container.state.replacingOccurrences(of: "_", with: " ").capitalized), \(container.image)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                        .accessibilityHint("Shows its log")
+                    }
+                }
+            }
+
+            if let notes = app.notes, !notes.isEmpty {
+                Section("Notes") {
+                    Text((try? AttributedString(markdown: notes, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(notes))
+                        .font(.callout).textSelection(.enabled)
                 }
             }
 
@@ -364,6 +494,30 @@ struct AppDetailView: View {
         .navigationTitle(app.name)
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu("App Actions", systemImage: "ellipsis") {
+                    Button("Settings", systemImage: "gearshape") { sheet = .edit }
+                    if !app.isCustom {
+                        Button("Roll Back", systemImage: "arrow.uturn.backward") { sheet = .rollback }
+                        Button("Convert to Custom App", systemImage: "doc.text") { confirmConversion() }
+                    }
+                    Button("Delete", systemImage: "trash", role: .destructive) { sheet = .delete }
+                }
+                .requires("app.update")
+            }
+        }
+        .confirmation($pending)
+        .sheet(item: $sheet) { sheet in
+            let done: () async -> Void = { await vm.refresh(force: true) }
+            switch sheet {
+            case .edit where app.isCustom: CustomAppForm(app: app, done: done)
+            case .edit:     AppConfigForm(subject: .edit(app), done: done)
+            case .upgrade:  AppUpgradeForm(app: app, done: done)
+            case .rollback: AppRollbackForm(app: app, done: done)
+            case .delete:   AppDeleteForm(app: app) { await done(); if !vm.apps.contains(where: { $0.id == app.id }) { dismiss() } }
+            }
+        }
         .errorAlert(Bindable(vm).actionError)
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
@@ -566,122 +720,6 @@ private struct VMRow: View {
                 }
                 .requires("vm.start")
             }
-        }
-    }
-}
-
-// MARK: - VM Detail View
-struct VMDetailView: View {
-    let virtualMachine: VirtualMachine
-    let servicesVM: ServicesViewModel
-    @State private var pendingAction: String?
-    @State private var showConfirm = false
-
-    var body: some View {
-        List {
-            // Header
-            Section {
-                HStack(spacing: 16) {
-                    ZStack {
-                        Circle()
-                            .fill(virtualMachine.status.color.opacity(0.15))
-                            .frame(width: 60, height: 60)
-                        Image(systemName: virtualMachine.status.icon)
-                            .foregroundStyle(virtualMachine.status.color)
-                            .font(.system(size: 28))
-                    }
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(virtualMachine.name).font(.title2.bold())
-                        HStack(spacing: 6) {
-                            Circle().fill(virtualMachine.status.color).frame(width: 8, height: 8)
-                            Text(virtualMachine.status.label)
-                                .font(.subheadline).foregroundStyle(virtualMachine.status.color)
-                        }
-                        if virtualMachine.status.isRunning, virtualMachine.uptime != nil {
-                            Text("Up \(virtualMachine.formattedUptime)")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                }
-                .padding(.vertical, 4)
-            }
-
-            // Controls
-            Section("Controls") {
-                let isActing = servicesVM.actingVMIDs.contains(virtualMachine.id)
-                if isActing {
-                    HStack { Spacer(); ProgressView().controlSize(.regular); Spacer() }
-                        .padding(.vertical, 4)
-                } else {
-                    if !virtualMachine.status.isRunning {
-                        Button {
-                            Haptics.impact()
-                            Task { await servicesVM.controlVM(virtualMachine, action: "start") }
-                        } label: {
-                            Label("Start VM", systemImage: "play.fill").foregroundStyle(.green)
-                        }
-                    }
-                    if virtualMachine.status.isRunning {
-                        Button { pendingAction = "stop"; showConfirm = true } label: {
-                            Label("Stop VM", systemImage: "stop.fill").foregroundStyle(.red)
-                        }
-                        Button { pendingAction = "restart"; showConfirm = true } label: {
-                            Label("Restart VM", systemImage: "arrow.clockwise").foregroundStyle(.orange)
-                        }
-                    }
-                }
-            }
-            .requires("vm.start")
-
-            // Resources
-            Section("Resources") {
-                LabeledContent("vCPUs", value: "\(virtualMachine.cpuCount)")
-                LabeledContent("Memory", value: virtualMachine.formattedMemory)
-                if let pid = virtualMachine.pid {
-                    LabeledContent("PID", value: "\(pid)")
-                }
-            }
-
-            // Configuration
-            Section("Configuration") {
-                LabeledContent("Bootloader", value: virtualMachine.bootloader)
-                LabeledContent("Auto-start", value: virtualMachine.autostart ? "Yes" : "No")
-            }
-
-            // Description
-            if !virtualMachine.description.isEmpty {
-                Section("Description") {
-                    Text(virtualMachine.description)
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .navigationTitle(virtualMachine.name)
-        .toolbarTitleDisplayMode(.inline)
-        .activityButton()
-        .errorAlert(Bindable(servicesVM).actionError)
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(.compact)
-        .tightTop()
-        .confirmationDialog(
-            pendingAction == "stop" ? "Stop \(virtualMachine.name)?" : "Restart \(virtualMachine.name)?",
-            isPresented: $showConfirm,
-            titleVisibility: .visible
-        ) {
-            if let a = pendingAction {
-                Button(a == "stop" ? "Stop VM" : "Restart VM",
-                       role: a == "stop" ? .destructive : .none) {
-                    Haptics.warning()
-                    Task { await servicesVM.controlVM(virtualMachine, action: a) }
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(pendingAction == "stop"
-                 ? "Stopping \(virtualMachine.name) will terminate all running processes."
-                 : "Restarting \(virtualMachine.name) will briefly interrupt all running processes.")
         }
     }
 }

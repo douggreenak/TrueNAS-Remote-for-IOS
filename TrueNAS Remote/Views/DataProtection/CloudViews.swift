@@ -154,7 +154,7 @@ struct CloudCredentialFields: View {
         switch field.kind {
         case .text:   TextSetting(title: field.title, key: field.key, draft: provider, errors: errors, prompt: prompt)
         case .number: NumberSetting(title: field.title, key: field.key, draft: provider, errors: errors, prompt: prompt)
-        case .secret: SecureField(field.title, text: provider.text(field.key, emptyAsNull: field.initial == .null))
+        case .secret: SecureField(field.title, text: provider.text(field.key, emptyAsNull: field.initial == .null)).notSavedByiOS()
         case .toggle: Toggle(field.title, isOn: provider.bool(field.key))
         case .long:
             TextField(field.title, text: provider.text(field.key), axis: .vertical)
@@ -252,7 +252,7 @@ struct CloudTaskFields: View {
         ScheduleEditor(schedule: $draft.schedule)
         if isBackup {
             Section {
-                ValidatedField(key: "password", errors: errors) { SecureField("Password", text: $draft.text("password")) }
+                ValidatedField(key: "password", errors: errors) { SecureField("Password", text: $draft.text("password")).notSavedByiOS() }
                 NumberSetting(title: "Backups to keep", key: "keep_last", draft: $draft, errors: errors, prompt: "Required")
                 Picker("Speed", selection: $draft.text("transfer_setting")) { Text("Normal").tag("DEFAULT"); Text("Faster").tag("PERFORMANCE"); Text("Fast storage").tag("FAST_STORAGE") }
             } header: { Text("Backup") } footer: { Text("Backups are encrypted with the password. Without it they cannot be restored.") }
@@ -260,8 +260,8 @@ struct CloudTaskFields: View {
             Section {
                 Toggle("Encrypt files in the cloud", isOn: $draft.bool("encryption"))
                 if draft.bool("encryption") {
-                    ValidatedField(key: "encryption_password", errors: errors) { SecureField("Password", text: $draft.text("encryption_password")) }
-                    SecureField("Salt", text: $draft.text("encryption_salt"))
+                    ValidatedField(key: "encryption_password", errors: errors) { SecureField("Password", text: $draft.text("encryption_password")).notSavedByiOS() }
+                    SecureField("Salt", text: $draft.text("encryption_salt")).notSavedByiOS()
                     Toggle("Encrypt file names too", isOn: $draft.bool("filename_encryption"))
                 }
             } header: { Text("Encryption") } footer: { if draft.bool("encryption") { Text("Keep the password and salt somewhere safe. Without them the files cannot be read.") } }
