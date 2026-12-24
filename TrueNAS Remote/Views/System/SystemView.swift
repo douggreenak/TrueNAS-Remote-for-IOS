@@ -12,12 +12,13 @@ struct SystemView: View {
         case user, group(TrueNASGroup?)
         var id: Int { if case .group(let group) = self { group?.id ?? -1 } else { -2 } }
     }
+    @State private var isAddingCloud = false
     private enum AccountPage { case privileges, keys }
     @Environment(SystemViewModel.self)     private var vm
     @Environment(DashboardViewModel.self)  private var dashboard
     @Environment(SettingsViewModel.self)   private var settings
     @Environment(\.isCompactMode)          private var isCompactMode
-    @State private var segment       = 0  // 0=Alerts 1=Boot 2=Users 3=Certs 4=Audit 5=Update 6=Directory 7=SSH
+    @State private var segment       = 0  // 0=Alerts 1=Boot 2=Users 3=Certs 4=Audit 5=Update 6=Directory 7=SSH 8=Cloud
     @State private var builtSegments : Set<Int> = [0]
 
     private let tabs: [(label: String, icon: String)] = [
@@ -29,6 +30,7 @@ struct SystemView: View {
         ("Update",    "arrow.up.circle.fill"),
         ("Directory", "person.2.badge.gearshape.fill"),
         ("SSH",       "terminal.fill"),
+        ("Cloud",     "cloud.fill"),
     ]
 
     init(title: String = "System", shown: [Int] = Array(0..<6)) {
@@ -82,6 +84,9 @@ struct SystemView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
+                    if segment == 8 {
+                        Button("Add Cloud Credential", systemImage: "plus") { isAddingCloud = true }.requires("cloudsync.credentials.create")
+                    }
                     if segment == 2 {
                         Menu("Manage Accounts", systemImage: "ellipsis") {
                             Button("Add User", systemImage: "person.badge.plus") { accountSheet = .user }.requires("user.create")
@@ -137,6 +142,10 @@ struct SystemView: View {
             }
             if builtSegments.contains(7) {
                 SSHView().opacity(segment == 7 ? 1 : 0).allowsHitTesting(segment == 7)
+            }
+            if builtSegments.contains(8) {
+                ObjectPage(type: .cloudCredential, isAdding: $isAddingCloud) { CloudCredentialFields(draft: $0, errors: $1) }
+                    .opacity(segment == 8 ? 1 : 0).allowsHitTesting(segment == 8)
             }
         }
     }

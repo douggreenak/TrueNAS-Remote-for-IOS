@@ -68,7 +68,12 @@ extension TrueNASNetworkManager {
                 let hour: String?; let minute: String?
                 let dow: String?; let dom: String?
             }
-            struct StateRaw: Decodable { let state: String?; let datetime: TaskBSONDate? }
+            struct StateRaw: Decodable { let state: String?; let datetime: TaskBSONDate?; let error: String? }
+            let job: JobRaw?
+            struct JobRaw: Decodable {
+                struct Progress: Decodable { let percent: Double?; let description: String? }
+                let progress: Progress?
+            }
         }
         let raws = try await call(method: "replication.query", as: [Raw].self)
         return raws.map { r in
@@ -82,7 +87,8 @@ extension TrueNASNetworkManager {
                                          dow: r.schedule?.dow, dom: r.schedule?.dom),
                 enabled: r.enabled ?? true,
                 lastRunStatus: TaskRunStatus(server: r.state?.state),
-                lastRun: r.state?.datetime?.date
+                lastRun: r.state?.datetime?.date,
+                progress: r.job?.progress?.percent.map { min(max($0 / 100, 0), 1) }, step: r.job?.progress?.description, problem: r.state?.error
             )
         }
     }
@@ -121,8 +127,8 @@ extension TrueNASNetworkManager {
         }
     }
 
-    func runCloudSyncTask(id: Int) async throws -> Int {
-        let params = try JSONSerialization.data(withJSONObject: [id])
+    func runCloudSyncTask(id: Int, isTest: Bool = false) async throws -> Int {
+        let params = try JSONSerialization.data(withJSONObject: isTest ? [id, ["dry_run": true]] as [Any] : [id] as [Any])
         return try await call(method: "cloudsync.sync", params: params, as: Int.self)
     }
 

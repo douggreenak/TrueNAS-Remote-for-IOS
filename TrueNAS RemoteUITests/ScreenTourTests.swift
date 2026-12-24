@@ -885,6 +885,60 @@ final class ScreenTourTests: XCTestCase {
     }
 
     @MainActor
+    func testReplicationAndCloudForms() {
+        let app = launchDemo()
+        open("Data Protection", in: app)
+        hittable("Replication", in: app)?.tap()
+        app.staticTexts["Offsite copy"].firstMatch.tap()
+        app.buttons["Task Actions"].tap()
+        app.buttons["Edit"].tap()
+        let edit = app.navigationBars["Edit Replication Task"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(edit.buttons["Save"].isEnabled)
+        for part in 1...4 { attach("ReplicationForm\(part)", app); app.swipeUp() }
+        edit.buttons["Cancel"].tap()
+        XCTAssertTrue(edit.waitForNonExistence(timeout: 10))
+        attach("ReplicationDetail", app)
+        app.navigationBars.buttons.firstMatch.tap()
+
+        XCTAssertTrue(app.buttons["Add Task"].waitForExistence(timeout: 10))
+        hittable("Cloud Sync", in: app)?.tap()
+        app.buttons["Add Task"].tap()
+        let form = app.navigationBars["New Cloud Sync Task"]
+        XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(form.buttons["Create"].isEnabled)
+        for part in 1...3 { attach("CloudForm\(part)", app); app.swipeUp() }
+        form.buttons["Cancel"].tap()
+        XCTAssertTrue(form.waitForNonExistence(timeout: 10))
+
+        hittable("TrueCloud", in: app)?.tap()
+        XCTAssertTrue(app.staticTexts["Documents"].waitForExistence(timeout: 10), app.debugDescription)
+        app.staticTexts["Documents"].tap()
+        XCTAssertTrue(app.staticTexts["demo-nas"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        attach("TrueCloud", app)
+        app.staticTexts["demo-nas"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["taxes.pdf"].waitForExistence(timeout: 10), app.debugDescription)
+        app.staticTexts["taxes.pdf"].tap()
+        XCTAssertTrue(app.staticTexts["1 chosen."].waitForExistence(timeout: 5), app.debugDescription)
+        attach("TrueCloudRestore", app)
+    }
+
+    @MainActor
+    func testCloudCredentials() {
+        let app = launchDemo()
+        open("Credentials", in: app)
+        app.buttons["SSH"].firstMatch.swipeLeft()
+        hittable("Cloud", in: app)?.tap()
+        XCTAssertTrue(app.staticTexts["Demo bucket"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("CloudCredentials", app)
+        app.staticTexts["Demo bucket"].tap()
+        XCTAssertTrue(app.navigationBars["Edit Cloud Credential"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Check"].tap()
+        XCTAssertTrue(app.staticTexts["The service accepted it."].waitForExistence(timeout: 10), app.debugDescription)
+        attach("CloudCredentialForm", app)
+    }
+
+    @MainActor
     func testSSHConnections() {
         let app = launchDemo()
         open("Credentials", in: app)

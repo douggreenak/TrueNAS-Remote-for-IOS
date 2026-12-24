@@ -92,6 +92,17 @@ class DataProtectionViewModel {
         catch { errorMessage = error.localizedDescription }
     }
 
+    /// Goes through the motions without changing anything.
+    func testCloudSync(_ task: CloudSyncTask) async {
+        runningIDs.insert(task.id)
+        defer { runningIDs.remove(task.id) }
+        do {
+            let job = try await network.runCloudSyncTask(id: task.id, isTest: true)
+            try await JobCenter.shared.follow(job, title: "Test of \(task.description)")
+            Notices.shared.show("Test of \(task.description) finished without errors")
+        } catch { errorMessage = error.localizedDescription }
+    }
+
     func abortCloudSync(_ task: CloudSyncTask) async {
         do {
             try await network.abortCloudSyncTask(id: task.id)

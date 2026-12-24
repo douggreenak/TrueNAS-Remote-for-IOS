@@ -7,7 +7,7 @@ struct DataProtectionView: View {
     @Environment(DataProtectionViewModel.self) private var vm
     @Environment(SettingsViewModel.self)       private var settings
     @Environment(\.isCompactMode)              private var isCompactMode
-    @State private var segment       = 0  // 0=Snapshots 1=Replication 2=Cloud 3=Rsync 4=Scrub 5=VMware
+    @State private var segment       = 0  // 0=Snapshots 1=Replication 2=Cloud 3=Rsync 4=Scrub 5=VMware 6=TrueCloud
     @State private var builtSegments : Set<Int> = [0]
     @Environment(StorageViewModel.self)        private var storage
     @State private var scrubForm     : ScrubSheet?
@@ -15,11 +15,14 @@ struct DataProtectionView: View {
 
     @State private var taskSheet     : TaskSheet?
     @State private var isAddingVMware = false
+    @State private var isAddingBackup = false
 
     private enum TaskSheet: Identifiable {
-        case snapshot(Draft?), deleteSnapshot(SnapshotTask), rsync(Draft?)
+        case snapshot(Draft?), deleteSnapshot(SnapshotTask), rsync(Draft?), newReplication, newCloudSync
         var id: String {
             switch self {
+            case .newReplication: "replication"
+            case .newCloudSync: "cloudsync"
             case .snapshot(let task): "snapshot\(task?["id"].int ?? 0)"
             case .deleteSnapshot(let task): "delete\(task.id)"
             case .rsync(let task): "rsync\(task?["id"].int ?? 0)"
@@ -45,9 +48,10 @@ struct DataProtectionView: View {
         ("Rsync",       "arrow.left.arrow.right"),
         ("Scrub",       "sparkles"),
         ("VMware",      "square.stack.3d.up"),
+        ("TrueCloud",   "lock.icloud"),
     ]
 
-    init(title: String = "Data Protection", shown: [Int] = Array(0..<6)) {
+    init(title: String = "Data Protection", shown: [Int] = [0, 1, 2, 6, 3, 4, 5]) {
         self.title = title
         self.shown = shown
         _segment = State(initialValue: shown[0])
@@ -85,16 +89,19 @@ struct DataProtectionView: View {
                 ToolbarItem(placement: .primaryAction) {
                     if vm.isLoading { ProgressView().controlSize(.small) }
                 }
-                if [0, 3, 5].contains(segment) {
+                if segment != 4 {
                     ToolbarItem(placement: .primaryAction) {
                         Button("Add Task", systemImage: "plus") {
                             switch segment {
                             case 0:  taskSheet = .snapshot(nil)
+                            case 1:  taskSheet = .newReplication
+                            case 2:  taskSheet = .newCloudSync
                             case 3:  taskSheet = .rsync(nil)
+                            case 6:  isAddingBackup = true
                             default: isAddingVMware = true
                             }
                         }
-                        .requires(segment == 0 ? "pool.snapshottask.create" : segment == 3 ? "rsynctask.create" : "vmware.create")
+                        .requires(["pool.snapshottask.create", "replication.create", "cloudsync.create", "rsynctask.create", "", "vmware.create", "cloud_backup.create"][segment])
                     }
                 }
                 if segment == 4 {
@@ -124,6 +131,8 @@ struct DataProtectionView: View {
                     switch sheet {
                     case .snapshot(let task):       SnapshotTaskForm(task: task, saved: saved)
                     case .deleteSnapshot(let task): SnapshotTaskDeletion(task: task, saved: saved)
+                    case .newReplication:           ObjectForm(type: .replication, object: nil, saved: saved) { ReplicationFields(draft: $0, errors: $1) }
+                    case .newCloudSync:             ObjectForm(type: .cloudTask(isBackup: false), object: nil, saved: saved) { CloudTaskFields(isBackup: false, draft: $0, errors: $1) }
                     case .rsync(let task):          ObjectForm(type: .rsync, object: task, saved: saved) { RsyncFields(draft: $0, errors: $1) }
                     }
                 }
@@ -164,6 +173,9 @@ struct DataProtectionView: View {
                 ObjectPage(type: .vmware, isAdding: $isAddingVMware) { VMwareFields(draft: $0, errors: $1) }
                     .opacity(segment == 5 ? 1 : 0).allowsHitTesting(segment == 5)
             }
+            if builtSegments.contains(6) {
+                CloudBackupList(isAdding: $isAddingBackup).opacity(segment == 6 ? 1 : 0).allowsHitTesting(segment == 6)
+            }
         }
     }
 
@@ -198,7 +210,7 @@ struct DataProtectionView: View {
             NavigationLink(destination: ReplicationDetailView(task: task) {
                 Haptics.impact()
                 Task { await vm.runReplication(task) }
-            }.errorAlert(Bindable(vm).errorMessage)) {
+            }.modifier(TaskMenu(vm: vm, kind: .replication(task))).errorAlert(Bindable(vm).errorMessage)) {
                 ReplicationRow(task: task,
                                isRunning: vm.runningIDs.contains(task.id)) {
                     Haptics.impact()
@@ -219,7 +231,7 @@ struct DataProtectionView: View {
             NavigationLink(destination: CloudSyncDetailView(task: task) {
                 Haptics.impact()
                 Task { await vm.runCloudSync(task) }
-            }.errorAlert(Bindable(vm).errorMessage)) {
+            }.modifier(TaskMenu(vm: vm, kind: .cloudSync(task))).errorAlert(Bindable(vm).errorMessage)) {
                 CloudSyncRow(task: task,
                              isRunning: vm.runningIDs.contains(task.id),
                              onRun: {
@@ -288,6 +300,68 @@ struct DataProtectionView: View {
     }
 }
 
+/// Edit, restore and delete, for the page of a replication or cloud sync task.
+private struct TaskMenu: ViewModifier {
+    enum Kind { case replication(ReplicationTask), cloudSync(CloudSyncTask) }
+    private enum Sheet: Identifiable {
+        case edit(Draft), restore
+        var id: Bool { if case .edit = self { true } else { false } }
+    }
+    let vm: DataProtectionViewModel
+    let kind: Kind
+    @Environment(\.dismiss) private var dismiss
+    @State private var sheet: Sheet?
+    @State private var pending: PendingAction?
+
+    private var type: ObjectType { if case .replication = kind { .replication } else { .cloudTask(isBackup: false) } }
+    private var id: Int { switch kind { case .replication(let task): task.id; case .cloudSync(let task): task.id } }
+    private var name: String { switch kind { case .replication(let task): task.name; case .cloudSync(let task): task.description } }
+
+    func body(content: Content) -> some View {
+        let saved: () async -> Void = { await vm.refresh(force: true) }
+        content
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu("Task Actions", systemImage: "ellipsis") {
+                        Button("Edit", systemImage: "pencil") {
+                            Task {
+                                do { sheet = .edit(type.normalize(try await TrueNASNetworkManager.shared.fetchDraft(type.service, id: id))) }
+                                catch { vm.errorMessage = error.localizedDescription }
+                            }
+                        }
+                        .requires("\(type.service).update")
+                        if case .cloudSync(let task) = kind {
+                            Button("Test Without Copying", systemImage: "testtube.2") { Task { await vm.testCloudSync(task) } }.requires("cloudsync.sync")
+                        }
+                        Button("Restore", systemImage: "arrow.uturn.backward") { sheet = .restore }.requires("\(type.service).create")
+                        Button("Delete", systemImage: "trash", role: .destructive) {
+                            pending = PendingAction(title: "Delete \(type.name)", target: name, effects: type.deletionEffects(Draft()), button: "Delete") {
+                                Task {
+                                    do {
+                                        try await TrueNASNetworkManager.shared.remove("\(type.service).delete", id: id)
+                                        Notices.shared.show("\(name) deleted")
+                                        dismiss()
+                                    } catch { vm.errorMessage = error.localizedDescription }
+                                    await saved()
+                                }
+                            }
+                        }
+                        .requires("\(type.service).delete")
+                    }
+                }
+            }
+            .confirmation($pending)
+            .sheet(item: $sheet) { sheet in
+                switch (sheet, kind) {
+                case (.edit(let task), .replication): ObjectForm(type: type, object: task, saved: saved) { ReplicationFields(draft: $0, errors: $1) }
+                case (.edit(let task), .cloudSync):   ObjectForm(type: type, object: task, saved: saved) { CloudTaskFields(isBackup: false, draft: $0, errors: $1) }
+                case (.restore, .replication(let task)): ReplicationRestoreForm(task: task, saved: saved)
+                case (.restore, .cloudSync(let task)):   CloudRestoreForm(task: task, saved: saved)
+                }
+            }
+    }
+}
+
 // MARK: - Replication Detail View
 struct ReplicationDetailView: View {
     let task: ReplicationTask
@@ -335,6 +409,8 @@ struct ReplicationDetailView: View {
                         Spacer()
                         RunStatusBadge(status: task.lastRunStatus)
                     }
+                    if let progress = task.progress, task.lastRunStatus == .running { ProgressView(value: progress) { Text(task.step ?? "Copying").font(.caption) } }
+                    if let problem = task.problem { Text(problem).font(.callout).foregroundStyle(.red).textSelection(.enabled) }
                 } else {
                     Text("No run history").foregroundStyle(.secondary)
                 }
