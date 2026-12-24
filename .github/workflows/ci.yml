@@ -15,7 +15,7 @@ concurrency:
 jobs:
   test:
     name: Build and test
-    runs-on: macos-26
+    runs-on: xcode-27   # the app is developed with Xcode 27; the macos-26 image stops at 26
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
