@@ -17,6 +17,7 @@ struct ServicesView: View {
     @State private var isEditingApps = false
     @State private var pending: PendingAction?
     @State private var isAddingVM = false
+    @State private var editedService: SystemService?
     @State private var containerSheet: ContainerSheet?
     private enum ContainerSheet: Int, Identifiable { case new, settings; var id: Int { rawValue } }
 
@@ -30,6 +31,16 @@ struct ServicesView: View {
                 } catch { vm.actionError = error.localizedDescription }
                 await vm.refresh(force: true)
             }
+        }
+    }
+
+    private func setStartOnBoot(_ starts: Bool, _ service: SystemService) {
+        Task {
+            do {
+                try await TrueNASNetworkManager.shared.send("service.update", [service.id, ["enable": starts]])
+                Notices.shared.show(starts ? "\(service.displayName) starts with the server" : "\(service.displayName) no longer starts with the server")
+            } catch { vm.actionError = error.localizedDescription }
+            await vm.refresh(force: true)
         }
     }
 
@@ -95,6 +106,7 @@ struct ServicesView: View {
             .loadFailures(vm.failures, shownInPlace: ["services", "virtual machines", "apps", "containers"])
             .reload(on: "app.query", "vm.query", "service.query", "container.query") { await vm.refresh(force: true) }
             .accessNotice("service.control", "app.start", "vm.start")
+            .background { Color.clear.sheet(item: $editedService) { ServiceSettingsForm(service: $0) } }
             .toolbarTitleDisplayMode(.inline)
             .activityButton()
             .toolbar {
@@ -210,7 +222,8 @@ struct ServicesView: View {
                     Section("Running (\(running.count))") {
                         ForEach(running) { svc in
                             ServiceRow(service: svc,
-                                       isActing: vm.actingServiceIDs.contains(svc.id)) { action in
+                                       isActing: vm.actingServiceIDs.contains(svc.id),
+                                       edit: { editedService = svc }, setStartOnBoot: { setStartOnBoot($0, svc) }) { action in
                                 Haptics.impact(.medium)
                                 Task { await vm.controlService(svc, action: action) }
                             }
@@ -222,7 +235,8 @@ struct ServicesView: View {
                     Section("Stopped (\(stopped.count))") {
                         ForEach(stopped) { svc in
                             ServiceRow(service: svc,
-                                       isActing: vm.actingServiceIDs.contains(svc.id)) { action in
+                                       isActing: vm.actingServiceIDs.contains(svc.id),
+                                       edit: { editedService = svc }, setStartOnBoot: { setStartOnBoot($0, svc) }) { action in
                                 Haptics.impact(.medium)
                                 Task { await vm.controlService(svc, action: action) }
                             }
@@ -547,6 +561,8 @@ struct AppDetailView: View {
 private struct ServiceRow: View {
     let service: SystemService
     let isActing: Bool
+    let edit: () -> Void
+    let setStartOnBoot: (Bool) -> Void
     let action: (String) -> Void
     @State private var pendingAction: String?
     @State private var showConfirm = false
@@ -618,6 +634,7 @@ private struct ServiceRow: View {
                 ProgressView().controlSize(.small)
             } else {
                 Menu {
+                    Group {
                     if service.state != .running {
                         Button { action("start") } label: { Label("Start", systemImage: "play.fill") }
                     }
@@ -629,10 +646,16 @@ private struct ServiceRow: View {
                             Label("Restart", systemImage: "arrow.clockwise")
                         }
                     }
+                    }
+                    .requires("service.control", service: service.name)
+                    if ServiceSettingsForm.known.contains(service.name) {
+                        Button("Settings", systemImage: "gearshape", action: edit).requires("\(service.settingsName).update")
+                    }
+                    Toggle("Start with the Server", isOn: Binding(get: { service.startOnBoot }, set: { setStartOnBoot($0) })).requires("service.update", service: service.name)
                 } label: {
                     Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(.secondary)
                 }
-                .requires("service.control", service: service.name)
+                .accessibilityLabel("Actions for \(service.displayName)")
             }
         }
     }

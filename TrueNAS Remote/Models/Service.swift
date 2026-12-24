@@ -23,6 +23,8 @@ struct SystemService: Identifiable {
     let displayName: String     // human name e.g. "SMB"
     var state: ServiceState
     var startOnBoot: Bool
+    /// Where its settings are, such as "smb" for `smb.update`.
+    var settingsName: String { ["cifs": "smb", "iscsitarget": "iscsi.global", "nvmet": "nvmet.global"][name] ?? name }
 
     nonisolated static let wellKnown: [String: String] = [
         "cifs":        "SMB",

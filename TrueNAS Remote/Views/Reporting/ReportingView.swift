@@ -36,6 +36,11 @@ struct ReportingView: View {
                                        series: vm.diskSeries.map { $0.scaled(by: 1 / 1024) },
                                        timeRange: vm.selectedRange)
                 }
+                NavigationLink { AllGraphsView() } label: {
+                    HStack { Label("All Graphs", systemImage: "chart.xyaxis.line"); Spacer(); Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
+                        .padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                }
+                .buttonStyle(.plain)
             }
             .padding(.horizontal)
             .padding(.vertical)
@@ -206,6 +211,13 @@ struct ReportingChartCard: View {
                             AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
                                 .foregroundStyle(Color.secondary.opacity(0.2))
                             AxisValueLabel(format: .dateTime.weekday(.abbreviated))
+                                .font(.system(size: 9))
+                        }
+                    case .month, .year:
+                        AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+                            AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                                .foregroundStyle(Color.secondary.opacity(0.2))
+                            AxisValueLabel(format: timeRange == .year ? .dateTime.month(.abbreviated) : .dateTime.month(.abbreviated).day())
                                 .font(.system(size: 9))
                         }
                     }

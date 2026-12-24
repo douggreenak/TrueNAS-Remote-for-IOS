@@ -69,6 +69,16 @@ final class AccountAccess {
         if method.hasPrefix("system.ntpserver.") { return ["NETWORK_GENERAL_WRITE"] }
         if method.hasPrefix("cronjob.") || method.hasPrefix("initshutdownscript.") { return ["SYSTEM_CRON_WRITE"] }
         if method.hasPrefix("tunable.") { return ["SYSTEM_TUNABLE_WRITE"] }
+        if method.hasPrefix("alertservice.") || method.hasPrefix("alertclasses.") { return ["ALERT_WRITE"] }
+        if method == "audit.export" { return ["SYSTEM_AUDIT_READ"] }
+        if method.hasPrefix("audit.") { return ["SYSTEM_AUDIT_WRITE"] }
+        if method.hasPrefix("certificate.") { return ["CERTIFICATE_WRITE"] }
+        if method.hasPrefix("acme.dns.authenticator.") { return ["NETWORK_INTERFACE_WRITE"] }
+        if method.hasPrefix("reporting.") { return ["REPORTING_WRITE"] }
+        if method.hasPrefix("tn_connect.") { return ["TRUENAS_CONNECT_WRITE"] }
+        if method.hasPrefix("truecommand.") { return ["TRUECOMMAND_WRITE"] }
+        if method == "support.new_ticket" { return ["SUPPORT_WRITE", "READONLY_ADMIN"] }
+        if method.hasPrefix("support.") { return ["SUPPORT_WRITE"] }
         if method.hasPrefix("ipmi.") { return ["IPMI_WRITE"] }
         if method.hasPrefix("vm.device.") { return ["VM_DEVICE_WRITE"] }
         if method.hasPrefix("vm.") { return ["VM_WRITE"] }
@@ -85,7 +95,7 @@ final class AccountAccess {
         if method.hasPrefix("api_key.") { return ["API_KEY_WRITE"] }
         if method.hasPrefix("nvmet.") { return ["SHARING_NVME_TARGET_WRITE"] }
         switch method {
-        case "service.control":
+        case "service.control", "service.update":
             let sharing = ["cifs": "SHARING_SMB_WRITE", "nfs": "SHARING_NFS_WRITE",
                            "iscsitarget": "SHARING_ISCSI_WRITE", "ftp": "SHARING_FTP_WRITE",
                            "nvmet": "SHARING_NVME_TARGET_WRITE", "s3": "SHARING_S3_WRITE", "webshare": "SHARING_WEBSHARE_WRITE"]
@@ -135,6 +145,11 @@ final class AccountAccess {
         case "system.general.update":     return ["SYSTEM_GENERAL_WRITE"]
         case "system.advanced.update", "system.advanced.update_gpu_pci_ids":
                                           return ["SYSTEM_ADVANCED_WRITE"]
+        case "ftp.update":                return ["SHARING_FTP_WRITE"]
+        case "ssh.update":                return ["SSH_WRITE"]
+        case "snmp.update", "ups.update": return ["SYSTEM_GENERAL_WRITE"]
+        case "mail.update":               return ["ALERT_WRITE"]
+        case "mail.send":                 return ["MAIL_WRITE"]
         case "kmip.update":               return ["KMIP_WRITE"]
         default:                          return []
         }

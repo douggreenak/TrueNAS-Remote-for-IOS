@@ -28,6 +28,8 @@ struct ObjectType {
     var action: ObjectAction?
     /// Whether changes run as jobs, which have to be waited for.
     var isJob = false
+    /// For methods that want the whole object again to change part of it.
+    var sendsEverything = false
 }
 
 /// A job that takes the number of an object.
@@ -68,6 +70,8 @@ struct ObjectForm<Fields: View>: View {
                    shownFields: type.shownFields, canSubmit: !changes.isEmpty && type.isValid(draft), isLong: true) {
             if let object, let reason = type.refusal(object, changes) { throw Refused(reason: reason) }
             let network = TrueNASNetworkManager.shared
+            var changes = type.sendsEverything ? draft : changes
+            if type.sendsEverything { changes.values["id"] = nil }
             let method = "\(type.service).\(object == nil ? "create" : "update")"
             if type.isJob {
                 let sent = type.prepare(changes).any

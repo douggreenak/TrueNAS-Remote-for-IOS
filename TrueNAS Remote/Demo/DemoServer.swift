@@ -260,6 +260,35 @@ nonisolated enum DemoServer {
                     "Built-in Graphics [0000:00:02.0]": ["pci_slot": "0000:00:02.0", "uses_system_critical_devices": true, "critical_reason": "The only display of the server."] as [String: Any]]
         case "systemdataset.config": return ["id": 1, "pool": "tank", "pool_set": true, "uuid": "demo", "basename": "tank/.system", "path": "/var/db/system"] as [String: Any]
         case "systemdataset.pool_choices": return ["tank": "tank", "boot-pool": "boot-pool"]
+        case "service.update", "ftp.update", "ssh.update", "snmp.update", "ups.update", "mail.update", "alertservice.create", "alertservice.update", "alertservice.delete", "alertclasses.update": return ["id": 1]
+        case "ssh.config":
+            return ["id": 1, "bindiface": [String](), "tcpport": 22, "password_login_groups": [String](), "passwordauth": false, "kerberosauth": false, "tcpfwd": false, "compression": false,
+                    "sftp_log_level": "", "sftp_log_facility": "", "weak_ciphers": [String](), "options": ""] as [String: Any]
+        case "ssh.bindiface_choices": return ["enp1s0": "enp1s0", "enp2s0": "enp2s0"]
+        case "ftp.config":
+            return ["id": 1, "port": 21, "clients": 5, "ipconnections": 2, "loginattempt": 1, "timeout": 600, "timeout_notransfer": 300, "onlyanonymous": false, "anonpath": NSNull(), "onlylocal": true, "banner": "",
+                    "filemask": "077", "dirmask": "022", "fxp": false, "resume": false, "defaultroot": true, "ident": false, "reversedns": false, "masqaddress": "", "passiveportsmin": 0, "passiveportsmax": 0,
+                    "localuserbw": 0, "localuserdlbw": 0, "anonuserbw": 0, "anonuserdlbw": 0, "tls": false, "tls_policy": "on", "ssltls_certificate": NSNull(), "options": ""] as [String: Any]
+        case "snmp.config":
+            return ["id": 1, "location": "Office", "contact": "", "traps": false, "v3": false, "community": "public", "v3_username": "", "v3_authtype": "SHA", "v3_password": "", "v3_privproto": NSNull(),
+                    "v3_privpassphrase": NSNull(), "loglevel": 3, "options": "", "zilstat": false] as [String: Any]
+        case "ups.config":
+            return ["id": 1, "powerdown": false, "rmonitor": false, "nocommwarntime": NSNull(), "remoteport": 3493, "shutdowntimer": 30, "hostsync": 15, "description": "", "driver": "", "extrausers": "", "identifier": "ups",
+                    "mode": "MASTER", "monpwd": "", "monuser": "upsmon", "options": "", "optionsupsd": "", "port": "", "remotehost": "", "shutdown": "BATT", "shutdowncmd": NSNull(), "complete_identifier": "ups@localhost"] as [String: Any]
+        case "ups.port_choices": return ["auto", "/dev/ttyS0"]
+        case "ups.driver_choices": return ["usbhid-ups$APC Back-UPS": "APC ups 2 Back-UPS (USB)", "blazer_usb$Generic": "Generic ups 1 (USB)"]
+        case "mail.config":
+            return ["id": 1, "fromemail": "nas@example.com", "fromname": "Demo NAS", "outgoingserver": "smtp.example.com", "port": 587, "security": "TLS", "validate_certificate": true, "smtp": true, "user": "nas",
+                    "pass": "demo", "oauth": [String: Any]()] as [String: Any]
+        case "mail.send": return startJob(seconds: 1, result: true)
+        case "alertservice.query":
+            return [["id": 1, "name": "Family chat", "type__title": "Telegram", "level": "WARNING", "enabled": true, "attributes": ["type": "Telegram", "bot_token": "demo", "chat_ids": [1234567]] as [String: Any]] as [String: Any]]
+        case "alertservice.test": return true
+        case "alertclasses.config": return ["id": 1, "classes": ["CertificateExpired": ["level": "CRITICAL", "policy": "DAILY"]]] as [String: Any]
+        case "alert.list_categories":
+            return [["id": "CERTIFICATES", "title": "Certificates", "classes": [["id": "CertificateExpired", "title": "Certificate Has Expired", "level": "CRITICAL", "proactive_support": false] as [String: Any],
+                                                                                ["id": "CertificateIsExpiring", "title": "Certificate Is Expiring", "level": "NOTICE", "proactive_support": false] as [String: Any]]] as [String: Any],
+                    ["id": "STORAGE", "title": "Storage", "classes": [["id": "ZpoolCapacityWarning", "title": "Pool Space Usage Is Above 85%", "level": "WARNING", "proactive_support": true] as [String: Any]]] as [String: Any]]
         case "kmip.config":
             return ["id": 1, "enabled": false, "manage_sed_disks": false, "manage_zfs_keys": false, "certificate": NSNull(), "certificate_authority": NSNull(), "port": 5696, "server": NSNull(), "ssl_version": "PROTOCOL_TLSv1_2"] as [String: Any]
 
@@ -739,14 +768,43 @@ nonisolated enum DemoServer {
         case "api_key.query": return [Self.apiKey]
         case "api_key.create", "api_key.update": return Self.apiKey.merging(["key": "7-demo-key-not-real"]) { $1 }
         case "certificate.query":
-            return [["id": 1, "name": "demo-cert", "common": "demo-nas.example.test", "issuer": "Demo CA",
-                     "san": ["DNS:demo-nas.example.test"], "key_type": "RSA", "key_length": 2048,
-                     "from": certificateDate(daysFromNow: -78), "until": certificateDate(daysFromNow: 12)]]
+            let pem = "-----BEGIN DEMO-----\nnot a real one\n-----END DEMO-----\n"
+            let certificate: [String: Any] = ["id": 1, "name": "demo-cert", "common": "demo-nas.example.test", "issuer": "Demo CA", "cert_type_CSR": false, "acme": NSNull(), "digest_algorithm": "SHA256",
+                     "san": ["DNS:demo-nas.example.test"], "key_type": "RSA", "key_length": 2048, "certificate": pem, "privatekey": pem, "add_to_trusted_store": false, "fingerprint": "AA:BB:CC:DD",
+                     "from": certificateDate(daysFromNow: -78), "until": certificateDate(daysFromNow: 12)]
+            let request: [String: Any] = ["id": 2, "name": "demo-request", "common": "nas.example.test", "issuer": NSNull(), "cert_type_CSR": true, "acme": NSNull(), "digest_algorithm": "SHA256",
+                     "san": ["files.example.test"], "key_type": "EC", "key_length": 384, "CSR": pem, "privatekey": pem, "add_to_trusted_store": false, "from": NSNull(), "until": NSNull()]
+            return wantsOne(params) ? certificate : [certificate, request]
+        case "certificate.create", "certificate.update", "certificate.delete": return startJob(seconds: 1)
+        case "certificate.country_choices": return ["US": "United States", "DE": "Germany"]
+        case "certificate.ec_curve_choices": return ["SECP256R1": "SECP256R1", "SECP384R1": "SECP384R1"]
+        case "certificate.acme_server_choices":
+            return ["https://acme-v02.api.letsencrypt.org/directory": "Let's Encrypt Production Directory", "https://acme-staging-v02.api.letsencrypt.org/directory": "Let's Encrypt Staging Directory"]
+        case "acme.dns.authenticator.query": return [["id": 1, "name": "Our domains", "attributes": ["authenticator": "cloudflare", "api_token": "demo"]] as [String: Any]]
         case "audit.query":
-            return (1...5).map { i in
-                ["audit_id": "audit-\(i)", "timestamp": date(Double(i)), "username": "alex", "service": "MIDDLEWARE",
-                 "event": "AUTHENTICATION", "success": i != 3, "address": "192.0.2.50"] as [String: Any]
+            let options = (firstArgument(params) as? [String: Any])?["query-options"] as? [String: Any]
+            let offset = options?["offset"] as? Int ?? 0, limit = options?["limit"] as? Int ?? 100
+            guard offset < 120 else { return [Any]() }
+            return (offset + 1...min(offset + limit, 120)).map { i in
+                ["audit_id": "audit-\(i)", "timestamp": date(Double(i)), "username": "alex", "service": "MIDDLEWARE", "event_data": ["credentials": "LOGIN_PASSWORD", "error": NSNull()] as [String: Any],
+                 "event": i % 4 == 0 ? "METHOD_CALL" : "AUTHENTICATION", "success": i != 3, "address": "192.0.2.50"] as [String: Any]
             }
+        case "audit.config": return ["id": 1, "retention": 7, "reservation": 0, "quota": 0, "quota_fill_warning": 75, "quota_fill_critical": 95, "space": ["used": 40_000_000]] as [String: Any]
+        case "audit.export": return startJob(seconds: 1, result: "/audit/reports/alex/demo.csv.tar.gz")
+        case "reporting.graphs":
+            return [["name": "cpu", "title": "CPU Usage", "vertical_label": "%CPU", "identifiers": NSNull()], ["name": "processes", "title": "System Active Processes", "vertical_label": "Processes", "identifiers": NSNull()],
+                    ["name": "disk", "title": "Disk I/O ({identifier})", "vertical_label": "Kibibytes/s", "identifiers": ["sda | Type: HDD | Model: Demo", "sdb | Type: HDD | Model: Demo"]],
+                    ["name": "upsvoltage", "title": "UPS Voltage", "vertical_label": "Volts", "identifiers": [String]()]] as [[String: Any]]
+        case "reporting.exporters.query":
+            return [["id": 1, "name": "Graphite", "enabled": true, "attributes": ["exporter_type": "GRAPHITE", "destination_ip": "192.0.2.20", "destination_port": 2003, "prefix": "scale", "namespace": "nas", "update_every": 1,
+                     "buffer_on_failures": 10, "send_names_instead_of_ids": true, "matching_charts": "*"] as [String: Any]] as [String: Any]]
+        case "tn_connect.config": return ["id": 1, "enabled": true, "status": "CLAIM_TOKEN_MISSING", "status_reason": "Claim token is missing", "tier": NSNull()] as [String: Any]
+        case "truecommand.config": return ["id": 1, "enabled": false, "api_key": NSNull(), "status": "DISABLED", "status_reason": "TrueCommand service is disabled.", "remote_ip_address": NSNull()] as [String: Any]
+        case "truenas.license.info": return NSNull()
+        case "truenas.entitlements.info": return ["features": ["SUPPORT": ["entitled": true, "reason": "ENTITLED", "message": ""] as [String: Any]]]
+        case "support.is_available": return true
+        case "support.config": return ["id": 1, "enabled": false, "name": "", "title": "", "email": "", "phone": "", "secondary_name": "", "secondary_title": "", "secondary_email": "", "secondary_phone": ""] as [String: Any]
+        case "support.new_ticket": return startJob(seconds: 1)
 
         case "cloudsync.sync":
             return startJob(seconds: 60)

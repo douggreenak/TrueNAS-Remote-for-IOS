@@ -7,8 +7,6 @@ class SystemViewModel {
     var bootEnvironments: [BootEnvironment]  = []
     var users           : [TrueNASUser]      = []
     var groups          : [TrueNASGroup]     = []
-    var certificates    : [Certificate]      = []
-    var auditLog        : [AuditEntry]       = []
     var isLoading        = false
     var errorMessage     : String?
     var failures = LoadFailures()
@@ -20,7 +18,7 @@ class SystemViewModel {
     /// Timestamp of last successful full refresh — skips re-fetch if < 120 s old.
     @ObservationIgnored private var lastLoaded: Date?
 
-    /// Full refresh: alerts, users, groups, certs, boot envs, audit log.
+    /// Full refresh: alerts, users, groups, boot envs.
     /// Skips the network fetch if data is already fresh (< 120 s) unless `force` is `true`.
     func refresh(force: Bool = false) async {
         if !force,
@@ -33,15 +31,11 @@ class SystemViewModel {
         async let a = attempt { try await network.fetchAlerts() }
         async let u = attempt { try await network.fetchUsers() }
         async let g = attempt { try await network.fetchGroups() }
-        async let c = attempt { try await network.fetchCertificates() }
         async let b = attempt { try await network.fetchBootEnvironments() }
-        async let l = attempt { try await network.fetchAuditLog() }
         if let value = failures.value("alerts", await a) { alerts = value }
         if let value = failures.value("users", await u) { users = value }
         if let value = failures.value("groups", await g) { groups = value }
-        if let value = failures.value("certificates", await c) { certificates = value }
         if let value = failures.value("boot environments", await b) { bootEnvironments = value }
-        if let value = failures.value("the audit log", await l) { auditLog = value }
         if failures.isComplete { lastLoaded = Date() }
     }
 
