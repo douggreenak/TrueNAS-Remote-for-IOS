@@ -397,11 +397,17 @@ actor TrueNASNetworkManager {
         return target
     }
 
+    /// Opens one upload or shell within a minute, from this address only. Servers in high-security mode refuse reusable tokens.
+    static let tokenParameters = Data("[60, {}, true, true]".utf8)
+    private func oneTimeToken() async throws -> String {
+        try await call(method: "auth.generate_token", params: Self.tokenParameters, as: String.self)
+    }
+
     /// Hands a file to a method that reads one. Returns the number of the job.
     func upload(_ method: String, _ arguments: [Any] = [], file: Data, filename: String) async throws -> Int {
         let description = try JSONSerialization.data(withJSONObject: ["method": method, "params": arguments] as [String: Any])
         if DemoServer.isEnabled { return try await call(method: method, params: Data("[]".utf8), as: Int.self) }
-        let token = try await call(method: "auth.generate_token", params: Data("[60]".utf8), as: String.self)
+        let token = try await oneTimeToken()
         guard let url = URL(string: "https://\(serverAddress)/_upload") else { throw NetworkError.notConfigured }
         let boundary = UUID().uuidString
         var request = URLRequest(url: url, timeoutInterval: 300)
@@ -424,7 +430,7 @@ actor TrueNASNetworkManager {
         let body = try await Self.multipartFile(description, file: file, boundary: boundary)
         defer { try? FileManager.default.removeItem(at: body) }
         // Asked for last, as it soon expires.
-        let token = try await call(method: "auth.generate_token", params: Data("[60]".utf8), as: String.self)
+        let token = try await oneTimeToken()
         guard let url = URL(string: "https://\(serverAddress)/_upload") else { throw NetworkError.notConfigured }
         var request = URLRequest(url: url, timeoutInterval: 900)
         request.httpMethod = "POST"
@@ -457,7 +463,7 @@ actor TrueNASNetworkManager {
 
     /// A connection for a shell, and the token that opens it.
     func openShell() async throws -> (URLSessionWebSocketTask, String) {
-        let token = try await call(method: "auth.generate_token", params: Data("[60]".utf8), as: String.self)
+        let token = try await oneTimeToken()
         guard let url = URL(string: "wss://\(serverAddress)/websocket/shell") else { throw NetworkError.notConfigured }
         let task = longSession.webSocketTask(with: url)
         task.resume()
