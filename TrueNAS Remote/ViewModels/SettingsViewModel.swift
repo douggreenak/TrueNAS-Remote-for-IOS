@@ -112,10 +112,9 @@ class SettingsViewModel {
         var label: String { self == .celsius ? "Celsius (°C)" : "Fahrenheit (°F)" }
         var symbol: String { self == .celsius ? "°C" : "°F" }
 
-        func format(_ celsius: Double) -> String {
-            let value = self == .celsius ? celsius : celsius * 9 / 5 + 32
-            return String(format: "%.0f\(symbol)", value)
-        }
+        func value(_ celsius: Double) -> Double { self == .celsius ? celsius : celsius * 9 / 5 + 32 }
+        func format(_ celsius: Double) -> String { String(format: "%.0f\(symbol)", value(celsius)) }
+        func format(_ celsius: Int) -> String { format(Double(celsius)) }
     }
 
     var temperatureUnit: TemperatureUnit = .celsius

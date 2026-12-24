@@ -1251,6 +1251,20 @@ final class ScreenTourTests: XCTestCase {
     }
 
     @MainActor
+    func testTemperaturesFollowTheChosenUnit() {
+        let app = launchDemo("-temperatureUnit", "fahrenheit")
+        open("Storage", in: app)
+        hittable("Disks", in: app)?.tap()
+        // The demo disk sda is at 34 degrees Celsius.
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '93°F'")).firstMatch.waitForExistence(timeout: 10)
+            || app.buttons.matching(NSPredicate(format: "label CONTAINS '93°F'")).firstMatch.exists, app.debugDescription)
+        attach("DisksFahrenheit", app)
+        open("Reporting", in: app)
+        for _ in 0..<6 where !canTap(app.staticTexts["CPU Temperature"], in: app) { app.swipeUp() }
+        attach("ReportingFahrenheit", app)
+    }
+
+    @MainActor
     func testAuditAndGraphs() {
         let app = launchDemo()
         open("System", in: app)
@@ -1262,6 +1276,16 @@ final class ScreenTourTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Address, 192.0.2.50"].waitForExistence(timeout: 10), app.debugDescription)
         attach("AuditEntry", app)
         app.navigationBars.buttons.firstMatch.tap()
+        let actions = app.buttons["Audit Log Actions"]
+        XCTAssertTrue(actions.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertLessThan(actions.frame.minX, app.buttons["activity"].firstMatch.frame.minX, "The activity button comes last on every page")
+        actions.tap()
+        app.buttons["Settings"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForNonExistence(timeout: 10))
+        hittable("Update", in: app)?.tap()
+        XCTAssertTrue(actions.waitForNonExistence(timeout: 10), "The audit log's menu belongs to its own tab")
         open("Reporting", in: app)
         for _ in 0..<8 where !canTap(app.buttons["All Graphs"], in: app) { app.swipeUp() }
         app.buttons["All Graphs"].tap()
@@ -1619,9 +1643,9 @@ final class ScreenTourTests: XCTestCase {
     }
 
     @MainActor
-    private func launchDemo() -> XCUIApplication {
+    private func launchDemo(_ more: String...) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-demoMode", "YES"]
+        app.launchArguments = ["-demoMode", "YES"] + more
         app.launch()
         return app
     }

@@ -118,7 +118,7 @@ struct PoolDetailView: View {
             if !livePool.disks.isEmpty {
                 Section("Disks (\(livePool.disks.count))") {
                     ForEach(livePool.disks) { disk in
-                        DiskRow(disk: disk)
+                        NavigationLink { DiskDetailView(disk: disk) } label: { DiskListRow(disk: disk, showsPool: false) }
                     }
                 }
             }
@@ -283,40 +283,6 @@ private struct VDEVRow: View {
                 .padding(.horizontal, 7).padding(.vertical, 3)
                 .background(vdev.status.color.opacity(0.1), in: Capsule())
         }
-    }
-}
-
-private struct DiskRow: View {
-    let disk: Disk
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Image(systemName: "internaldrive.fill").foregroundStyle(.tint)
-                Text(disk.id).font(.headline)
-                Spacer()
-                if disk.smartStatus != .unknown {
-                    InlineLabel(disk.smartStatus == .passed ? "SMART OK" : "SMART FAIL", systemImage: disk.smartStatus.icon)
-                        .font(.caption.bold())
-                        .foregroundStyle(disk.smartStatus.color)
-                }
-            }
-            HStack {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(disk.model).font(.caption).foregroundStyle(.secondary)
-                    Text("S/N: \(disk.serial)").font(.caption2).foregroundStyle(.tertiary).textSelection(.enabled)
-                }
-                Spacer()
-                if let t = disk.temperature {
-                    InlineLabel("\(t)°C", systemImage: "thermometer.medium")
-                        .font(.caption).foregroundStyle(disk.temperatureColor)
-                }
-            }
-            if disk.totalErrors > 0 {
-                InlineLabel("\(disk.totalErrors) error(s)", systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(.orange)
-            }
-        }
-        .padding(.vertical, 2)
     }
 }
 

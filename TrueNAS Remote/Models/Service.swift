@@ -9,8 +9,6 @@ enum ServiceState: String, Decodable {
 
     var isRunning: Bool { self == .running }
 
-    var color: Color { isRunning ? .green : .red }
-
     var label: String { rawValue.capitalized }
 
     var icon: String { isRunning ? "circle.fill" : "circle" }
@@ -23,6 +21,8 @@ struct SystemService: Identifiable {
     let displayName: String     // human name e.g. "SMB"
     var state: ServiceState
     var startOnBoot: Bool
+    /// Red only when it should be running: most services are off on purpose.
+    var color: Color { state.isRunning ? .green : startOnBoot ? .red : .secondary }
     /// Where its settings are, such as "smb" for `smb.update`.
     var settingsName: String { ["cifs": "smb", "iscsitarget": "iscsi.global", "nvmet": "nvmet.global"][name] ?? name }
 

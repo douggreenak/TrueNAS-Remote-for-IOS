@@ -88,6 +88,7 @@ struct FilesView: View {
             }
             if shown.isEmpty { Text("Nothing to show here").foregroundStyle(.secondary) }
         }
+        .tightTop()
     }
 
     private var actions: some View {

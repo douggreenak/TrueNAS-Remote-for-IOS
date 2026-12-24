@@ -69,7 +69,10 @@ struct NetworkInterface: Identifiable {
     var trafficHistory: [TrafficSample]
 
     var primaryIP: String { ipv4Addresses.first ?? ipv6Addresses.first ?? "—" }
-    var speedLabel: String { speed.map { "\($0) Mbps" } ?? "—" }
+    /// The speed of the link, such as "2.5 Gb/s".
+    var speedLabel: String? {
+        speed.map { $0 >= 1000 ? "\((Double($0) / 1000).formatted(.number.precision(.fractionLength(0...1)))) Gb/s" : "\($0) Mb/s" }
+    }
 
     /// Bytes a second, written in bits as network speeds are.
     static func rate(_ bytesPerSecond: Double) -> String {

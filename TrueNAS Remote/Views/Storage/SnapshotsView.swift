@@ -61,6 +61,7 @@ struct SnapshotsView: View {
                 let chosen = all.filter { selection.contains($0.id) }
                 Button("Delete \(chosen.count) Snapshots", role: .destructive) { pending = deletion(of: chosen) }
                     .buttonStyle(.borderedProminent)
+                    .tint(.red)
                     .disabled(chosen.isEmpty || vm.isActing)
                     .requires("pool.snapshot.delete")
                     .padding(.bottom, 8)

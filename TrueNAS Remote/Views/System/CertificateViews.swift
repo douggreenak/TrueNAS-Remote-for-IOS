@@ -13,7 +13,8 @@ extension Certificate {
 struct CertificatesView: View {
     @State private var entries: [Draft] = []
     @State private var failures = LoadFailures()
-    @State private var creating: CertificateKind?
+    /// Set by the menu, which belongs to the page: a toolbar in here would stay after changing tabs.
+    @Binding var creating: CertificateKind?
 
     var body: some View {
         ListState(isEmpty: entries.isEmpty, failures: failures, sections: ["certificates"],
@@ -24,16 +25,6 @@ struct CertificatesView: View {
                 Section {
                     NavigationLink { ObjectPage(type: .dnsAuthenticator) { DNSAuthenticatorFields(draft: $0, errors: $1) } } label: { Label("DNS Providers", systemImage: "network.badge.shield.half.filled") }
                 } footer: { Text("Let's Encrypt and other ACME services check that you own a domain through its DNS provider.") }
-            }
-        }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu("Add Certificate", systemImage: "plus") {
-                    Button("Import Certificate", systemImage: "square.and.arrow.down") { creating = .imported }
-                    Button("New Signing Request", systemImage: "signature") { creating = .request }
-                    Button("Import Signing Request", systemImage: "tray.and.arrow.down") { creating = .importedRequest }
-                }
-                .requires("certificate.create")
             }
         }
         .sheet(item: $creating) { CertificateForm(kind: $0, saved: load) }

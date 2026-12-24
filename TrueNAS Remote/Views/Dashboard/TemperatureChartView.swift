@@ -3,15 +3,16 @@ import Charts
 
 struct TemperatureChartView: View, Equatable {
     let data: [ReportingPoint]
+    var unit = SettingsViewModel.TemperatureUnit.celsius
 
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.data == rhs.data }
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.data == rhs.data && lhs.unit == rhs.unit }
 
     @State private var selectedDate: Date? = nil
 
     private var yRange: ClosedRange<Double> {
-        let vals = data.map(\.value)
-        let lo = (vals.min() ?? 50) - 5
-        let hi = (vals.max() ?? 80) + 5
+        let vals = data.map { unit.value($0.value) }
+        let lo = (vals.min() ?? unit.value(50)) - 5
+        let hi = (vals.max() ?? unit.value(80)) + 5
         return lo...hi
     }
 
@@ -26,14 +27,14 @@ struct TemperatureChartView: View, Equatable {
                     .annotation(position: .top, alignment: .leading, spacing: 4,
                                 overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                         ChartPointTooltip(time: nearest.time,
-                                          entries: [(nil, String(format: "%.0f°C", nearest.value), .orange)])
+                                          entries: [(nil, unit.format(nearest.value), .orange)])
                     }
             }
             // Data
             ForEach(data) { point in
                 AreaMark(
                     x: .value("Time", point.time),
-                    y: .value("°C",   point.value)
+                    y: .value("Temperature", unit.value(point.value))
                 )
                 .foregroundStyle(
                     LinearGradient(colors: [.orange.opacity(0.4), .orange.opacity(0.05)],
@@ -41,7 +42,7 @@ struct TemperatureChartView: View, Equatable {
                 )
                 LineMark(
                     x: .value("Time", point.time),
-                    y: .value("°C",   point.value)
+                    y: .value("Temperature", unit.value(point.value))
                 )
                 .foregroundStyle(.orange)
                 .lineStyle(StrokeStyle(lineWidth: 2))
@@ -59,7 +60,7 @@ struct TemperatureChartView: View, Equatable {
         .chartYAxis {
             AxisMarks { v in
                 AxisGridLine()
-                AxisValueLabel { Text("\(v.as(Double.self).map { Int($0) } ?? 0)°C") }
+                AxisValueLabel { Text("\(v.as(Double.self).map { Int($0) } ?? 0)\(unit.symbol)") }
             }
         }
         .chartXSelection(value: $selectedDate)
