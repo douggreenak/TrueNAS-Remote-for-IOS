@@ -5,6 +5,14 @@ struct SystemView: View {
     /// Which of `tabs` to offer.
     let shown: [Int]
     @State private var pending: PendingAction?
+    @State private var accountSheet: AccountSheet?
+    @State private var accountPage: AccountPage?
+
+    private enum AccountSheet: Identifiable {
+        case user, group(TrueNASGroup?)
+        var id: Int { if case .group(let group) = self { group?.id ?? -1 } else { -2 } }
+    }
+    private enum AccountPage { case privileges, keys }
     @Environment(SystemViewModel.self)     private var vm
     @Environment(DashboardViewModel.self)  private var dashboard
     @Environment(SettingsViewModel.self)   private var settings
@@ -70,6 +78,34 @@ struct SystemView: View {
                     if vm.isLoading { ProgressView().controlSize(.small) }
                 }
             }
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    if segment == 2 {
+                        Menu("Manage Accounts", systemImage: "ellipsis") {
+                            Button("Add User", systemImage: "person.badge.plus") { accountSheet = .user }.requires("user.create")
+                            Button("Add Group", systemImage: "person.3") { accountSheet = .group(nil) }.requires("group.create")
+                            Divider()
+                            Button("Privileges", systemImage: "person.badge.key") { accountPage = .privileges }
+                            Button("API Keys", systemImage: "key") { accountPage = .keys }
+                        }
+                    }
+                }
+            }
+            .sheet(item: $accountSheet) { sheet in
+                let refresh: () async -> Void = { await vm.refresh(force: true) }
+                switch sheet {
+                case .user:
+                    ObjectForm(type: .user(lockout), object: nil, saved: refresh) { UserFields(draft: $0, errors: $1, groups: vm.groups, isMe: false) }
+                case .group(let group):
+                    ObjectForm(type: .group(lockout), object: group?.settings, saved: refresh) { GroupFields(draft: $0, errors: $1, users: vm.users) }
+                }
+            }
+            .navigationDestination(item: $accountPage) { page in
+                switch page {
+                case .privileges: ObjectPage(type: .privilege(lockout)) { PrivilegeFields(draft: $0, errors: $1, groups: vm.groups) }
+                case .keys:       ObjectPage(type: .apiKey(lockout)) { APIKeyFields(draft: $0, errors: $1) }
+                }
+            }
             .task { await vm.refresh() }
             .errorAlert(Bindable(vm).errorMessage)
     }
@@ -119,6 +155,26 @@ struct SystemView: View {
     }
 
     // MARK: - Users & Groups
+    private var lockout: LockoutGuard {
+        let server = settings.connection
+        return LockoutGuard(username: AccountAccess.shared.username, usesPassword: server.usesPassword,
+                            keyID: LockoutGuard.keyID(of: server.apiKey), users: vm.users, groups: vm.groups)
+    }
+
+    private func confirmDeletion(of group: TrueNASGroup) {
+        let type = ObjectType.group(lockout)
+        if let problem = type.refusal(group.settings, nil) { vm.errorMessage = problem; return }
+        pending = PendingAction(title: "Delete Group", target: group.name, effects: type.deletionEffects(group.settings), button: "Delete Group") {
+            Task {
+                do {
+                    try await TrueNASNetworkManager.shared.remove("group.delete", id: Int(group.recordID))
+                    Notices.shared.show("\(group.name) deleted")
+                } catch { vm.errorMessage = error.localizedDescription }
+                await vm.refresh(force: true)
+            }
+        }
+    }
+
     private var usersView: some View {
         ListState(isEmpty: vm.users.isEmpty && vm.groups.isEmpty, failures: vm.failures, sections: ["users", "groups"],
                   empty: EmptyText("No Users", icon: "person.2", detail: "No users or groups found."),
@@ -129,7 +185,7 @@ struct SystemView: View {
                 if !regularUsers.isEmpty {
                     Section("Users (\(regularUsers.count))") {
                         ForEach(regularUsers) { user in
-                            UserRow(user: user)
+                            NavigationLink { UserDetailView(id: user.id, lockout: lockout) } label: { UserRow(user: user) }
                                 .compactListRow(isCompactMode)
                         }
                     }
@@ -137,7 +193,7 @@ struct SystemView: View {
                 if !builtinUsers.isEmpty {
                     Section("Built-in Users (\(builtinUsers.count))") {
                         ForEach(builtinUsers) { user in
-                            UserRow(user: user)
+                            NavigationLink { UserDetailView(id: user.id, lockout: lockout) } label: { UserRow(user: user) }
                                 .compactListRow(isCompactMode)
                         }
                     }
@@ -147,7 +203,14 @@ struct SystemView: View {
                 if !regularGroups.isEmpty {
                     Section("Groups (\(regularGroups.count))") {
                         ForEach(regularGroups) { group in
-                            GroupRow(group: group)
+                            Button { accountSheet = .group(group) } label: { GroupRow(group: group) }
+                                .foregroundStyle(Color.primary)
+                                .requires("group.update")
+                                .swipeActions {
+                                    if !group.builtIn {
+                                        Button("Delete", systemImage: "trash", role: .destructive) { confirmDeletion(of: group) }.requires("group.delete")
+                                    }
+                                }
                                 .compactListRow(isCompactMode)
                         }
                     }
@@ -155,7 +218,14 @@ struct SystemView: View {
                 if !builtinGroups.isEmpty {
                     Section("Built-in Groups (\(builtinGroups.count))") {
                         ForEach(builtinGroups) { group in
-                            GroupRow(group: group)
+                            Button { accountSheet = .group(group) } label: { GroupRow(group: group) }
+                                .foregroundStyle(Color.primary)
+                                .requires("group.update")
+                                .swipeActions {
+                                    if !group.builtIn {
+                                        Button("Delete", systemImage: "trash", role: .destructive) { confirmDeletion(of: group) }.requires("group.delete")
+                                    }
+                                }
                                 .compactListRow(isCompactMode)
                         }
                     }

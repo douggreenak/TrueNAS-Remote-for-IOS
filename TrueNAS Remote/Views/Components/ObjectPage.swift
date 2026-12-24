@@ -17,9 +17,18 @@ struct ObjectType {
     var isValid: (Draft) -> Bool = { _ in true }
     /// Last changes to what is sent.
     var prepare: (Draft) -> Draft = { $0 }
+    /// Turns what the server reports into what it takes.
+    var normalize: (Draft) -> Draft = { $0 }
     var deletionEffects: (Draft) -> [String] = { _ in [] }
     /// What to show once after saving, taken from the server's answer.
     var secrets: (Draft) -> IssuedSecrets? = { _ in nil }
+    /// Why these changes to an object must not be made, or with nil, why it must not be deleted.
+    var refusal: (Draft, Draft?) -> String? = { _, _ in nil }
+}
+
+private struct Refused: LocalizedError {
+    let reason: String
+    var errorDescription: String? { reason }
 }
 
 /// Creates or edits one object.
@@ -46,6 +55,7 @@ struct ObjectForm<Fields: View>: View {
     var body: some View {
         ServerForm(title: object == nil ? "New \(type.name)" : "Edit \(type.name)", submitLabel: object == nil ? "Create" : "Save",
                    shownFields: type.shownFields, canSubmit: !changes.isEmpty && type.isValid(draft), isLong: true) {
+            if let object, let reason = type.refusal(object, changes) { throw Refused(reason: reason) }
             let network = TrueNASNetworkManager.shared
             let answer = try await network.submit("\(type.service).\(object == nil ? "create" : "update")", id: object?["id"].int, type.prepare(changes))
             if let secrets = type.secrets(answer) { issued(secrets) }
@@ -124,7 +134,7 @@ struct ObjectPage<Fields: View>: View {
 
     private func load() async {
         let result = await attempt { try await TrueNASNetworkManager.shared.call(method: "\(type.service).query", as: [Draft].self) }
-        if let value = failures.value(type.plural, result) { objects = value }
+        if let value = failures.value(type.plural, result) { objects = value.map(type.normalize) }
     }
 
     private func reload() async {
@@ -134,6 +144,7 @@ struct ObjectPage<Fields: View>: View {
 
     private func confirmDeletion(of object: Draft) {
         guard let id = object["id"].int else { return }
+        if let reason = type.refusal(object, nil) { problem = reason; return }
         pending = PendingAction(title: "Delete \(type.name)", target: type.title(object), effects: type.deletionEffects(object), button: "Delete") {
             Task {
                 do {

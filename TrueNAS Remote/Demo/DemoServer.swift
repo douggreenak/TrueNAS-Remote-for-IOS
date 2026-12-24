@@ -32,6 +32,9 @@ nonisolated enum DemoServer {
         ["id": 1, "name": "backup-job", "username": "alex", "local": true, "access_key": "DEMOKEY0000000000001", "enabled": true, "expires_at": NSNull(),
          "manage_buckets": false, "status": "ENABLED"]
     }
+    private static var apiKey: [String: Any] {
+        ["id": 7, "name": "home-automation", "username": "admin", "expires_at": NSNull(), "local": true, "revoked": false, "revoked_reason": NSNull()]
+    }
     private static func nvmePort(_ id: Int, _ address: String) -> [String: Any] {
         ["id": id, "index": id, "addr_trtype": "TCP", "addr_trsvcid": 4420, "addr_traddr": address, "addr_adrfam": "IPV4", "enabled": true]
     }
@@ -441,13 +444,40 @@ nonisolated enum DemoServer {
                     app("paperless", "CRASHED")]
 
         case "user.query":
-            return [["uid": 0, "username": "root", "full_name": "root", "shell": "/usr/bin/zsh", "home": "/root",
-                     "locked": false, "groups": [40], "builtin": true],
-                    ["uid": 3000, "username": "alex", "full_name": "Alex Example", "email": "alex@example.test",
-                     "shell": "/usr/bin/bash", "home": "/mnt/tank/home/alex", "locked": false, "groups": [70], "sudo_commands": ["ALL"], "builtin": false]]
+            func user(_ id: Int, _ uid: Int, _ name: String, _ full: String, group: Int, groups: [Int], roles: [String], more: [String: Any] = [:]) -> [String: Any] {
+                ["id": id, "uid": uid, "username": name, "full_name": full, "email": NSNull(), "shell": "/usr/bin/zsh", "home": "/var/empty", "locked": false,
+                 "group": ["id": group, "bsdgrp_group": name] as [String: Any], "groups": groups, "roles": roles, "builtin": false, "immutable": false, "local": true,
+                 "smb": true, "password_disabled": false, "ssh_password_enabled": false, "sshpubkey": NSNull(), "sudo_commands": [String](),
+                 "sudo_commands_nopasswd": [String](), "twofactor_auth_configured": false, "webshare": false].merging(more) { $1 }
+            }
+            return [user(1, 0, "root", "root", group: 1, groups: [], roles: ["FULL_ADMIN"], more: ["builtin": true, "immutable": true, "home": "/root", "smb": false]),
+                    user(70, 950, "admin", "Administrator", group: 41, groups: [40], roles: ["FULL_ADMIN"]),
+                    user(71, 3000, "alex", "Alex Example", group: 71, groups: [], roles: [],
+                         more: ["email": "alex@example.test", "home": "/mnt/tank/home/alex", "shell": "/usr/bin/bash", "sudo_commands": ["ALL"], "twofactor_auth_configured": true])]
         case "group.query":
-            return [["gid": 0, "group": "root", "users": [0], "builtin": true],
-                    ["gid": 3000, "group": "family", "users": [3000], "builtin": false]]
+            func group(_ id: Int, _ gid: Int, _ name: String, users: [Int], roles: [String] = [], builtin: Bool = false) -> [String: Any] {
+                ["id": id, "gid": gid, "group": name, "name": name, "users": users, "roles": roles, "builtin": builtin, "immutable": builtin, "local": true,
+                 "smb": !builtin, "sudo_commands": [String](), "sudo_commands_nopasswd": [String]()]
+            }
+            return [group(1, 0, "root", users: [], builtin: true), group(40, 544, "builtin_administrators", users: [70], roles: ["FULL_ADMIN"], builtin: true),
+                    group(41, 950, "admin", users: []), group(71, 3000, "family", users: [])]
+        case "user.shell_choices":
+            return ["/usr/bin/bash": "bash", "/usr/bin/zsh": "zsh", "/usr/sbin/nologin": "nologin"]
+        case "user.renew_2fa_secret":
+            return ["twofactor_config": ["provisioning_uri": "otpauth://totp/demo:alex?secret=DEMOSECRETONLY&issuer=Demo", "secret_configured": true,
+                                         "interval": 30, "otp_digits": 6] as [String: Any]]
+        case "privilege.query":
+            let admins: [String: Any] = ["gid": 544, "sid": NSNull(), "group": "builtin_administrators"]
+            return [["id": 1, "builtin_name": "LOCAL_ADMINISTRATOR", "name": "Local Administrator", "local_groups": [admins], "ds_groups": [Any](),
+                     "roles": ["FULL_ADMIN"], "web_shell": true] as [String: Any],
+                    ["id": 4, "builtin_name": NSNull(), "name": "Share managers", "local_groups": [["gid": 3000, "sid": NSNull(), "group": "family"] as [String: Any]],
+                     "ds_groups": [Any](), "roles": ["SHARING_ADMIN"], "web_shell": false] as [String: Any]]
+        case "privilege.roles":
+            return [("FULL_ADMIN", false), ("READONLY_ADMIN", false), ("SHARING_ADMIN", false), ("SHARING_SMB_WRITE", true)].map {
+                ["name": $0.0, "title": $0.0, "includes": [String](), "builtin": $0.1] as [String: Any]
+            }
+        case "api_key.query": return [Self.apiKey]
+        case "api_key.create", "api_key.update": return Self.apiKey.merging(["key": "7-demo-key-not-real"]) { $1 }
         case "certificate.query":
             return [["id": 1, "name": "demo-cert", "common": "demo-nas.example.test", "issuer": "Demo CA",
                      "san": ["DNS:demo-nas.example.test"], "key_type": "RSA", "key_length": 2048,

@@ -775,6 +775,82 @@ final class ScreenTourTests: XCTestCase {
     }
 
     @MainActor
+    func testAccounts() {
+        let app = launchDemo()
+        open("Credentials", in: app)
+        let menu = app.buttons["Manage Accounts"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["alex"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("Accounts", app)
+
+        // The signed-in account cannot be deleted.
+        app.staticTexts["admin"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("OwnAccount", app)
+        for _ in 0..<3 where !app.buttons["Delete"].isHittable { app.swipeUp() }
+        app.buttons["Delete"].tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.alerts.staticTexts.containing(NSPredicate(format: "label CONTAINS 'signed in as admin'")).firstMatch.exists, app.debugDescription)
+        app.alerts.buttons.firstMatch.tap()
+        app.navigationBars["admin"].buttons.firstMatch.tap()
+
+        XCTAssertTrue(app.staticTexts["alex"].waitForExistence(timeout: 10), app.debugDescription)
+        app.staticTexts["alex"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("User", app)
+        app.buttons["Edit"].tap()
+        let edit = app.navigationBars["Edit User"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(edit.buttons["Save"].isEnabled)
+        attach("UserForm", app)
+        app.swipeUp()
+        attach("UserForm--below", app)
+        edit.buttons["Cancel"].tap()
+        XCTAssertTrue(edit.waitForNonExistence(timeout: 10))
+        for _ in 0..<3 where !app.buttons["Replace Two-Factor Code"].isHittable { app.swipeUp() }
+        app.buttons["Replace Two-Factor Code"].tap()
+        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.staticTexts["DEMOSECRETONLY"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("TwoFactor", app)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["DEMOSECRETONLY"].waitForNonExistence(timeout: 10))
+        app.navigationBars["alex"].buttons.firstMatch.tap()
+
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), app.debugDescription)
+        menu.tap()
+        app.buttons["Add Group"].tap()
+        XCTAssertTrue(app.navigationBars["New Group"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("GroupForm", app)
+        app.navigationBars["New Group"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["New Group"].waitForNonExistence(timeout: 10))
+        menu.tap()
+        app.buttons["Privileges"].tap()
+        XCTAssertTrue(app.staticTexts["Share managers"].waitForExistence(timeout: 10), app.debugDescription)
+        app.staticTexts["Share managers"].tap()
+        XCTAssertTrue(app.navigationBars["Edit Privilege"].waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)
+        attach("PrivilegeForm", app)
+        app.navigationBars["Edit Privilege"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Edit Privilege"].waitForNonExistence(timeout: 10))
+        app.navigationBars["Privileges"].buttons.firstMatch.tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), app.debugDescription)
+        menu.tap()
+        app.buttons["API Keys"].tap()
+        XCTAssertTrue(app.staticTexts["home-automation"].waitForExistence(timeout: 10), app.debugDescription)
+        app.staticTexts["home-automation"].tap()
+        let key = app.navigationBars["Edit API Key"]
+        XCTAssertTrue(key.waitForExistence(timeout: 10), app.debugDescription)
+        app.switches["Make a new key"].switches.firstMatch.tap()
+        attach("APIKeyForm", app)
+        key.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["7-demo-key-not-real"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("APIKey", app)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["7-demo-key-not-real"].waitForNonExistence(timeout: 10))
+    }
+
+    @MainActor
     func testISCSI() {
         let app = launchDemo()
         open("Shares", in: app)

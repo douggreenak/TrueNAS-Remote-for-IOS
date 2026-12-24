@@ -32,7 +32,7 @@ struct SearchEntry: Identifiable, Hashable {
         .init(title: "Interfaces", section: .network, tab: 0, keywords: "ip address ethernet vlan bridge lag mac mtu dhcp traffic"),
         .init(title: "Network Configuration", section: .network, tab: 1, keywords: "hostname domain dns nameservers gateway proxy"),
         .init(title: "Static Routes", section: .network, tab: 2, keywords: "gateway routing"),
-        .init(title: "Users and Groups", section: .credentials, tab: 2, keywords: "accounts passwords shell sudo permissions"),
+        .init(title: "Users and Groups", section: .credentials, tab: 2, keywords: "accounts passwords shell sudo permissions privileges roles api keys two-factor 2fa ssh"),
         .init(title: "Certificates", section: .credentials, tab: 3, keywords: "tls ssl https ca expiry"),
         .init(title: "Apps", section: .apps, keywords: "docker applications catalog plex update"),
         .init(title: "Virtual Machines", section: .vms, keywords: "vm kvm guest"),

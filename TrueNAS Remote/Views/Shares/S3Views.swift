@@ -105,11 +105,12 @@ struct S3GrantsSection: View {
 
 // MARK: - Forms
 
-/// Picks an account other than root, which S3 refuses.
+/// Picks an account, by default other than root, which S3 refuses.
 struct AccountPicker: View {
     let title: String
     let key: String
     @Binding var draft: Draft
+    var include: (TrueNASUser) -> Bool = { $0.id != 0 && !$0.builtIn }
     @State private var names: [String] = []
 
     var body: some View {
@@ -118,7 +119,7 @@ struct AccountPicker: View {
             if current.isEmpty { Text("Choose").tag("") }
             ForEach(names + (current.isEmpty || names.contains(current) ? [] : [current]), id: \.self) { Text($0).tag($0) }
         }
-        .task { names = ((try? await TrueNASNetworkManager.shared.fetchUsers()) ?? []).filter { $0.id != 0 && !$0.builtIn }.map(\.username).sorted() }
+        .task { names = ((try? await TrueNASNetworkManager.shared.fetchUsers()) ?? []).filter(include).map(\.username).sorted() }
     }
 }
 
