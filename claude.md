@@ -69,6 +69,13 @@ Params are a JSON array — `[]` when a method takes no arguments.
 | Shares | `smb.status` | `["ALL"]` | sessions with their `share_connections` |
 | Shares | `sharing.nfs.query` | `[]` | NFS exports |
 | Shares | `iscsi.target.query` | `[]` | iSCSI targets |
+| Shares | `iscsi.targetextent.query` | `[]` | which target offers which extent, by `lunid` |
+| Shares | `nvmet.subsys/namespace/port/host.query` | `[]` | joined by `nvmet.port_subsys` and `nvmet.host_subsys`; an enabled namespace or port cannot be moved |
+| Shares | `sharing.webshare.*`, `sharing.s3.*`, `s3.accesskey.*` | | 27.0 only |
+| Shares | `truesearch.query` | `[{path, recursive, "query-filters", "query-options"}]` | 27.0 only; refuses `/mnt` itself, ask per pool |
+| Accounts | `user.update`, `group.update` | `[id, {…}]` | `id`, `group`, `groups` and `users` are record numbers, not UIDs or GIDs |
+| Accounts | `privilege.update` | `[id, {…}]` | `local_groups` are GIDs but reported as objects |
+| Accounts | `user.renew_2fa_secret` | `[username, {otp_digits, interval}]` | replaces the old secret at once |
 | Shares | `iscsi.extent.query` | `[]` | iSCSI extents |
 | DataProt | `pool.snapshottask.query` | `[]` | periodic snapshot tasks |
 | DataProt | `pool.snapshottask.run` | `[id]` | run snapshot task now |
@@ -163,6 +170,10 @@ Attach `.sheet` to the page, not to a `Section` or row: a sheet on a section oft
 ### Editing settings
 - `Draft` holds a server object under the server's own key names (`JSONValue`), so unknown settings survive. Send `draft.changes(from: original)`
 - `ConfigForm` edits `<service>.config`; `ServerForm` shows the server's complaints beside a `ValidatedField`; `DraftFields.swift` has the rows
+- `ObjectType` describes a kind of object with query/create/update/delete; `ObjectPage` lists and edits it, `ObjectForm` is its form alone
+- Secrets the server tells only once (keys, two-factor codes) go through `ObjectType.secrets` or `IssuedSecretsView`
+- `LockoutGuard` refuses changes that would cut off the signed-in account. Any new way to change accounts, groups, privileges or keys must ask it
+- `runJob` starts a job and waits for it; `directoryservices.update/leave` are jobs
 - Use `DestructiveRow` for destructive actions in lists, not `Button(role: .destructive)`, whose icon stays blue
 - Do not put a `Toggle` inside a `NavigationLink`: tapping it opens the link
 
@@ -363,16 +374,16 @@ TrueNAS Remote/            (app target; .swift files are picked up automatically
   ViewModels/: DashboardViewModel, DataProtectionViewModel, Feedback, NetworkViewModel, ReportingViewModel, ServicesViewModel, SettingsViewModel, SharesViewModel, StorageViewModel, SystemViewModel, WatchSyncManager
   Views/: AppSection, MainTabView, SearchIndex
   Views/Activity/: ActivityView
-  Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, DraftFields, FeedbackViews, Haptics, InlineLabel, ItemList, JobsBar, OfflineBanner, ScheduleEditor, SegmentBar, ServerForm, SizeField, StatusDot, WrappingRow
+  Views/Components/: AppImageCache, CertificatePrompt, ChartPointTooltip, CompactMode, DestructiveConfirmation, DraftFields, FeedbackViews, IssuedSecrets, Haptics, InlineLabel, ItemList, JobsBar, OfflineBanner, ScheduleEditor, SegmentBar, ServerForm, SizeField, StatusDot, WrappingRow
   Views/Dashboard/: CircularProgressRing, DashboardCardsEditor, DashboardView, TemperatureChartView
   Views/DataProtection/: DataProtectionView, ScrubForms
   Views/Network/: NetworkView
   Views/Reporting/: ReportingView
   Views/Services/: ServicesView
   Views/Settings/: SettingsView, SetupWizardView
-  Views/Shares/: NFSViews, SharesView, SMBViews
+  Views/Shares/: ISCSIViews, NFSViews, NVMeViews, S3Views, SharesView, SMBViews, WebShareViews
   Views/Storage/: DatasetForm, EncryptionView, PermissionsView, PoolActions, PoolDetailView, PoolWizard, QuotasView, SnapshotsView, StorageRootView
-  Views/System/: SystemView
+  Views/System/: AccountViews, DirectoryViews, SystemView
 TrueNAS Remote Watch App/  (watchOS app)
 TrueNAS RemoteTests/       (decoding and logic tests, against demo data)
 TrueNAS RemoteUITests/     (screen tour and behaviour tests in demo mode)

@@ -92,7 +92,7 @@ final class DemoDecodingTests: XCTestCase {
         let apps = try await network.fetchApps()
         XCTAssertEqual(apps.last?.status, .error)
         let users = try await network.fetchUsers()
-        XCTAssertEqual(users.map(\.sudoEnabled), [false, true])
+        XCTAssertEqual(users.map(\.sudoEnabled), [false, false, true])
         let scrubs = try await network.fetchScrubTasks()
         XCTAssertEqual(scrubs.first?.schedule, "Sun at 12:00 AM")
     }
@@ -1057,6 +1057,34 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(code.items.first?.value, "DEMOSECRETONLY")
         XCTAssertEqual(try sent("user.renew_2fa_secret") as NSArray, ["alex", ["otp_digits": 6, "interval": 30]] as NSArray)
         XCTAssertEqual(ObjectType.roleTitle("SHARING_SMB_WRITE"), "Sharing SMB write")
+    }
+
+    func testDirectoryJoinSendsWhatEachServiceNeeds() {
+        var join = DirectoryJoin(config: Draft(["service_type": .null, "credential": .null]))
+        XCTAssertFalse(join.isComplete)
+        join.configuration["domain"] = .string("example.test")
+        join.configuration["hostname"] = .string("demo-nas")
+        join.username = "administrator"; join.password = "secret"
+        XCTAssertTrue(join.isComplete)
+        XCTAssertEqual(join.update["credential"], .object(["credential_type": .string("KERBEROS_USER"), "username": .string("administrator"), "password": .string("secret")]))
+        XCTAssertEqual(join.update["configuration"].object?["service_type"], .string("ACTIVEDIRECTORY"))
+
+        join.reset(to: .ldap)
+        XCTAssertFalse(join.isComplete)
+        join.configuration["server_urls"] = .array([.string("ldaps://ldap.example.test")])
+        join.configuration["basedn"] = .string("dc=example,dc=test")
+        join.credentialType = "LDAP_ANONYMOUS"
+        XCTAssertTrue(join.isComplete)
+        XCTAssertEqual(join.update["credential"], .object(["credential_type": .string("LDAP_ANONYMOUS")]))
+        XCTAssertFalse(join.update["configuration"].object?.keys.contains("domain") ?? true)
+
+        // Editing keeps the saved credential and settings the form does not show.
+        let saved = Draft(["service_type": .string("ACTIVEDIRECTORY"), "credential": .object(["credential_type": .string("KERBEROS_PRINCIPAL")]),
+                           "configuration": .object(["domain": .string("a.test"), "hostname": .string("nas"), "idmap": .object(["x": .int(1)])])])
+        let edit = DirectoryJoin(config: saved)
+        XCTAssertTrue(edit.isComplete)
+        XCTAssertFalse(edit.update.has("credential"))
+        XCTAssertEqual(edit.update["configuration"].object?["idmap"], .object(["x": .int(1)]))
     }
 
     func testS3KeySecretAndGrants() async throws {

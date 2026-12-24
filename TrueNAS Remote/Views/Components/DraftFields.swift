@@ -162,7 +162,6 @@ struct TextSetting: View {
             LabeledContent(title) {
                 TextField(prompt, text: $draft.text(key, emptyAsNull: emptyAsNull))
                     .multilineTextAlignment(.trailing).autocorrectionDisabled().textInputAutocapitalization(.never)
-                    .accessibilityLabel(title)
             }
         }
     }
@@ -181,7 +180,6 @@ struct NumberSetting: View {
             LabeledContent(title) {
                 TextField(prompt, value: $draft.number(key), format: .number.grouping(.never))
                     .multilineTextAlignment(.trailing).keyboardType(.numberPad)
-                    .accessibilityLabel(title)
             }
         }
     }
