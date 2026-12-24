@@ -16,7 +16,7 @@ jobs:
   test:
     name: Build and test
     runs-on: xcode-27   # the app is developed with Xcode 27; the macos-26 image stops at 26
-    timeout-minutes: 120
+    timeout-minutes: 180   # the tests alone took 110
     steps:
       - uses: actions/checkout@v4
 
