@@ -752,7 +752,7 @@ struct DatasetDetailView: View {
                 }
                 if let tier = dataset.tier {
                     Button { isChangingTier = true } label: {
-                        LabeledContent { Text(tier.tierType.title) } label: { Label("Storage Tier", systemImage: "speedometer") }
+                        LabeledContent { Text(tier.tierType.title) } label: { Label { Text("Storage Tier").foregroundStyle(Color.primary) } icon: { Image(systemName: "speedometer") } }
                     }
                     .disabled(tier.tierJob?.isActive == true)
                     .requires("zfs.tier.dataset_set_tier")
