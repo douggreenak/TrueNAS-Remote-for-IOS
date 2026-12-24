@@ -283,13 +283,13 @@ final class ScreenTourTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["health"].firstMatch.waitForExistence(timeout: 30), app.debugDescription)
         attach("Health", app)
         let network = app.buttons["card.network"]
-        for _ in 0..<4 where !(network.exists && network.isHittable) { app.swipeUp() }
+        for _ in 0..<4 where !canTap(network, in: app) { app.swipeUp() }
         network.tap()
         XCTAssertTrue(app.navigationBars["Network"].waitForExistence(timeout: 10), app.debugDescription)
 
         app.tabBars.buttons["Dashboard"].tap()
         let edit = app.buttons["Edit Cards"]
-        for _ in 0..<5 where !(edit.exists && edit.isHittable) { app.swipeUp() }
+        for _ in 0..<5 where !canTap(edit, in: app) { app.swipeUp() }
         edit.tap()
         let toggle = app.switches["Network"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 10), app.debugDescription)
@@ -524,7 +524,7 @@ final class ScreenTourTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
 
         let export = app.buttons["Export or Destroy"]
-        for _ in 0..<4 where !(export.exists && export.isHittable) { app.swipeUp() }
+        for _ in 0..<4 where !canTap(export, in: app) { app.swipeUp() }
         attach("PoolActions", app)
         export.tap()
         let bar = app.navigationBars["Export backup-pool"]
@@ -787,7 +787,7 @@ final class ScreenTourTests: XCTestCase {
         app.staticTexts["admin"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 10), app.debugDescription)
         attach("OwnAccount", app)
-        for _ in 0..<3 where !app.buttons["Delete"].isHittable { app.swipeUp() }
+        for _ in 0..<3 where !canTap(app.buttons["Delete"], in: app) { app.swipeUp() }
         app.buttons["Delete"].tap()
         XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.alerts.staticTexts.containing(NSPredicate(format: "label CONTAINS 'signed in as admin'")).firstMatch.exists, app.debugDescription)
@@ -807,7 +807,7 @@ final class ScreenTourTests: XCTestCase {
         attach("UserForm--below", app)
         edit.buttons["Cancel"].tap()
         XCTAssertTrue(edit.waitForNonExistence(timeout: 10))
-        for _ in 0..<3 where !app.buttons["Replace Two-Factor Code"].isHittable { app.swipeUp() }
+        for _ in 0..<3 where !canTap(app.buttons["Replace Two-Factor Code"], in: app) { app.swipeUp() }
         app.buttons["Replace Two-Factor Code"].tap()
         XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["Continue"].tap()
@@ -1098,7 +1098,10 @@ final class ScreenTourTests: XCTestCase {
         app.switches["I have a backup of the configuration"].switches.firstMatch.tap()
         attach("InstallUpdate", app)
         form.buttons["Install"].tap()
-        XCTAssertTrue(app.buttons["Restart Now"].waitForExistence(timeout: 25), app.debugDescription)
+        // The closing form still covers the page, and a tap would miss.
+        XCTAssertTrue(form.waitForNonExistence(timeout: 25), app.debugDescription)
+        XCTAssertTrue(app.buttons["Restart Now"].waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)
         app.buttons["Restart Now"].tap()
         XCTAssertTrue(app.navigationBars["Restart Server"].waitForExistence(timeout: 10), app.debugDescription)
         attach("Restart", app)
@@ -1130,7 +1133,7 @@ final class ScreenTourTests: XCTestCase {
         for (row, title) in [("Web Interface", "Web Interface"), ("Region and Usage Reports", "Region and Usage"), ("Console and Messages", "Console"), ("System Log", "System Log"),
                              ("Kernel", "Kernel"), ("System Dataset", "System Dataset"), ("Self-Encrypting Disks", "Self-Encrypting Disks"), ("Key Server (KMIP)", "Key Server (KMIP)"),
                              ("Isolated GPUs", "Isolated GPUs"), ("Shut Down", "Shut Down Server")] {
-            for _ in 0..<5 where !app.buttons[row].isHittable { app.swipeUp() }
+            for _ in 0..<5 where !canTap(app.buttons[row], in: app) { app.swipeUp() }
             app.buttons[row].tap()
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), app.debugDescription)
             sleep(1)
@@ -1138,7 +1141,7 @@ final class ScreenTourTests: XCTestCase {
             app.navigationBars[title].buttons["Cancel"].tap()
             XCTAssertTrue(app.navigationBars[title].waitForNonExistence(timeout: 10))
         }
-        for _ in 0..<5 where !app.buttons["Time Servers"].isHittable { app.swipeDown() }
+        for _ in 0..<5 where !canTap(app.buttons["Time Servers"], in: app, below: 180) { app.swipeDown() }
         for (page, item) in [("Time Servers", "0.pool.ntp.org"), ("Cron Jobs", "Clean up downloads"), ("Startup and Shutdown Scripts", "Say hello"), ("Tunables", "net.core.somaxconn")] {
             app.buttons[page].tap()
             XCTAssertTrue(app.staticTexts[item].waitForExistence(timeout: 10), app.debugDescription)
@@ -1170,7 +1173,7 @@ final class ScreenTourTests: XCTestCase {
         for name in ["SSH", "FTP", "SNMP", "UPS"] {
             let menu = app.buttons["Actions for \(name)"]
             XCTAssertTrue(menu.waitForExistence(timeout: 10), app.debugDescription)
-            for _ in 0..<4 where !menu.isHittable { app.swipeUp() }
+            for _ in 0..<4 where !canTap(menu, in: app) { app.swipeUp() }
             menu.tap()
             XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5), app.debugDescription)
             if name == "SSH" { attach("ServiceMenu", app) }
@@ -1196,7 +1199,7 @@ final class ScreenTourTests: XCTestCase {
         XCTAssertTrue(email.waitForExistence(timeout: 10), app.debugDescription)
         sleep(1)
         attach("Email", app)
-        for _ in 0..<4 where !app.buttons["Send Test Message"].isHittable { app.swipeUp() }
+        for _ in 0..<4 where !canTap(app.buttons["Send Test Message"], in: app) { app.swipeUp() }
         app.buttons["Send Test Message"].tap()
         XCTAssertTrue(app.staticTexts["Sent."].waitForExistence(timeout: 20), app.debugDescription)
         email.buttons["Cancel"].tap()
@@ -1207,7 +1210,7 @@ final class ScreenTourTests: XCTestCase {
         let test = app.buttons["Send Test Alert"]
         XCTAssertTrue(test.waitForExistence(timeout: 10), app.debugDescription)
         attach("AlertService", app)
-        for _ in 0..<4 where !test.isHittable { app.swipeUp() }
+        for _ in 0..<4 where !canTap(test, in: app) { app.swipeUp() }
         test.tap()
         XCTAssertTrue(app.staticTexts["Sent. Check that it arrived."].waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["Cancel"].firstMatch.tap()
@@ -1260,7 +1263,7 @@ final class ScreenTourTests: XCTestCase {
         attach("AuditEntry", app)
         app.navigationBars.buttons.firstMatch.tap()
         open("Reporting", in: app)
-        for _ in 0..<8 where !app.buttons["All Graphs"].isHittable { app.swipeUp() }
+        for _ in 0..<8 where !canTap(app.buttons["All Graphs"], in: app) { app.swipeUp() }
         app.buttons["All Graphs"].tap()
         XCTAssertTrue(app.staticTexts["Disk I/O"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(app.staticTexts["UPS Voltage"].exists)
@@ -1276,7 +1279,7 @@ final class ScreenTourTests: XCTestCase {
         open("System", in: app)
         hittable("Settings", in: app)?.tap()
         for (name, content) in [("TrueNAS Connect", "Link to Your Account"), ("License", "Add License"), ("Support", "Contact Support")] {
-            for _ in 0..<5 where !app.buttons[name].isHittable { app.swipeUp() }
+            for _ in 0..<5 where !canTap(app.buttons[name], in: app) { app.swipeUp() }
             app.buttons[name].tap()
             XCTAssertTrue(app.buttons[content].waitForExistence(timeout: 10), app.debugDescription)
             attach(name.replacingOccurrences(of: " ", with: ""), app)
@@ -1372,7 +1375,7 @@ final class ScreenTourTests: XCTestCase {
         hittable("IPMI", in: app)?.tap()
         XCTAssertTrue(app.staticTexts["Address, 192.0.2.9"].waitForExistence(timeout: 10), app.debugDescription)
         attach("IPMI", app)
-        for _ in 0..<4 where !app.buttons["Read Events"].isHittable { app.swipeUp() }
+        for _ in 0..<4 where !canTap(app.buttons["Read Events"], in: app) { app.swipeUp() }
         app.buttons["Read Events"].tap()
         XCTAssertTrue(app.staticTexts["PS2 Status: Power Supply input lost"].waitForExistence(timeout: 20), app.debugDescription)
         attach("IPMIEvents", app)
@@ -1678,11 +1681,21 @@ final class ScreenTourTests: XCTestCase {
         add(shot)
     }
 
+    /// A row behind the tab bar, or behind the tabs at the top, counts as hittable, but a tap there changes the tab.
+    @MainActor
+    private func canTap(_ element: XCUIElement, in app: XCUIApplication, below top: CGFloat = 0) -> Bool {
+        guard element.exists, element.isHittable else { return false }
+        let middle = element.frame.midY, bar = app.tabBars.firstMatch
+        // An iPad has its tab bar at the top.
+        let bottom = bar.exists && bar.frame.minY > app.frame.midY ? bar.frame.minY : app.frame.maxY
+        return middle > top && middle < bottom - 10
+    }
+
     /// Rows below the visible part of a list do not exist until scrolled to.
     @MainActor
     private func scroll(to element: XCUIElement, in app: XCUIApplication) {
         _ = element.waitForExistence(timeout: 5)
-        for _ in 0..<4 where !(element.exists && element.isHittable) { app.swipeUp() }
+        for _ in 0..<4 where !canTap(element, in: app) { app.swipeUp() }
         XCTAssertTrue(element.exists, app.debugDescription)
     }
 
