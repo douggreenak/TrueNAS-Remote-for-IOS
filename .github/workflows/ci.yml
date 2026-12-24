@@ -29,10 +29,11 @@ jobs:
       - name: Test
         run: |
           device=$(xcrun simctl list devices available --json | python3 -c '
-          import json, sys
+          import json, re, sys
           runtimes = json.load(sys.stdin)["devices"]
-          ios = sorted((k for k in runtimes if ".iOS-" in k),
-                       key=lambda k: [int(n) for n in k.split(".iOS-")[1].split("-")])
+          # Some runtimes are for one model only, and have its name after the version.
+          ios = [k for k in runtimes if re.search(r"\.iOS-[0-9-]+$", k)]
+          ios.sort(key=lambda k: [int(n) for n in k.split(".iOS-")[1].split("-")])
           for runtime in reversed(ios):
               phones = [d for d in runtimes[runtime] if d["name"].startswith("iPhone")]
               if phones:
