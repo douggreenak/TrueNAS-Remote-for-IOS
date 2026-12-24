@@ -64,6 +64,7 @@ final class AccountAccess {
         if method == "user.renew_2fa_secret" { return ["FULL_ADMIN"] }
         if method.hasPrefix("user.") || method.hasPrefix("group.") { return ["ACCOUNT_WRITE"] }
         if method.hasPrefix("directoryservices.") || method.hasPrefix("kerberos.") || method.hasPrefix("idmap.") { return ["DIRECTORY_SERVICE_WRITE"] }
+        if method.hasPrefix("keychaincredential.") { return ["KEYCHAIN_CREDENTIAL_WRITE"] }
         if method.hasPrefix("privilege.") { return ["PRIVILEGE_WRITE"] }
         if method.hasPrefix("api_key.") { return ["API_KEY_WRITE"] }
         if method.hasPrefix("nvmet.") { return ["SHARING_NVME_TARGET_WRITE"] }
@@ -103,6 +104,9 @@ final class AccountAccess {
         case "pool.snapshot.delete":      return ["SNAPSHOT_DELETE"]
         case "pool.snapshot.rollback":    return ["SNAPSHOT_WRITE", "POOL_WRITE"]
         case "pool.snapshottask.run",
+             "pool.snapshottask.create", "pool.snapshottask.update", "pool.snapshottask.delete",
+             "rsynctask.create", "rsynctask.update", "rsynctask.delete",
+             "vmware.create", "vmware.update", "vmware.delete",
              "rsynctask.run":             return ["SNAPSHOT_TASK_WRITE"]
         case "replication.run":           return ["REPLICATION_TASK_WRITE"]
         case "cloudsync.sync":            return ["CLOUD_SYNC_WRITE"]

@@ -851,6 +851,61 @@ final class ScreenTourTests: XCTestCase {
     }
 
     @MainActor
+    func testTaskForms() {
+        let app = launchDemo()
+        open("Data Protection", in: app)
+        let row = app.staticTexts["tank/media"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+        row.tap()
+        let form = app.navigationBars["Edit Snapshot Task"]
+        XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(form.buttons["Save"].isEnabled)
+        attach("SnapshotTask", app)
+        app.switches["Include child datasets"].firstMatch.switches.firstMatch.tap()
+        let keep = app.switches["Still delete them on time"]
+        scroll(to: keep, in: app)
+        attach("SnapshotTaskRetention", app)
+        form.buttons["Save"].tap()
+        XCTAssertTrue(form.waitForNonExistence(timeout: 10), app.debugDescription)
+
+        hittable("Rsync", in: app)?.tap()
+        app.buttons["Add Task"].tap()
+        XCTAssertTrue(app.navigationBars["New Rsync Task"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("RsyncForm", app)
+        app.swipeUp()
+        attach("RsyncForm-below", app)
+        app.navigationBars["New Rsync Task"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["New Rsync Task"].waitForNonExistence(timeout: 10))
+
+        hittable("VMware", in: app)?.tap()
+        XCTAssertTrue(app.staticTexts["vms on esxi.example.test"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Add Task"].tap()
+        XCTAssertTrue(app.navigationBars["New VMware Snapshot"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("VMwareForm", app)
+    }
+
+    @MainActor
+    func testSSHConnections() {
+        let app = launchDemo()
+        open("Credentials", in: app)
+        hittable("SSH", in: app)?.tap()
+        XCTAssertTrue(app.staticTexts["Backup server"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("SSH", app)
+        app.buttons["Add Connection"].tap()
+        let form = app.navigationBars["New SSH Connection"]
+        XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+        app.textFields["connectionName"].tap()
+        app.textFields["connectionName"].typeText("Second")
+        XCTAssertFalse(form.buttons["Create"].isEnabled)
+        attach("SSHForm", app)
+        form.buttons["Cancel"].tap()
+        XCTAssertTrue(form.waitForNonExistence(timeout: 10))
+        app.staticTexts["Backup server"].tap()
+        XCTAssertTrue(app.navigationBars["SSH Connection"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("SSHConnection", app)
+    }
+
+    @MainActor
     func testDirectoryServices() {
         let app = launchDemo()
         open("Credentials", in: app)

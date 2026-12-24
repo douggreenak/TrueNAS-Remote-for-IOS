@@ -1087,6 +1087,54 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(edit.update["configuration"].object?["idmap"], .object(["x": .int(1)]))
     }
 
+    func testTaskFormsSendWhatTheServerTakes() async throws {
+        // A new schedule leaves the time window alone, and an untouched task has no changes.
+        let task = try await network.fetchDraft("pool.snapshottask", id: 1)
+        var edited = task
+        edited.schedule = task.schedule
+        XCTAssertTrue(edited.changes(from: task).isEmpty)
+        edited.schedule.hour = "5"
+        let changes = edited.changes(from: task)
+        XCTAssertEqual(changes["schedule"].object?["hour"], .string("5"))
+        XCTAssertEqual(changes["schedule"].object?["end"], .string("23:59"))
+        let losing = try await network.snapshotsLosingRetention(task: 1, changes: changes)
+        XCTAssertEqual(losing, 2)
+        XCTAssertEqual(try sent("pool.snapshottask.update_will_change_retention_for").count, 2)
+        _ = try await network.snapshotsLosingRetention(task: 1, changes: nil)
+        XCTAssertEqual(try sent("pool.snapshottask.delete_will_change_retention_for").count, 1)
+
+        let rsync = ObjectType.rsync.normalize(try await network.fetchDraft("rsynctask", id: 1))
+        XCTAssertFalse(rsync.has("job"))
+        XCTAssertFalse(rsync.has("dataset"))
+        XCTAssertTrue(ObjectType.rsync.isValid(rsync))
+        let linked = ObjectType.rsync.normalize(Draft(["ssh_credentials": .object(["id": .int(2), "name": .string("x")])]))
+        XCTAssertEqual(linked["ssh_credentials"], .int(2))
+    }
+
+    func testSSHSetupSendsOneKindOfSetup() {
+        var setup = SSHSetup()
+        setup.name = "Backup"
+        XCTAssertFalse(setup.isComplete)
+        setup.automatic["url"] = .string("https://nas.example.test")
+        setup.automatic["password"] = .string("secret")
+        XCTAssertTrue(setup.isComplete)
+        XCTAssertFalse(setup.parameters.has("manual_setup"))
+        XCTAssertEqual(setup.parameters["private_key"], .object(["generate_key": .bool(true), "name": .string("Backup Key")]))
+
+        setup.isAutomatic = false
+        setup.key = 1
+        setup.manual["host"] = .string("backup.example.test")
+        XCTAssertFalse(setup.isComplete, "The host key must be known first")
+        setup.manual["remote_host_key"] = .string("ssh-ed25519 AAAA")
+        XCTAssertTrue(setup.isComplete)
+        XCTAssertFalse(setup.parameters.has("semi_automatic_setup"))
+        XCTAssertEqual(setup.parameters["private_key"], .object(["generate_key": .bool(false), "existing_key_id": .int(1)]))
+
+        // The value ssh-keygen -lf prints for this key.
+        let key = "host ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+        XCTAssertEqual(SSHCredential.fingerprints(of: "# comment\n" + key), ["ed25519 SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"])
+    }
+
     func testS3KeySecretAndGrants() async throws {
         let answer = try await network.submit("s3.accesskey.create", id: nil, Draft(["name": .string("a")]))
         let secrets = try XCTUnwrap(ObjectType.s3Key.secrets(answer))

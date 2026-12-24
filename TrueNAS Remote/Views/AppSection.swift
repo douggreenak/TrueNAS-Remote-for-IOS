@@ -63,7 +63,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .shares:         SharesView()
         case .dataProtection: DataProtectionView()
         case .network:        NetworkView()
-        case .credentials:    SystemView(title: title, shown: [2, 3, 6])
+        case .credentials:    SystemView(title: title, shown: [2, 3, 6, 7])
         case .apps:           ServicesView(title: title, shown: [0])
         case .vms:            ServicesView(title: title, shown: [2])
         case .containers:     ServicesView(title: title, shown: [3])

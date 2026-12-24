@@ -7,11 +7,25 @@ struct DataProtectionView: View {
     @Environment(DataProtectionViewModel.self) private var vm
     @Environment(SettingsViewModel.self)       private var settings
     @Environment(\.isCompactMode)              private var isCompactMode
-    @State private var segment       = 0  // 0=Snapshots 1=Replication 2=Cloud 3=Rsync 4=Scrub
+    @State private var segment       = 0  // 0=Snapshots 1=Replication 2=Cloud 3=Rsync 4=Scrub 5=VMware
     @State private var builtSegments : Set<Int> = [0]
     @Environment(StorageViewModel.self)        private var storage
     @State private var scrubForm     : ScrubSheet?
     @State private var pending       : PendingAction?
+
+    @State private var taskSheet     : TaskSheet?
+    @State private var isAddingVMware = false
+
+    private enum TaskSheet: Identifiable {
+        case snapshot(Draft?), deleteSnapshot(SnapshotTask), rsync(Draft?)
+        var id: String {
+            switch self {
+            case .snapshot(let task): "snapshot\(task?["id"].int ?? 0)"
+            case .deleteSnapshot(let task): "delete\(task.id)"
+            case .rsync(let task): "rsync\(task?["id"].int ?? 0)"
+            }
+        }
+    }
 
     private enum ScrubSheet: Identifiable {
         case new, edit(ScrubTask), resilver(ResilverSettings)
@@ -30,9 +44,10 @@ struct DataProtectionView: View {
         ("Cloud Sync",  "cloud.fill"),
         ("Rsync",       "arrow.left.arrow.right"),
         ("Scrub",       "sparkles"),
+        ("VMware",      "square.stack.3d.up"),
     ]
 
-    init(title: String = "Data Protection", shown: [Int] = Array(0..<5)) {
+    init(title: String = "Data Protection", shown: [Int] = Array(0..<6)) {
         self.title = title
         self.shown = shown
         _segment = State(initialValue: shown[0])
@@ -70,6 +85,18 @@ struct DataProtectionView: View {
                 ToolbarItem(placement: .primaryAction) {
                     if vm.isLoading { ProgressView().controlSize(.small) }
                 }
+                if [0, 3, 5].contains(segment) {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Add Task", systemImage: "plus") {
+                            switch segment {
+                            case 0:  taskSheet = .snapshot(nil)
+                            case 3:  taskSheet = .rsync(nil)
+                            default: isAddingVMware = true
+                            }
+                        }
+                        .requires(segment == 0 ? "pool.snapshottask.create" : segment == 3 ? "rsynctask.create" : "vmware.create")
+                    }
+                }
                 if segment == 4 {
                     ToolbarItem(placement: .primaryAction) {
                         Menu("Scrub Options", systemImage: "ellipsis") {
@@ -91,7 +118,27 @@ struct DataProtectionView: View {
                 case .resilver(let settings): ResilverForm(settings: settings)
                 }
             }
+            .background {
+                Color.clear.sheet(item: $taskSheet) { sheet in
+                    let saved: () async -> Void = { await vm.refresh(force: true) }
+                    switch sheet {
+                    case .snapshot(let task):       SnapshotTaskForm(task: task, saved: saved)
+                    case .deleteSnapshot(let task): SnapshotTaskDeletion(task: task, saved: saved)
+                    case .rsync(let task):          ObjectForm(type: .rsync, object: task, saved: saved) { RsyncFields(draft: $0, errors: $1) }
+                    }
+                }
+            }
             .errorAlert(Bindable(vm).errorMessage)
+    }
+
+    /// Reads all settings of a task before editing it.
+    private func edit(_ service: String, id: Int) {
+        Task {
+            do {
+                let task = try await TrueNASNetworkManager.shared.fetchDraft(service, id: id)
+                taskSheet = service == "rsynctask" ? .rsync(ObjectType.rsync.normalize(task)) : .snapshot(task)
+            } catch { vm.errorMessage = error.localizedDescription }
+        }
     }
 
     // MARK: - Content switcher
@@ -113,6 +160,10 @@ struct DataProtectionView: View {
             if builtSegments.contains(4) {
                 scrubList.opacity(segment == 4 ? 1 : 0).allowsHitTesting(segment == 4)
             }
+            if builtSegments.contains(5) {
+                ObjectPage(type: .vmware, isAdding: $isAddingVMware) { VMwareFields(draft: $0, errors: $1) }
+                    .opacity(segment == 5 ? 1 : 0).allowsHitTesting(segment == 5)
+            }
         }
     }
 
@@ -125,9 +176,13 @@ struct DataProtectionView: View {
                          .newest("Last Run") { $0.lastRun }],
                  refresh: { await vm.refresh(force: true) }) { task in
             SnapshotTaskRow(task: task,
-                           isRunning: vm.runningIDs.contains(task.id)) {
+                           isRunning: vm.runningIDs.contains(task.id),
+                           onEdit: { edit("pool.snapshottask", id: task.id) }) {
                 Haptics.impact()
                 Task { await vm.runSnapshotTask(task) }
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button("Delete", systemImage: "trash", role: .destructive) { taskSheet = .deleteSnapshot(task) }.requires("pool.snapshottask.delete")
             }
         }
     }
@@ -185,9 +240,22 @@ struct DataProtectionView: View {
                          .newest("Last Run") { $0.lastRun }],
                  refresh: { await vm.refresh(force: true) }) { task in
             RsyncRow(task: task,
-                     isRunning: vm.runningIDs.contains(task.id)) {
+                     isRunning: vm.runningIDs.contains(task.id),
+                     onEdit: { edit("rsynctask", id: task.id) }) {
                 Haptics.impact()
                 Task { await vm.runRsync(task) }
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button("Delete", systemImage: "trash", role: .destructive) {
+                    pending = PendingAction(title: "Delete Rsync Task", target: task.path, effects: ObjectType.rsync.deletionEffects(Draft()), button: "Delete") {
+                        Task {
+                            do { try await TrueNASNetworkManager.shared.remove("rsynctask.delete", id: task.id); Notices.shared.show("Rsync task deleted") }
+                            catch { vm.errorMessage = error.localizedDescription }
+                            await vm.refresh(force: true)
+                        }
+                    }
+                }
+                .requires("rsynctask.delete")
             }
         }
     }
@@ -399,35 +467,43 @@ private struct TaskStateBadge: View {
 private struct SnapshotTaskRow: View {
     let task: SnapshotTask
     let isRunning: Bool
+    let onEdit: () -> Void
     let onRun: () -> Void
     @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(task.dataset)
-                        .font(.body.weight(.medium)).lineLimit(1)
-                    Spacer()
-                    TaskStateBadge(enabled: task.enabled, isRunning: isRunning, lastStatus: task.lastRunStatus)
-                }
+            Button(action: onEdit) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            Text(task.dataset)
+                                .font(.body.weight(.medium)).lineLimit(1)
+                            Spacer()
+                            TaskStateBadge(enabled: task.enabled, isRunning: isRunning, lastStatus: task.lastRunStatus)
+                        }
 
-                HStack(spacing: 8) {
-                    if task.recursive {
-                        InlineLabel("Recursive", systemImage: "arrow.turn.down.right")
-                            .labelStyle(.titleOnly).font(.caption2).foregroundStyle(.blue)
+                        HStack(spacing: 8) {
+                            if task.recursive {
+                                InlineLabel("Recursive", systemImage: "arrow.turn.down.right")
+                                    .labelStyle(.titleOnly).font(.caption2).foregroundStyle(.blue)
+                            }
+                            Text("Keep \(task.lifetime)").font(.caption2).foregroundStyle(.secondary)
+                        }
+
+                        InlineLabel(task.schedule, systemImage: "clock")
+                            .font(.caption2).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
+
+                        if let lastRun = task.lastRun {
+                            Text("Last run \(lastRun.formatted(.relative(presentation: .named)))")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
                     }
-                    Text("Keep \(task.lifetime)").font(.caption2).foregroundStyle(.secondary)
                 }
-
-                InlineLabel(task.schedule, systemImage: "clock")
-                    .font(.caption2).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
-
-                if let lastRun = task.lastRun {
-                    Text("Last run \(lastRun.formatted(.relative(presentation: .named)))")
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .requires("pool.snapshottask.update")
 
             if isRunning {
                 ProgressView().controlSize(.small)
@@ -559,43 +635,51 @@ private struct CloudSyncRow: View {
 private struct RsyncRow: View {
     let task: RsyncTask
     let isRunning: Bool
+    let onEdit: () -> Void
     let onRun: () -> Void
     @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: task.direction == "PUSH"
-                  ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
-                .font(.title3)
-                .foregroundStyle(task.direction == "PUSH" ? .purple : .teal)
-                .frame(width: 28)
+            Button(action: onEdit) {
+                HStack(spacing: 12) {
+                    Image(systemName: task.direction == "PUSH"
+                          ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(task.direction == "PUSH" ? .purple : .teal)
+                        .frame(width: 28)
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(task.path).font(.body.weight(.medium)).lineLimit(1)
-                    Spacer()
-                    TaskStateBadge(enabled: task.enabled, isRunning: isRunning, lastStatus: task.lastRunStatus)
-                }
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(task.path).font(.body.weight(.medium)).lineLimit(1)
+                            Spacer()
+                            TaskStateBadge(enabled: task.enabled, isRunning: isRunning, lastStatus: task.lastRunStatus)
+                        }
 
-                HStack(spacing: 4) {
-                    Text(task.remoteHost).font(.caption.monospaced()).foregroundStyle(.secondary)
-                    Text(":").foregroundStyle(.tertiary)
-                    Text(task.remotePath)
-                        .font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
-                }
+                        HStack(spacing: 4) {
+                            Text(task.remoteHost).font(.caption.monospaced()).foregroundStyle(.secondary)
+                            Text(":").foregroundStyle(.tertiary)
+                            Text(task.remotePath)
+                                .font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+                        }
 
-                HStack(spacing: 8) {
-                    InlineLabel(task.schedule, systemImage: "clock")
-                        .font(.caption2).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
-                    if task.remotePort != 22 {
-                        Text("Port \(task.remotePort)").font(.caption2).foregroundStyle(.secondary)
+                        HStack(spacing: 8) {
+                            InlineLabel(task.schedule, systemImage: "clock")
+                                .font(.caption2).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
+                            if task.remotePort != 22 {
+                                Text("Port \(task.remotePort)").font(.caption2).foregroundStyle(.secondary)
+                            }
+                            if let lastRun = task.lastRun {
+                                Text("Last run \(lastRun.formatted(.relative(presentation: .named)))")
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
                     }
-                    if let lastRun = task.lastRun {
-                        Text("Last run \(lastRun.formatted(.relative(presentation: .named)))")
-                            .font(.caption2).foregroundStyle(.secondary)
-                    }
                 }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .requires("rsynctask.update")
 
             if isRunning {
                 ProgressView().controlSize(.small)
