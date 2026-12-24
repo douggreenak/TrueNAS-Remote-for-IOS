@@ -1153,6 +1153,8 @@ final class ScreenTourTests: XCTestCase {
             app.navigationBars.buttons.firstMatch.tap()
             XCTAssertTrue(app.buttons[page].waitForExistence(timeout: 10))
         }
+        // A row behind the tabs counts as visible, but a tap there changes the tab.
+        for _ in 0..<5 where app.buttons["Configuration File"].frame.minY < 180 { app.swipeDown(); sleep(1) }
         app.buttons["Configuration File"].tap()
         XCTAssertTrue(app.buttons["Save to Files"].waitForExistence(timeout: 10), app.debugDescription)
         attach("ConfigurationFile", app)
