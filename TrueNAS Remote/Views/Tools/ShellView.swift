@@ -17,6 +17,42 @@ struct ShellView: View {
     }
 
     var body: some View {
+        screen
+            .background(Color.black)
+            .contentShape(Rectangle())
+            .onTapGesture { isTyping = true }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Terminal")
+            .accessibilityValue(session.terminal.text)
+            .accessibilityIdentifier("terminal")
+            .background { KeyCatcher(isActive: $isTyping, holdsControl: $holdsControl, session: session).frame(width: 1, height: 1) }
+            .overlay { status }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if session.phase == .open { keyBar } }
+            .navigationTitle(session.target.title)
+            .toolbarTitleDisplayMode(.inline)
+            .activityButton()
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    actions
+                }
+            }
+            .onAppear { if session.phase == .connecting { session.start() } }
+            .onDisappear { session.stop() }
+            .onChange(of: session.phase) { _, phase in isTyping = phase == .open }
+            .task { if session.phase == .open { isTyping = true } }
+    }
+
+    private var actions: some View {
+        Menu("Shell Actions", systemImage: "ellipsis") {
+            Button("Copy Everything", systemImage: "doc.on.doc") { UIPasteboard.general.string = session.terminal.text; Notices.shared.show("Copied") }
+            Button("Paste", systemImage: "doc.on.clipboard") { if let text = UIPasteboard.general.string { session.paste(text) } }.disabled(session.phase != .open)
+            Divider()
+            Button("Larger Text", systemImage: "textformat.size.larger") { fontSize = min(24, fontSize + 1) }
+            Button("Smaller Text", systemImage: "textformat.size.smaller") { fontSize = max(7, fontSize - 1) }
+        }
+    }
+
+    private var screen: some View {
         GeometryReader { area in
             let size = cell
             ScrollView {
@@ -34,34 +70,6 @@ struct ShellView: View {
             .onChange(of: area.size, initial: true) { fit(area.size) }
             .onChange(of: fontSize) { fit(area.size) }
         }
-        .background(Color.black)
-        .contentShape(Rectangle())
-        .onTapGesture { isTyping = true }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Terminal")
-        .accessibilityValue(session.terminal.text)
-        .accessibilityIdentifier("terminal")
-        .background { KeyCatcher(isActive: $isTyping, holdsControl: $holdsControl, session: session).frame(width: 1, height: 1) }
-        .overlay { status }
-        .safeAreaInset(edge: .bottom, spacing: 0) { if session.phase == .open { keyBar } }
-        .navigationTitle(session.target.title)
-        .toolbarTitleDisplayMode(.inline)
-        .activityButton()
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu("Shell Actions", systemImage: "ellipsis") {
-                    Button("Copy Everything", systemImage: "doc.on.doc") { UIPasteboard.general.string = session.terminal.text; Notices.shared.show("Copied") }
-                    Button("Paste", systemImage: "doc.on.clipboard") { if let text = UIPasteboard.general.string { session.paste(text) } }.disabled(session.phase != .open)
-                    Divider()
-                    Button("Larger Text", systemImage: "textformat.size.larger") { fontSize = min(24, fontSize + 1) }
-                    Button("Smaller Text", systemImage: "textformat.size.smaller") { fontSize = max(7, fontSize - 1) }
-                }
-            }
-        }
-        .onAppear { if session.phase == .connecting { session.start() } }
-        .onDisappear { session.stop() }
-        .onChange(of: session.phase) { _, phase in isTyping = phase == .open }
-        .task { if session.phase == .open { isTyping = true } }
     }
 
     private func fit(_ area: CGSize) {

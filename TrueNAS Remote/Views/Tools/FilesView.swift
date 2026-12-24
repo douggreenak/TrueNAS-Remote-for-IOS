@@ -43,18 +43,7 @@ struct FilesView: View {
     var body: some View {
         ListState(isEmpty: files.isEmpty, failures: failures, sections: ["files"],
                   empty: EmptyText(isRoot ? "No Pools" : "Empty Folder", icon: "folder", detail: isRoot ? "Files are kept on pools." : "Nothing is in this folder."), refresh: load) {
-            List {
-                if let transfer { HStack { ProgressView().controlSize(.small); Text(transfer).foregroundStyle(.secondary) } }
-                ForEach(shown) { file in
-                    if file.isFolder {
-                        NavigationLink { FilesView(path: path + "/" + file.name) } label: { row(file) }
-                    } else {
-                        Button { details = file } label: { row(file) }
-                            .contextMenu { Button("Save to Files", systemImage: "square.and.arrow.down") { download(file) }.requires("filesystem.get") }
-                    }
-                }
-                if shown.isEmpty { Text("Nothing to show here").foregroundStyle(.secondary) }
-            }
+            list
         }
         .safeAreaInset(edge: .top, spacing: 0) { ListSearchBar(text: $search, prompt: "Search this folder") }
         .navigationTitle(isRoot ? "Files" : (path as NSString).lastPathComponent)
@@ -63,15 +52,7 @@ struct FilesView: View {
         .accessNotice("filesystem.get")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Menu("Folder Actions", systemImage: "ellipsis") {
-                    // "/mnt" itself is not on a pool.
-                    if !isRoot {
-                        Button("Upload File", systemImage: "square.and.arrow.up") { isChoosing = true }.requires("filesystem.put").disabled(transfer != nil)
-                        Button("New Folder", systemImage: "folder.badge.plus") { newName = ""; isNaming = true }.requires("filesystem.mkdir")
-                    }
-                    Button("Copy Path", systemImage: "doc.on.doc") { UIPasteboard.general.string = path; Notices.shared.show("Path copied") }
-                    Toggle("Show Hidden Files", isOn: $showsHidden)
-                }
+                actions
             }
         }
         .sheet(item: $details) { file in
@@ -92,6 +73,33 @@ struct FilesView: View {
         .confirmation($pending)
         .errorAlert($problem)
         .task { await load() }
+    }
+
+    private var list: some View {
+        List {
+            if let transfer { HStack { ProgressView().controlSize(.small); Text(transfer).foregroundStyle(.secondary) } }
+            ForEach(shown) { file in
+                if file.isFolder {
+                    NavigationLink { FilesView(path: path + "/" + file.name) } label: { row(file) }
+                } else {
+                    Button { details = file } label: { row(file) }
+                        .contextMenu { Button("Save to Files", systemImage: "square.and.arrow.down") { download(file) }.requires("filesystem.get") }
+                }
+            }
+            if shown.isEmpty { Text("Nothing to show here").foregroundStyle(.secondary) }
+        }
+    }
+
+    private var actions: some View {
+        Menu("Folder Actions", systemImage: "ellipsis") {
+            // "/mnt" itself is not on a pool.
+            if !isRoot {
+                Button("Upload File", systemImage: "square.and.arrow.up") { isChoosing = true }.requires("filesystem.put").disabled(transfer != nil)
+                Button("New Folder", systemImage: "folder.badge.plus") { newName = ""; isNaming = true }.requires("filesystem.mkdir")
+            }
+            Button("Copy Path", systemImage: "doc.on.doc") { UIPasteboard.general.string = path; Notices.shared.show("Path copied") }
+            Toggle("Show Hidden Files", isOn: $showsHidden)
+        }
     }
 
     static func isName(_ name: String) -> Bool {
