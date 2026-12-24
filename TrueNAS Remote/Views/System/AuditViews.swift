@@ -29,13 +29,16 @@ struct AuditFilter: Equatable {
 }
 
 struct AuditLogView: View {
+    /// Set by the menu, which belongs to the System page: a toolbar in here would stay after changing tabs.
+    @Binding var isConfiguring: Bool
+    @Binding var exportFormat: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var filter = AuditFilter()
     @State private var user = ""
     @State private var entries: [Draft] = []
     @State private var hasMore = false
     @State private var isLoadingMore = false
     @State private var failures = LoadFailures()
-    @State private var isConfiguring = false
     @State private var isExporting = false
     @State private var problem: String?
     @State private var file: URL?
@@ -49,6 +52,7 @@ struct AuditLogView: View {
             ListSearchBar(text: $user, prompt: "User name starts with")
             HStack {
                 Picker("Log", selection: $filter.service) { ForEach(services, id: \.0) { Text($0.1).tag($0.0) } }
+                    .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
                 Spacer()
                 Menu {
                     Picker("Time", selection: $filter.days) {
@@ -77,17 +81,13 @@ struct AuditLogView: View {
                         Button { Task { await loadMore() } } label: { HStack { Text("Show Older"); if isLoadingMore { Spacer(); ProgressView().controlSize(.small) } } }.disabled(isLoadingMore)
                     }
                 }
+                .tightTop()
             }
         }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu("Audit Log Actions", systemImage: "ellipsis") {
-                    ForEach(["CSV", "JSON", "YAML"], id: \.self) { format in Button("Save as \(format)", systemImage: "square.and.arrow.down") { export(format) } }
-                        .disabled(isExporting)
-                    Divider()
-                    Button("Settings", systemImage: "gearshape") { isConfiguring = true }.requires("audit.update")
-                }
-            }
+        .onChange(of: exportFormat) { _, format in
+            guard let format else { return }
+            exportFormat = nil
+            if !isExporting { export(format) }
         }
         .sheet(isPresented: $isConfiguring) { AuditSettingsForm() }
         .savesFile($file)

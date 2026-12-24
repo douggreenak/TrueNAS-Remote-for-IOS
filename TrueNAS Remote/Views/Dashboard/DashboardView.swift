@@ -2,6 +2,7 @@ import SwiftUI
 import Charts
 
 struct DashboardView: View {
+    @Environment(\.temperatureUnit) private var temperatureUnit
     @Environment(DashboardViewModel.self)      private var vm
     @Environment(StorageViewModel.self)        private var storage
     @Environment(SystemViewModel.self)         private var system
@@ -309,7 +310,7 @@ struct DashboardView: View {
 
     private func loadIndicator(_ label: String, value: Double) -> some View {
         VStack(spacing: 2) {
-            Text(String(format: "%.2f", value))
+            Text(vm.systemInfo.isLoaded ? String(format: "%.2f", value) : "—")
                 .font(.caption.monospacedDigit().bold())
                 .foregroundStyle(value > 4 ? .red : value > 2 ? .orange : .primary)
             Text(label)
@@ -324,7 +325,7 @@ struct DashboardView: View {
             NavigationLink(destination: CPUDetailView(vm: vm)) {
                 ringCard(value: vm.systemInfo.cpuUsage / 100, label: "CPU",
                          color: cpuColor(vm.systemInfo.cpuUsage),
-                         sub: String(format: "Load %.2f", vm.systemInfo.loadAvg1),
+                         sub: vm.systemInfo.isLoaded ? String(format: "Load %.2f", vm.systemInfo.loadAvg1) : "—",
                          isLoading: !vm.hasLoadedChartsOnce)
             }
             .buttonStyle(.plain)
@@ -348,6 +349,11 @@ struct DashboardView: View {
             if isLoading {
                 ProgressView()
                     .controlSize(.large)
+                    .frame(width: 120, height: 120)
+                    .frame(maxWidth: .infinity)
+            } else if !vm.systemInfo.isLoaded {
+                // An empty ring would read as 0%.
+                Text(label).font(.title3.weight(.semibold)).foregroundStyle(.secondary)
                     .frame(width: 120, height: 120)
                     .frame(maxWidth: .infinity)
             } else {
@@ -417,7 +423,7 @@ struct DashboardView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 8)
             } else if storage.pools.isEmpty {
-                Text("No pools found")
+                Text(storage.failures.loaded.contains("pools") ? "No pools found" : "Could not be loaded")
                     .font(.subheadline).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 12)
@@ -473,7 +479,7 @@ struct DashboardView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     if let latest = vm.liveTemperature ?? vm.temperatures.last?.value {
                         HStack {
-                            Text(String(format: "%.0f °C", latest))
+                            Text(temperatureUnit.format(latest))
                                 .font(.title3.bold().monospacedDigit())
                                 .foregroundStyle(latest > 80 ? .red : latest > 60 ? .orange : .primary)
                             Text("current")
@@ -483,7 +489,7 @@ struct DashboardView: View {
                     // .equatable() — SwiftUI skips TemperatureChartView.body when
                     // vm.temperatures hasn't changed (e.g. on every system.info poll).
                     // Without this, Charts re-evaluates all marks on every ring update.
-                    TemperatureChartView(data: vm.temperatures)
+                    TemperatureChartView(data: vm.temperatures, unit: temperatureUnit)
                         .equatable()
                 }
             }
@@ -621,6 +627,7 @@ private extension View {
 
 // MARK: - System Summary Detail (pushed from Dashboard system card)
 struct SystemSummaryDetailView: View {
+    @Environment(\.temperatureUnit) private var temperatureUnit
     let vm: DashboardViewModel
 
     var body: some View {
@@ -674,7 +681,7 @@ struct SystemSummaryDetailView: View {
                         Text("Current")
                         Spacer()
                         if let t = vm.temperatures.last?.value {
-                            Text(String(format: "%.0f °C", t))
+                            Text(temperatureUnit.format(t))
                                 .foregroundStyle(t > 80 ? .red : t > 60 ? .orange : .primary)
                                 .fontWeight(.medium)
                         }
@@ -692,6 +699,7 @@ struct SystemSummaryDetailView: View {
 
 // MARK: - CPU Detail View
 struct CPUDetailView: View {
+    @Environment(\.temperatureUnit) private var temperatureUnit
     let vm: DashboardViewModel
 
     @State private var timeRange: ReportingViewModel.TimeRange = .hour
@@ -818,7 +826,7 @@ struct CPUDetailView: View {
                         HStack {
                             Text("Current")
                             Spacer()
-                            Text(String(format: "%.0f °C", latest.value))
+                            Text(temperatureUnit.format(latest.value))
                                 .fontWeight(.medium).monospacedDigit()
                                 .foregroundStyle(latest.value > 80 ? .red : latest.value > 60 ? .orange : .primary)
                         }
@@ -832,14 +840,14 @@ struct CPUDetailView: View {
                                 .annotation(position: .top, alignment: .leading, spacing: 4,
                                             overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                                     ChartPointTooltip(time: nearest.time,
-                                                      entries: [(nil, String(format: "%.0f°C", nearest.value), .orange)])
+                                                      entries: [(nil, temperatureUnit.format(nearest.value), .orange)])
                                 }
                         }
                         ForEach(Array(displayTempHistory.enumerated()), id: \.offset) { _, pt in
-                            LineMark(x: .value("Time", pt.time), y: .value("°C", pt.value))
+                            LineMark(x: .value("Time", pt.time), y: .value("Temperature", temperatureUnit.value(pt.value)))
                                 .foregroundStyle(.orange)
                                 .interpolationMethod(.catmullRom)
-                            AreaMark(x: .value("Time", pt.time), y: .value("°C", pt.value))
+                            AreaMark(x: .value("Time", pt.time), y: .value("Temperature", temperatureUnit.value(pt.value)))
                                 .foregroundStyle(.orange.opacity(0.15))
                                 .interpolationMethod(.catmullRom)
                         }

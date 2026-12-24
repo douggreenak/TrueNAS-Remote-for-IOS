@@ -82,7 +82,7 @@ extension ObjectType {
         explanation: "Accounts that cloud sync and TrueCloud backups use.", shownFields: ["name"],
         blank: Draft(["name": .string(""), "provider": CloudField.blank("S3")]),
         title: { $0.text("name") },
-        detail: { $0["provider"].object?["type"]?.string?.replacingOccurrences(of: "_", with: " ") ?? "" },
+        detail: { ($0["provider"].object?["type"]?.string).map { ["S3": "Amazon S3", "STORJ_IX": "Storj"][$0] ?? $0.replacing("_", with: " ") } ?? "" },
         isValid: { credential in
             let provider = Draft(credential["provider"].object ?? [:])
             return !credential.text("name").isEmpty && !CloudField.fields(of: provider.text("type")).contains { $0.isMissing(in: provider) }

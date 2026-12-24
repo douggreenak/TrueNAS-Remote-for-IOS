@@ -62,7 +62,7 @@ extension TrueNASNetworkManager {
             let id: Int; let name: String
             let sourceDatasets: [String]?; let targetDataset: String?
             let direction: String?; let transport: String?
-            let schedule: ScheduleRaw?; let enabled: Bool?
+            let schedule: ScheduleRaw?; let enabled: Bool?; let auto: Bool?
             let state: StateRaw?
             struct ScheduleRaw: Decodable {
                 let hour: String?; let minute: String?
@@ -83,7 +83,7 @@ extension TrueNASNetworkManager {
                 targetPath: r.targetDataset ?? "—",
                 direction: r.direction ?? "PUSH",
                 transport: r.transport ?? "SSH",
-                schedule: scheduleString(r.schedule?.hour, r.schedule?.minute,
+                schedule: r.auto == false ? "Only when you start it" : r.schedule == nil ? "After each snapshot" : scheduleString(r.schedule?.hour, r.schedule?.minute,
                                          dow: r.schedule?.dow, dom: r.schedule?.dom),
                 enabled: r.enabled ?? true,
                 lastRunStatus: TaskRunStatus(server: r.state?.state),

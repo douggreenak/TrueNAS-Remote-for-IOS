@@ -371,7 +371,7 @@ struct ReplicationDetailView: View {
         List {
             Section("Task") {
                 LabeledContent("Name", value: task.name)
-                LabeledContent("Direction", value: task.direction)
+                LabeledContent("Direction", value: task.directionLabel)
                 LabeledContent("Transport", value: task.transport)
                 LabeledContent("Enabled", value: task.enabled ? "Yes" : "No")
             }

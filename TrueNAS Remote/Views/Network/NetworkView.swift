@@ -187,7 +187,6 @@ struct NetworkView: View {
                 } else {
                     ForEach(vm.networkConfig.nameservers, id: \.self) { ns in
                         LabeledContent("Nameserver", value: ns)
-                            .font(.body.monospaced())
                             .textSelection(.enabled)
                     }
                 }
@@ -235,8 +234,8 @@ struct InterfaceRow: View {
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(Color.secondary.opacity(0.15), in: Capsule())
                     if interface.linkState {
-                        if let speed = interface.speed {
-                            Text("\(speed) Mbps")
+                        if let speed = interface.speedLabel {
+                            Text(speed)
                                 .font(.caption2)
                                 .foregroundStyle(.green)
                                 .padding(.horizontal, 5).padding(.vertical, 2)
@@ -346,8 +345,8 @@ struct InterfaceDetailView: View {
                         .font(.caption.bold())
                 }
                 LabeledContent("Type", value: interface.type.label)
-                if let speed = interface.speed {
-                    LabeledContent("Speed", value: "\(speed) Mbps")
+                if let speed = interface.speedLabel {
+                    LabeledContent("Speed", value: speed)
                 }
                 LabeledContent("MTU", value: "\(interface.mtu)")
                 LabeledContent("MAC", value: interface.macAddress)

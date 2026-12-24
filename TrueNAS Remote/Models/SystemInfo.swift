@@ -16,6 +16,9 @@ struct SystemInfo {
     var platform: String      = "Generic"
     var serialNumber: String  = "—"
 
+    /// False until the server has answered.
+    var isLoaded: Bool { memoryTotal > 0 }
+
     var memoryUsedFraction: Double {
         guard memoryTotal > 0 else { return 0 }
         return Double(memoryUsed) / Double(memoryTotal)
@@ -23,6 +26,7 @@ struct SystemInfo {
     var memoryUsedPercent: Double { memoryUsedFraction * 100 }
 
     var formattedUptime: String {
+        guard isLoaded else { return "—" }
         let total = Int(uptimeSeconds)
         let d = total / 86400
         let h = (total % 86400) / 3600
@@ -35,7 +39,7 @@ struct SystemInfo {
     }
 
     var formattedMemory: String {
-        "\(fmt(memoryUsed)) / \(fmt(memoryTotal))"
+        isLoaded ? "\(fmt(memoryUsed)) / \(fmt(memoryTotal))" : "—"
     }
 
     private func fmt(_ b: Int64) -> String {
@@ -72,7 +76,8 @@ struct ReportingSeries: Identifiable, Equatable {
         }
     }
 
-    func scaled(by factor: Double) -> ReportingSeries {
-        ReportingSeries(name: name, points: points.map { ReportingPoint(time: $0.time, value: $0.value * factor) })
+    func scaled(by factor: Double) -> ReportingSeries { converted { $0 * factor } }
+    func converted(_ change: (Double) -> Double) -> ReportingSeries {
+        ReportingSeries(name: name, points: points.map { ReportingPoint(time: $0.time, value: change($0.value)) })
     }
 }

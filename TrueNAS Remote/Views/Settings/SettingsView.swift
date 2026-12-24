@@ -152,9 +152,9 @@ struct SettingsView: View {
                 }
             }
         } header: {
-            Text("Polling")
+            Text("Refresh")
         } footer: {
-            Text("How often the app re-fetches data while a tab is visible. Choose \"Never\" to refresh manually only.")
+            Text("How often the page you are on updates itself. With \"Never\", pull down to refresh.")
         }
     }
 
@@ -235,7 +235,7 @@ struct SettingsView: View {
             Toggle("Haptic Feedback", isOn: $bvm.hapticsEnabled)
             Toggle("Compact Mode",    isOn: $bvm.compactMode)
         } header: {
-            Text("Customisation")
+            Text("Customization")
         } footer: {
             Text("Haptic feedback provides tactile responses for actions like toggles. Compact mode reduces row padding throughout the app.")
         }
@@ -255,11 +255,15 @@ struct SettingsView: View {
 
     // MARK: - About
 
+    private static let version: String = {
+        let info = Bundle.main.infoDictionary
+        return "\(info?["CFBundleShortVersionString"] as? String ?? "—") (\(info?["CFBundleVersion"] as? String ?? "—"))"
+    }()
+
     private var aboutSection: some View {
         Section("About") {
-            LabeledContent("App Version", value: "1.0.0")
-            LabeledContent("Protocol",    value: "WebSocket API (JSON-RPC 2.0)")
-            LabeledContent("Compatible",  value: "TrueNAS 25.10 and later")
+            LabeledContent("App Version", value: Self.version)
+            LabeledContent("Compatible", value: "TrueNAS 25.10 and later")
         }
     }
 }

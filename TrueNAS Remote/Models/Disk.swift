@@ -159,11 +159,6 @@ struct Disk: Identifiable {
     /// Its place in a pool, when it was read from one.
     var member: PoolMember?
 
-    var temperatureDisplay: String {
-        guard let t = temperature else { return "N/A" }
-        return "\(t)°C"
-    }
-
     var temperatureColor: Color {
         guard let t = temperature else { return .secondary }
         if t >= 55 { return .red }

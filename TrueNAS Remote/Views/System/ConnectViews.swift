@@ -30,6 +30,7 @@ struct TrueNASConnectView: View {
                 .requires("tn_connect.update")
             } else if problem == nil { ProgressView() }
         }
+        .tightTop()
         .navigationTitle("TrueNAS Connect")
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
@@ -146,6 +147,7 @@ struct LicenseView: View {
                 Button(license == nil ? "Add License" : "Replace License", systemImage: "key") { isAdding = true }.requires("truenas.license.upload")
             }
         }
+        .tightTop()
         .navigationTitle("License")
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
@@ -213,6 +215,7 @@ struct SupportView: View {
                 Link(destination: URL(string: "https://www.truenas.com/docs/")!) { Label("Documentation", systemImage: "book") }
             } footer: { Text("A bug report usually needs the debug file. Save it from the Settings page.") }
         }
+        .tightTop()
         .navigationTitle("Support")
         .toolbarTitleDisplayMode(.inline)
         .activityButton()

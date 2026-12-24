@@ -73,6 +73,8 @@ struct ReplicationTask: Identifiable {
     var step: String?
     var problem: String?
     var jobId: Int?
+
+    var directionLabel: String { direction == "PUSH" ? "↑ Push" : "↓ Pull" }
 }
 
 // MARK: - Cloud Sync Task

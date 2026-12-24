@@ -31,6 +31,7 @@ struct TrueNAS_RemoteApp: App {
                 .environment(settings)
                 .tint(settings.accentColor)
                 .environment(\.isCompactMode, settings.compactMode)
+                .environment(\.temperatureUnit, settings.temperatureUnit)
                 .preferredColorScheme(DemoServer.forcedColorScheme)
         }
         .defaultSize(width: 1100, height: 750)

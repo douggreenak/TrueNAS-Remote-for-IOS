@@ -399,6 +399,13 @@ struct SystemRoutesView: View {
 
 /// The server's management processor, which works even while the server is off.
 struct IPMIView: View {
+    /// A chassis value such as "false" or "ac-failed", as words.
+    static func words(_ value: String) -> String {
+        if let answer = ["true": "Yes", "false": "No"][value.lowercased()] { return answer }
+        let text = value.replacing("_", with: " ")
+        return text.lowercased().hasPrefix("ac-") ? "AC " + text.dropFirst(3) : text.prefix(1).uppercased() + text.dropFirst()
+    }
+
     @State private var channels: [Draft] = []
     @State private var chassis: Draft?
     @State private var failures = LoadFailures()
@@ -431,7 +438,7 @@ struct IPMIView: View {
                 Section("Chassis") {
                     if let chassis {
                         ForEach(chassis.values.keys.sorted().filter { !chassis.text($0).isEmpty }, id: \.self) { key in
-                            LabeledContent(key.replacingOccurrences(of: "_", with: " ").capitalized, value: chassis.text(key).replacingOccurrences(of: "_", with: " ").capitalized)
+                            LabeledContent(key.replacingOccurrences(of: "_", with: " ").capitalized, value: Self.words(chassis.text(key)))
                         }
                     }
                     Button("Flash Its Light", systemImage: "lightbulb") { identify("ON") }.requires("ipmi.chassis.identify")
