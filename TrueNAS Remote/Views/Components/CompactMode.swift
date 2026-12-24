@@ -6,10 +6,20 @@ private struct CompactModeKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct TemperatureUnitKey: EnvironmentKey {
+    static let defaultValue = SettingsViewModel.TemperatureUnit.celsius
+}
+
 extension EnvironmentValues {
     var isCompactMode: Bool {
         get { self[CompactModeKey.self] }
         set { self[CompactModeKey.self] = newValue }
+    }
+
+    /// The unit chosen in App Settings. The server always reports Celsius.
+    var temperatureUnit: SettingsViewModel.TemperatureUnit {
+        get { self[TemperatureUnitKey.self] }
+        set { self[TemperatureUnitKey.self] = newValue }
     }
 }
 

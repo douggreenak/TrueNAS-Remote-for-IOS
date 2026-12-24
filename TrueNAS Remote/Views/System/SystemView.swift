@@ -13,6 +13,9 @@ struct SystemView: View {
         var id: Int { if case .group(let group) = self { group?.id ?? -1 } else { -2 } }
     }
     @State private var isAddingCloud = false
+    @State private var creatingCertificate: CertificateKind?
+    @State private var isConfiguringAudit = false
+    @State private var auditExport: String?
     private enum AccountPage { case privileges, keys }
     @Environment(SystemViewModel.self)     private var vm
     @Environment(DashboardViewModel.self)  private var dashboard
@@ -88,6 +91,23 @@ struct SystemView: View {
                     if segment == 8 {
                         Button("Add Cloud Credential", systemImage: "plus") { isAddingCloud = true }.requires("cloudsync.credentials.create")
                     }
+                    if segment == 3 {
+                        Menu("Add Certificate", systemImage: "plus") {
+                            Button("Import Certificate", systemImage: "square.and.arrow.down") { creatingCertificate = .imported }
+                            Button("New Signing Request", systemImage: "signature") { creatingCertificate = .request }
+                            Button("Import Signing Request", systemImage: "tray.and.arrow.down") { creatingCertificate = .importedRequest }
+                        }
+                        .requires("certificate.create")
+                    }
+                    if segment == 4 {
+                        Menu("Audit Log Actions", systemImage: "ellipsis") {
+                            ForEach(["CSV", "JSON", "YAML"], id: \.self) { format in
+                                Button("Save as \(format)", systemImage: "square.and.arrow.down") { auditExport = format }
+                            }
+                            Divider()
+                            Button("Settings", systemImage: "gearshape") { isConfiguringAudit = true }.requires("audit.update")
+                        }
+                    }
                     if segment == 2 {
                         Menu("Manage Accounts", systemImage: "ellipsis") {
                             Button("Add User", systemImage: "person.badge.plus") { accountSheet = .user }.requires("user.create")
@@ -130,10 +150,10 @@ struct SystemView: View {
                 usersView.opacity(segment == 2 ? 1 : 0).allowsHitTesting(segment == 2)
             }
             if builtSegments.contains(3) {
-                CertificatesView().opacity(segment == 3 ? 1 : 0).allowsHitTesting(segment == 3)
+                CertificatesView(creating: $creatingCertificate).opacity(segment == 3 ? 1 : 0).allowsHitTesting(segment == 3)
             }
             if builtSegments.contains(4) {
-                AuditLogView().opacity(segment == 4 ? 1 : 0).allowsHitTesting(segment == 4)
+                AuditLogView(isConfiguring: $isConfiguringAudit, exportFormat: $auditExport).opacity(segment == 4 ? 1 : 0).allowsHitTesting(segment == 4)
             }
             if builtSegments.contains(5) {
                 UpdatePage().opacity(segment == 5 ? 1 : 0).allowsHitTesting(segment == 5)

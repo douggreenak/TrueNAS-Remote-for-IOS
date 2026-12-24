@@ -571,7 +571,7 @@ private struct ServiceRow: View {
     var body: some View {
         HStack(spacing: 14) {
             Circle()
-                .fill(service.state.color)
+                .fill(service.color)
                 .frame(width: 8, height: 8)
             VStack(alignment: .leading, spacing: 2) {
                 Text(service.displayName).font(.body.weight(.medium))

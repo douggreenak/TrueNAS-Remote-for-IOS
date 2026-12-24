@@ -1584,4 +1584,28 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(AlertNotifier.fresh(alerts, seen: ["old"]).map(\.id), ["new", "warning"])
         XCTAssertTrue(AlertNotifier.fresh(alerts, seen: Set(alerts.map(\.id))).isEmpty)
     }
+
+    @MainActor
+    func testValuesAreShownAsWords() {
+        let unit = SettingsViewModel.TemperatureUnit.self
+        XCTAssertEqual(unit.celsius.format(34), "34°C")
+        XCTAssertEqual(unit.fahrenheit.format(34), "93°F")
+        XCTAssertEqual(IPMIView.words("false"), "No")
+        XCTAssertEqual(IPMIView.words("ac-failed"), "AC failed")
+        XCTAssertEqual(IPMIView.words("on"), "On")
+
+        func link(_ speed: Int?) -> String? {
+            NetworkInterface(id: "a", name: "a", type: .physical, linkState: true, ipv4Addresses: [], ipv6Addresses: [], macAddress: "", mtu: 1500, speed: speed, dhcp: false,
+                             hasCounters: false, inBytes: 0, outBytes: 0, inBytesPerSec: 0, outBytesPerSec: 0, trafficHistory: []).speedLabel
+        }
+        XCTAssertEqual(link(100), "100 Mb/s")
+        XCTAssertEqual(link(10_000), "10 Gb/s")
+        XCTAssertNotNil(link(2500)?.range(of: "^2.5 Gb/s$", options: .regularExpression))
+        XCTAssertNil(link(nil))
+
+        func dot(_ state: ServiceState, boot: Bool) -> SwiftUI.Color { SystemService(id: 1, name: "ftp", displayName: "FTP", state: state, startOnBoot: boot).color }
+        XCTAssertEqual(dot(.stopped, boot: false), .secondary)
+        XCTAssertEqual(dot(.stopped, boot: true), .red)
+        XCTAssertEqual(SystemInfo().formattedUptime, "—")
+    }
 }

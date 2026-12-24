@@ -50,10 +50,13 @@ struct ActivityView: View {
 
 private struct ActivityButton: ViewModifier {
     @Environment(SystemViewModel.self) private var system
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let center = JobCenter.shared
 
     func body(content: Content) -> some View {
         let running = center.runningCount, alerts = system.activeAlerts.count
+        // The badge grows with the text, whatever the button allows, and would cover the bell.
+        let besideBell = typeSize > .xLarge
         content.toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { Navigator.shared.showActivity() } label: {
@@ -65,11 +68,15 @@ private struct ActivityButton: ViewModifier {
                             }
                             .font(.caption.weight(.semibold))
                         }
-                        Image(systemName: "bell")
+                        HStack(spacing: 2) {
+                            Image(systemName: "bell")
+                            if besideBell && alerts > 0 {
+                                Text("\(alerts)").font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.red)
+                            }
+                        }
                     }
                 }
-                .badge(alerts)
-                // The badge would cover the bell at larger sizes.
+                .badge(besideBell ? 0 : alerts)
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .accessibilityLabel("Activity")
                 .accessibilityValue("\(running) running, \(alerts) alerts")
@@ -227,7 +234,7 @@ struct AlertsList: View {
             HStack(spacing: 10) {
                 Image(systemName: alert.level.icon)
                     .foregroundStyle(alert.level.color)
-                    .frame(width: 20)
+                    .frame(minWidth: 20)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(alert.message).font(.subheadline)
                     HStack(spacing: 8) {

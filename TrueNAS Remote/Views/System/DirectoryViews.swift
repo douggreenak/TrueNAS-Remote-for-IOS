@@ -94,6 +94,7 @@ struct DirectoryServicesView: View {
                     Button("Kerberos Settings") { sheet = .kerberos }.requires("kerberos.update")
                 }
             }
+            .tightTop()
         }
         .confirmation($pending)
         .sheet(item: $sheet) { sheet in

@@ -58,6 +58,10 @@ struct GraphView: View {
     @State private var series: [ReportingSeries] = []
     @State private var isLoading = true
     @State private var problem: String?
+    @Environment(\.temperatureUnit) private var temperatureUnit
+
+    private var isTemperature: Bool { ["cputemp", "disktemp", "upstemperature"].contains(graph.name) }
+    private var shown: [ReportingSeries] { isTemperature ? series.map { $0.converted(temperatureUnit.value) } : series }
 
     private struct Request: Equatable { let identifier: String?; let range: ReportingViewModel.TimeRange }
 
@@ -71,13 +75,13 @@ struct GraphView: View {
                         Picker("Showing", selection: $identifier) { ForEach(identifiers, id: \.self) { Text(GraphInfo.short($0)).tag(Optional($0)) } }
                     }
                 }
-                ReportingChartCard(title: identifier.map(GraphInfo.short) ?? graph.shortTitle, icon: "chart.xyaxis.line", unit: "", series: series, timeRange: range)
-                Text(graph.verticalLabel).font(.caption).foregroundStyle(.secondary)
+                ReportingChartCard(title: identifier.map(GraphInfo.short) ?? graph.shortTitle, icon: "chart.xyaxis.line", unit: isTemperature ? temperatureUnit.symbol : "", series: shown, timeRange: range)
+                Text(isTemperature ? temperatureUnit.label : graph.verticalLabel).font(.caption).foregroundStyle(.secondary)
                 if let problem { Label(problem, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.red) }
                 if !series.isEmpty {
                     Grid(alignment: .trailing, horizontalSpacing: 16, verticalSpacing: 8) {
                         GridRow { Text("").gridColumnAlignment(.leading); Text("Lowest"); Text("Average"); Text("Highest") }.font(.caption).foregroundStyle(.secondary)
-                        ForEach(series) { line in
+                        ForEach(shown) { line in
                             let values = line.points.map(\.value)
                             if let low = values.min(), let high = values.max() {
                                 GridRow { Text(line.label); number(low); number(values.reduce(0, +) / Double(values.count)); number(high) }.font(.callout)

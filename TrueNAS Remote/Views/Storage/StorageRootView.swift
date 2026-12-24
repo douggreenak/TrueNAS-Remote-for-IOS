@@ -198,6 +198,9 @@ struct PoolRow: View {
 // MARK: - Disk List Row
 struct DiskListRow: View {
     let disk: Disk
+    /// Off where every disk is of the same pool.
+    var showsPool = true
+    @Environment(\.temperatureUnit) private var temperatureUnit
     @Environment(\.isCompactMode) private var isCompactMode
 
     var body: some View {
@@ -209,7 +212,9 @@ struct DiskListRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 WrappingRow {
                     Text(disk.id).font(.body.weight(.medium))
-                    if let pool = disk.poolName {
+                    if !showsPool {
+                        EmptyView()
+                    } else if let pool = disk.poolName {
                         Text(pool)
                             .font(.caption2.bold())
                             .foregroundStyle(.white)
@@ -226,11 +231,11 @@ struct DiskListRow: View {
                 Text(disk.model).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 WrappingRow(spacing: 8) {
                     if disk.totalErrors > 0 {
-                        InlineLabel("\(disk.totalErrors) error(s)", systemImage: "exclamationmark.triangle.fill")
+                        InlineLabel("\(disk.totalErrors) error\(disk.totalErrors == 1 ? "" : "s")", systemImage: "exclamationmark.triangle.fill")
                             .font(.caption2).foregroundStyle(.orange)
                     }
                     if let temp = disk.temperature {
-                        InlineLabel("\(temp)°C", systemImage: "thermometer")
+                        InlineLabel(temperatureUnit.format(temp), systemImage: "thermometer")
                             .font(.caption2).foregroundStyle(tempColor(temp))
                     }
                 }
@@ -395,6 +400,7 @@ struct DiskDetailView: View {
     /// As it was when opened; `disk` follows later changes.
     let opened: Disk
     @Environment(StorageViewModel.self) private var vm
+    @Environment(\.temperatureUnit) private var temperatureUnit
     @State private var editing: DiskSettings?
     @State private var isWiping = false
     @State private var lock: DriveLock?
@@ -455,7 +461,7 @@ struct DiskDetailView: View {
                     HStack {
                         Text("Temperature")
                         Spacer()
-                        Text("\(temp) °C")
+                        Text(temperatureUnit.format(temp))
                             .foregroundStyle(temp > 55 ? Color.red : temp > 45 ? Color.orange : Color.primary)
                             .fontWeight(temp > 45 ? .semibold : .regular)
                     }
@@ -725,11 +731,11 @@ struct DatasetDetailView: View {
         List {
             Section("Properties") {
                 LabeledContent("Path", value: dataset.id)
-                LabeledContent("Type", value: dataset.type == .volume ? "zvol" : "filesystem")
+                LabeledContent("Type", value: dataset.type.label)
                 LabeledContent("Used", value: formatBytes(dataset.usedBytes))
                 LabeledContent("Available", value: formatBytes(dataset.availableBytes))
                 LabeledContent("Compression", value: dataset.compressionRatio > 1.05
-                    ? String(format: "%.2fx", dataset.compressionRatio) : "1.00x (off)")
+                    ? String(format: "%.2fx", dataset.compressionRatio) : "1.00x")
                 LabeledContent("Dedup", value: dataset.deduplicationRatio > 1.05
                     ? String(format: "%.2fx", dataset.deduplicationRatio) : "Off")
                 if !dataset.comments.isEmpty { LabeledContent("Comments", value: dataset.comments) }

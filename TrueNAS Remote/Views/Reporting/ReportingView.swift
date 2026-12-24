@@ -28,8 +28,8 @@ struct ReportingView: View {
                 ReportingChartCard(title: "ZFS ARC Size", icon: "cylinder.split.1x2.fill", unit: " GB",
                                    series: vm.arcSeries.prefix(1).map { $0.scaled(by: 1 / 1_073_741_824) },
                                    timeRange: vm.selectedRange)
-                ReportingChartCard(title: "CPU Temperature", icon: "thermometer.medium", unit: " °C",
-                                   series: vm.tempSeries, timeRange: vm.selectedRange)
+                ReportingChartCard(title: "CPU Temperature", icon: "thermometer.medium", unit: settings.temperatureUnit.symbol,
+                                   series: vm.tempSeries.map { $0.converted(settings.temperatureUnit.value) }, timeRange: vm.selectedRange)
                 if !vm.diskSeries.isEmpty {
                     // And kibibytes a second.
                     ReportingChartCard(title: "Disk I/O", icon: "internaldrive", unit: " MB/s",
