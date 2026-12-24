@@ -14,9 +14,13 @@ concurrency:
 
 jobs:
   test:
-    name: Build and test
+    name: Tests ${{ matrix.part }} of 4
     runs-on: xcode-27   # the app is developed with Xcode 27; the macos-26 image stops at 26
-    timeout-minutes: 180   # the tests alone took 110
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false   # one failure should not hide others
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
@@ -27,7 +31,14 @@ jobs:
           xcodebuild -version
 
       - name: Test
+        env:
+          PART: ${{ matrix.part }}
+          PARTS: 4
         run: |
+          python3 .github/ui-tests.py "$PART" "$PARTS" > tests.txt
+          cat tests.txt
+          only=()
+          while IFS= read -r name; do only+=("-only-testing:$name"); done < tests.txt
           device=$(xcrun simctl list devices available --json | python3 -c '
           import json, re, sys
           runtimes = json.load(sys.stdin)["devices"]
@@ -41,7 +52,27 @@ jobs:
                   break')
           xcodebuild test -project "TrueNAS Remote.xcodeproj" -scheme "TrueNAS Remote" \
             -destination "platform=iOS Simulator,id=$device" \
-            -resultBundlePath TestResults.xcresult
+            -resultBundlePath TestResults.xcresult "${only[@]}"
+
+      - name: Keep results when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TestResults-${{ matrix.part }}
+          path: TestResults.xcresult
+
+  build:
+    name: Release and Mac builds
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select the newest Xcode
+        run: |
+          app=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)
+          sudo xcode-select -s "$app"
+          xcodebuild -version
 
       - name: Release build
         run: |
@@ -52,10 +83,3 @@ jobs:
         run: |
           xcodebuild build -project "TrueNAS Remote.xcodeproj" -scheme "TrueNAS Remote" \
             -destination 'generic/platform=macOS,variant=Mac Catalyst' CODE_SIGNING_ALLOWED=NO
-
-      - name: Keep results when something fails
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: TestResults
-          path: TestResults.xcresult
