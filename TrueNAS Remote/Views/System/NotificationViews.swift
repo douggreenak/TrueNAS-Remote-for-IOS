@@ -42,7 +42,7 @@ private struct EmailFields: View {
                 Toggle("Sign in", isOn: $draft.bool("smtp"))
                 if draft.bool("smtp") {
                     TextSetting(title: "User", key: "user", draft: $draft, errors: errors, prompt: "Required", emptyAsNull: true)
-                    ValidatedField(key: "pass", errors: errors) { SecureField("Password", text: $draft.text("pass", emptyAsNull: true)).notSavedByiOS() }
+                    ValidatedField(key: "pass", errors: errors) { SecretField("Password", text: $draft.text("pass", emptyAsNull: true)) }
                 }
             } header: { Text("Mail Server") } footer: {
                 if draft.text("security") == "PLAIN", draft.bool("smtp") { Text("Without encryption, the password can be read on the way.").foregroundStyle(.orange) }
@@ -196,7 +196,7 @@ struct AlertServiceFields: View {
         let isNullable = attributes.wrappedValue.text("type") == "SNMPTrap" && field.isOptional
         switch field.input {
         case .text:   TextSetting(title: field.title, key: field.key, draft: attributes, errors: errors, prompt: field.isOptional ? "None" : "Required", emptyAsNull: isNullable)
-        case .secret: LabeledContent(field.title) { SecureField(field.isOptional ? "None" : "Required", text: attributes.text(field.key, emptyAsNull: isNullable)).notSavedByiOS().multilineTextAlignment(.trailing) }
+        case .secret: LabeledContent(field.title) { SecretField(field.isOptional ? "None" : "Required", text: attributes.text(field.key, emptyAsNull: isNullable)).multilineTextAlignment(.trailing) }
         case .number: NumberSetting(title: field.title, key: field.key, draft: attributes, errors: errors)
         case .toggle: Toggle(field.title, isOn: attributes.bool(field.key))
         case .choice(let choices):

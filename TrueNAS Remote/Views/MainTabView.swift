@@ -60,7 +60,11 @@ struct MainTabView: View {
         }
         .connectionPrompts()
         // Here rather than on the System screen, so its badge stays current.
-        .reload(on: "alert.list") { await system.refreshAlerts() }
+        .reload(on: "alert.list") {
+            await system.refreshAlerts()
+            // Seen here, so not worth a notification later.
+            if scenePhase == .active, system.failures.loaded.contains("alerts") { AlertNotifier.markSeen(system.alerts) }
+        }
         .sheet(isPresented: $navigator.showsActivity) { ActivityView() }
         .sheet(isPresented: $showSetup) {
             SetupWizardView()

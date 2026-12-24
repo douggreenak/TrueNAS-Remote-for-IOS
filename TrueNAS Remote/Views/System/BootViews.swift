@@ -154,6 +154,7 @@ struct BootPoolView: View {
                 }
             }
         }
+        .tightTop()
         .navigationTitle("Boot Disks")
         .toolbarTitleDisplayMode(.inline)
         .activityButton()

@@ -131,6 +131,10 @@ class SettingsViewModel {
     // ── Customisation (#20) ─────────────────────────────────────────────────
     var hapticsEnabled = true
     var compactMode    = false
+    /// Tells about new alerts while the app is closed.
+    var alertNotifications = false {
+        didSet { defaults.set(alertNotifications, forKey: "alertNotifications") }
+    }
 
     // ── Private ─────────────────────────────────────────────────────────────
     @ObservationIgnored private let network  = TrueNASNetworkManager.shared
@@ -167,6 +171,8 @@ class SettingsViewModel {
         // Customisation
         hapticsEnabled = defaults.object(forKey: "hapticsEnabled") as? Bool ?? true
         compactMode    = defaults.object(forKey: "compactMode")    as? Bool ?? false
+
+        alertNotifications = defaults.bool(forKey: "alertNotifications")
 
         // Load server profiles
         if let data    = defaults.data(forKey: "serverProfiles"),
@@ -263,6 +269,7 @@ class SettingsViewModel {
         KeychainManager.delete(key: Self.keychainKey(for: id))
         KeychainManager.delete(key: Self.passwordKey(for: id))
         if activeServerID == id {
+            BackgroundCheck.forget()
             activeServerID = servers.first?.id
             connection = activeServer ?? ServerProfile()
             // Only reconfigure if a replacement server exists; otherwise leave the
@@ -278,6 +285,7 @@ class SettingsViewModel {
     func switchToServer(_ profile: ServerProfile) {
         guard profile.id != activeServerID else { return }
         _syncActiveServerToList()
+        BackgroundCheck.forget()
         activeServerID   = profile.id
         connection       = profile
         connectionStatus = .untested

@@ -46,18 +46,18 @@ private struct KeytabFields: View {
             TextSetting(title: "Name", key: "name", draft: $draft, errors: errors, prompt: "Required")
             ValidatedField(key: "file", errors: errors) {
                 Button(chosen ?? "Choose File", systemImage: "doc") { isChoosing = true }
+                    .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.data]) { result in
+                        do {
+                            let url = try result.get()
+                            let isScoped = url.startAccessingSecurityScopedResource()
+                            defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
+                            draft["file"] = .string(try Data(contentsOf: url).base64EncodedString())
+                            chosen = url.lastPathComponent
+                            problem = nil
+                        } catch { problem = error.localizedDescription }
+                    }
             }
         } footer: { if let problem { Text(problem).foregroundStyle(.red) } }
-        .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.data]) { result in
-            do {
-                let url = try result.get()
-                let isScoped = url.startAccessingSecurityScopedResource()
-                defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
-                draft["file"] = .string(try Data(contentsOf: url).base64EncodedString())
-                chosen = url.lastPathComponent
-                problem = nil
-            } catch { problem = error.localizedDescription }
-        }
     }
 }
 
@@ -123,7 +123,7 @@ struct DirectoryServicesView: View {
             LabeledContent("Service", value: type.title)
             LabeledContent("Domain", value: domain)
             LabeledContent("Status") {
-                Label(["HEALTHY": "Working", "FAULTED": "Not working", "JOINING": "Joining", "LEAVING": "Leaving", "DISABLED": "Off"][state] ?? "Unknown",
+                InlineLabel(["HEALTHY": "Working", "FAULTED": "Not working", "JOINING": "Joining", "LEAVING": "Leaving", "DISABLED": "Off"][state] ?? "Unknown",
                       systemImage: state == "HEALTHY" ? "checkmark.circle.fill" : state == "FAULTED" ? "exclamationmark.triangle.fill" : "circle")
                     .foregroundStyle(state == "HEALTHY" ? .green : state == "FAULTED" ? .red : .secondary)
             }
@@ -371,7 +371,7 @@ private struct DirectoryJoinForm: View {
             if ["KERBEROS_USER", "LDAP_PLAIN"].contains(join.credentialType) {
                 TextField(join.type == .ldap ? "Bind DN" : "Administrator", text: $join.username).autocorrectionDisabled().textInputAutocapitalization(.never)
                     .accessibilityIdentifier("directoryUser")
-                SecureField("Password", text: $join.password).notSavedByiOS().accessibilityIdentifier("directoryPassword")
+                SecretField("Password", text: $join.password).accessibilityIdentifier("directoryPassword")
             }
             if join.credentialType == "LDAP_MTLS" {
                 Picker("Certificate", selection: $join.certificate) {
@@ -433,7 +433,7 @@ private struct DirectoryLeaveForm: View {
             }
             Section {
                 TextField("Administrator", text: $username).autocorrectionDisabled().textInputAutocapitalization(.never)
-                SecureField("Password", text: $password).notSavedByiOS()
+                SecretField("Password", text: $password)
             } footer: { Text("An account that may remove computers from the domain. It is not kept.") }
         }
     }

@@ -180,6 +180,7 @@ private struct AuditEntryView: View {
             details("Event", "event_data")
             details("Service", "service_data")
         }
+        .tightTop()
         .navigationTitle(AuditLogView.words(entry.text("event")))
         .toolbarTitleDisplayMode(.inline)
         .activityButton()

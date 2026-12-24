@@ -79,11 +79,11 @@ struct ISCSIPortalFields: View {
         Section {
             ValidatedField(key: "comment", errors: errors) { TextField("Comment", text: $draft.text("comment")) }
         }
+        .task { addresses = (try? await TrueNASNetworkManager.shared.fetchDraft("iscsi.portal.listen_ip_choices"))?.values.keys.sorted() ?? [] }
         Section {
             ChoiceToggles(choices: all.map { ($0, $0 == "0.0.0.0" ? "Every IPv4 address" : $0 == "::" ? "Every IPv6 address" : $0) }, chosen: chosen)
-            ValidatedField(key: "listen", errors: errors) { EmptyView() }
+            FieldErrorTexts(key: "listen", errors: errors)
         } header: { Text("Addresses") } footer: { Text("Each address can belong to one portal only.") }
-        .task { addresses = (try? await TrueNASNetworkManager.shared.fetchDraft("iscsi.portal.listen_ip_choices"))?.values.keys.sorted() ?? [] }
     }
 }
 
@@ -188,6 +188,7 @@ struct ISCSIExtentFields: View {
             Toggle("Enabled", isOn: $draft.bool("enabled"))
             Toggle("Read-only", isOn: $draft.bool("ro"))
         }
+        .task { volumes = (try? await TrueNASNetworkManager.shared.fetchDraft("iscsi.extent.disk_choices"))?.values.keys.sorted() ?? [] }
         Section {
             Picker("Stored in", selection: $draft.text("type")) { Text("Zvol").tag("DISK"); Text("File").tag("FILE") }
             if draft.text("type") == "FILE" {
@@ -220,7 +221,6 @@ struct ISCSIExtentFields: View {
             NumberSetting(title: "Warn when full (%)", key: "avail_threshold", draft: $draft, errors: errors, prompt: "Never")
             Toggle("Xen compatibility", isOn: $draft.bool("xen"))
         } header: { Text("Advanced") } footer: { Text("Changing the block size of an extent in use makes its data unreadable to clients.") }
-        .task { volumes = (try? await TrueNASNetworkManager.shared.fetchDraft("iscsi.extent.disk_choices"))?.values.keys.sorted() ?? [] }
     }
 
     /// The server reports the size as text.

@@ -92,7 +92,7 @@ struct TrueCommandForm: View {
             }
             Section {
                 ValidatedField(key: "enabled", errors: errors) { Toggle("Connect to TrueCommand Cloud", isOn: $draft.bool("enabled")) }
-                ValidatedField(key: "api_key", errors: errors) { LabeledContent("API key") { SecureField("16 characters", text: $draft.text("api_key", emptyAsNull: true)).notSavedByiOS().multilineTextAlignment(.trailing) } }
+                ValidatedField(key: "api_key", errors: errors) { LabeledContent("API key") { SecretField("16 characters", text: $draft.text("api_key", emptyAsNull: true)).multilineTextAlignment(.trailing) } }
             } footer: { Text("Lets your TrueCommand account manage this server. The key comes from that account.") }
         }
     }
@@ -105,6 +105,7 @@ struct LicenseView: View {
     @State private var serial = ""
     @State private var isLoaded = false
     @State private var isAdding = false
+    @State private var entitlements: [(name: String, isEntitled: Bool, message: String)] = []
     @State private var problem: String?
 
     var body: some View {
@@ -128,6 +129,18 @@ struct LicenseView: View {
                     }
                 }
             } else if isLoaded { Section { Label("Community Edition, without a license", systemImage: "person.3") } } else { ProgressView() }
+            if !entitlements.isEmpty {
+                Section("What This Server May Use") {
+                    ForEach(entitlements, id: \.name) { item in
+                        LabeledContent {
+                            Image(systemName: item.isEntitled ? "checkmark.circle.fill" : "minus.circle").foregroundStyle(item.isEntitled ? .green : .secondary).accessibilityLabel(item.isEntitled ? "Included" : "Not included")
+                        } label: {
+                            Text(item.name.replacing("_", with: " ").capitalized)
+                            if !item.isEntitled, !item.message.isEmpty { Text(item.message) }
+                        }
+                    }
+                }
+            }
             Section {
                 if !serial.isEmpty { LabeledContent("This server's serial number") { Text(serial).textSelection(.enabled) } }
                 Button(license == nil ? "Add License" : "Replace License", systemImage: "key") { isAdding = true }.requires("truenas.license.upload")
@@ -152,6 +165,9 @@ struct LicenseView: View {
             let found = AccountAccess.shared.isAtLeast(27) ? try await network.call(method: "truenas.license.info", as: JSONValue.self) : info["license"]
             license = found.object.map(Draft.init)
             isLoaded = true
+            if AccountAccess.shared.isAtLeast(27), let all = try? await network.fetchDraft("truenas.entitlements.info")["features"].object {
+                entitlements = all.map { ($0.key, $0.value.object?["entitled"]?.bool ?? false, $0.value.object?["message"]?.string ?? "") }.sorted { $0.name < $1.name }
+            }
         } catch is CancellationError {} catch { problem = error.localizedDescription }
     }
 }

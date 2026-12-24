@@ -78,6 +78,8 @@ actor TrueNASNetworkManager {
 
     private let certificates: CertificateDelegate
     private let session: URLSession
+    /// For files and shells, which may take longer than any answer should.
+    private let longSession: URLSession
 
     init() {
         let certificates = CertificateDelegate()
@@ -86,6 +88,9 @@ actor TrueNASNetworkManager {
         cfg.timeoutIntervalForResource = 300
         self.certificates = certificates
         session = URLSession(configuration: cfg, delegate: certificates, delegateQueue: nil)
+        let long = URLSessionConfiguration.default
+        long.timeoutIntervalForResource = 24 * 3600
+        longSession = URLSession(configuration: long, delegate: certificates, delegateQueue: nil)
     }
 
     // MARK: - Configuration
@@ -386,7 +391,7 @@ actor TrueNASNetworkManager {
             throw NetworkError.connectionFailed("The server gave no address for the file")
         }
         // The first byte comes only once the server has made the file.
-        let (file, response) = try await session.download(for: URLRequest(url: url, timeoutInterval: 900))
+        let (file, response) = try await longSession.download(for: URLRequest(url: url, timeoutInterval: 900))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw NetworkError.connectionFailed("The server did not send the file") }
         try FileManager.default.moveItem(at: file, to: target)
         return target
@@ -411,8 +416,56 @@ actor TrueNASNetworkManager {
         return try JSONDecoder().decode(Answer.self, from: data).job_id
     }
 
+    /// Like `upload`, for a file too large to hold in memory.
+    func uploadFile(_ method: String, _ arguments: [Any], file: URL) async throws -> Int {
+        if DemoServer.isEnabled { return try await call(method: method, params: Data("[]".utf8), as: Int.self) }
+        let description = try JSONSerialization.data(withJSONObject: ["method": method, "params": arguments] as [String: Any])
+        let boundary = UUID().uuidString
+        let body = try await Self.multipartFile(description, file: file, boundary: boundary)
+        defer { try? FileManager.default.removeItem(at: body) }
+        // Asked for last, as it soon expires.
+        let token = try await call(method: "auth.generate_token", params: Data("[60]".utf8), as: String.self)
+        guard let url = URL(string: "https://\(serverAddress)/_upload") else { throw NetworkError.notConfigured }
+        var request = URLRequest(url: url, timeoutInterval: 900)
+        request.httpMethod = "POST"
+        request.setValue("Token \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        let (data, response) = try await longSession.upload(for: request, fromFile: body)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw NetworkError.connectionFailed(String(data: data.prefix(300), encoding: .utf8).flatMap { $0.isEmpty ? nil : $0 } ?? "The server did not take the file")
+        }
+        struct Answer: Decodable { let job_id: Int }
+        return try JSONDecoder().decode(Answer.self, from: data).job_id
+    }
+
+    /// Writes what `multipart` makes to a file, a piece at a time.
+    @concurrent nonisolated static func multipartFile(_ description: Data, file: URL, boundary: String) async throws -> URL {
+        // The parts around the file, which goes where the empty one is.
+        let frame = multipart(description, file: Data(), filename: file.lastPathComponent, boundary: boundary)
+        let end = Data("\r\n--\(boundary)--\r\n".utf8)
+        let target = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        guard FileManager.default.createFile(atPath: target.path, contents: frame.dropLast(end.count), attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]) else { throw CocoaError(.fileWriteUnknown) }
+        do {
+            let input = try FileHandle(forReadingFrom: file), output = try FileHandle(forWritingTo: target)
+            defer { try? input.close(); try? output.close() }
+            try output.seekToEnd()
+            while let piece = try input.read(upToCount: 1 << 20), !piece.isEmpty { try output.write(contentsOf: piece) }
+            try output.write(contentsOf: end)
+        } catch { try? FileManager.default.removeItem(at: target); throw error }
+        return target
+    }
+
+    /// A connection for a shell, and the token that opens it.
+    func openShell() async throws -> (URLSessionWebSocketTask, String) {
+        let token = try await call(method: "auth.generate_token", params: Data("[60]".utf8), as: String.self)
+        guard let url = URL(string: "wss://\(serverAddress)/websocket/shell") else { throw NetworkError.notConfigured }
+        let task = longSession.webSocketTask(with: url)
+        task.resume()
+        return (task, token)
+    }
+
     /// The server wants the description first and the file second.
-    static func multipart(_ description: Data, file: Data, filename: String, boundary: String) -> Data {
+    nonisolated static func multipart(_ description: Data, file: Data, filename: String, boundary: String) -> Data {
         let safeName = filename.filter { $0 != "\"" && !$0.isNewline }
         var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"data\"\r\n\r\n".utf8)
         body += description

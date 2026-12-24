@@ -976,7 +976,7 @@ final class ScreenTourTests: XCTestCase {
         let app = launchDemo()
         open("Apps", in: app)
         app.staticTexts["jellyfin"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["12%"].waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["CPU, 12%"].waitForExistence(timeout: 15), app.debugDescription)
         attach("AppDetail", app)
         app.buttons["Upgrade"].tap()
         XCTAssertTrue(app.navigationBars["Upgrade jellyfin"].waitForExistence(timeout: 10), app.debugDescription)
@@ -988,7 +988,9 @@ final class ScreenTourTests: XCTestCase {
         app.buttons["Delete"].tap()
         let form = app.navigationBars["Delete jellyfin"]
         XCTAssertTrue(form.waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)   // a tap while the sheet still moves can miss
         app.switches["Delete its data"].firstMatch.switches.firstMatch.tap()
+        XCTAssertTrue(app.textFields["Type jellyfin to confirm"].waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertFalse(form.buttons["Delete"].isEnabled, "Destroying data needs the name typed")
         attach("AppDelete", app)
         form.buttons["Cancel"].tap()
@@ -1014,6 +1016,7 @@ final class ScreenTourTests: XCTestCase {
         let add = app.buttons["Add Device"]
         scroll(to: add, in: app)
         attach("VMDetail-below", app)
+        sleep(1)   // a tap while the page still moves only stops it
         add.tap()
         app.buttons["USB Device"].tap()
         XCTAssertTrue(app.navigationBars["New USB Device"].waitForExistence(timeout: 10), app.debugDescription)
@@ -1061,7 +1064,7 @@ final class ScreenTourTests: XCTestCase {
         let app = launchDemo()
         open("Containers", in: app)
         app.staticTexts["pihole"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["4%"].waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["CPU, 4%"].waitForExistence(timeout: 15), app.debugDescription)
         attach("ContainerDetail", app)
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["Manage Containers"].tap()
@@ -1150,6 +1153,8 @@ final class ScreenTourTests: XCTestCase {
             app.navigationBars.buttons.firstMatch.tap()
             XCTAssertTrue(app.buttons[page].waitForExistence(timeout: 10))
         }
+        // A row behind the tabs counts as visible, but a tap there changes the tab.
+        for _ in 0..<5 where app.buttons["Configuration File"].frame.minY < 180 { app.swipeDown(); sleep(1) }
         app.buttons["Configuration File"].tap()
         XCTAssertTrue(app.buttons["Save to Files"].waitForExistence(timeout: 10), app.debugDescription)
         attach("ConfigurationFile", app)
@@ -1251,7 +1256,7 @@ final class ScreenTourTests: XCTestCase {
         XCTAssertTrue(first.waitForExistence(timeout: 10), app.debugDescription)
         attach("AuditLog", app)
         first.tap()
-        XCTAssertTrue(app.staticTexts["192.0.2.50"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Address, 192.0.2.50"].waitForExistence(timeout: 10), app.debugDescription)
         attach("AuditEntry", app)
         app.navigationBars.buttons.firstMatch.tap()
         open("Reporting", in: app)
@@ -1277,6 +1282,37 @@ final class ScreenTourTests: XCTestCase {
             attach(name.replacingOccurrences(of: " ", with: ""), app)
             app.navigationBars.buttons.firstMatch.tap()
         }
+    }
+
+    @MainActor
+    func testShell() {
+        let app = launchDemo()
+        open("Shell", in: app)
+        let terminal = app.descendants(matching: .any)["terminal"].firstMatch
+        XCTAssertTrue(terminal.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        app.typeText("pools\n")
+        let shows = expectation(for: NSPredicate(format: "value CONTAINS 'ONLINE'"), evaluatedWith: terminal)
+        wait(for: [shows], timeout: 10)
+        attach("Shell", app)
+        app.typeText("exit\n")
+        XCTAssertTrue(app.buttons["Connect Again"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    @MainActor
+    func testFiles() {
+        let app = launchDemo()
+        open("Files", in: app)
+        for folder in ["tank", "media"] {
+            XCTAssertTrue(app.staticTexts[folder].waitForExistence(timeout: 10), app.debugDescription)
+            app.staticTexts[folder].tap()
+        }
+        XCTAssertTrue(app.staticTexts["installer.iso"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.staticTexts[".hidden"].exists)
+        attach("Files", app)
+        app.staticTexts["installer.iso"].tap()
+        XCTAssertTrue(app.staticTexts["Permissions, rw-r--r--"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("FileDetails", app)
     }
 
     @MainActor
@@ -1334,7 +1370,7 @@ final class ScreenTourTests: XCTestCase {
         attach("RoutesInUse", app)
         app.navigationBars.buttons.firstMatch.tap()
         hittable("IPMI", in: app)?.tap()
-        XCTAssertTrue(app.staticTexts["192.0.2.9"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Address, 192.0.2.9"].waitForExistence(timeout: 10), app.debugDescription)
         attach("IPMI", app)
         for _ in 0..<4 where !app.buttons["Read Events"].isHittable { app.swipeUp() }
         app.buttons["Read Events"].tap()
@@ -1389,6 +1425,7 @@ final class ScreenTourTests: XCTestCase {
         app.buttons["Leave Domain"].tap()
         XCTAssertTrue(app.navigationBars["Leave Domain"].waitForExistence(timeout: 10), app.debugDescription)
         attach("DirectoryLeave", app)
+        sleep(2)   // long enough for iOS to offer to save the password, which would cover the page
         app.navigationBars["Leave Domain"].buttons["Cancel"].tap()
         XCTAssertTrue(app.navigationBars["Leave Domain"].waitForNonExistence(timeout: 10))
         app.buttons["Realms"].tap()
@@ -1567,12 +1604,21 @@ final class ScreenTourTests: XCTestCase {
 
     /// Hidden tabs keep their views, so the first match may not be the one on screen.
     @MainActor
-    private func hittable(_ label: String, in app: XCUIApplication) -> XCUIElement? {
+    private func hittable(_ label: String, in app: XCUIApplication, scrolls: Int = 3) -> XCUIElement? {
         let match = NSPredicate(format: "label == %@", label)
         for query in [app.buttons.matching(match), app.staticTexts.matching(match)] {
-            if let found = query.allElementsBoundByIndex.first(where: { $0.isHittable }) { return found }
+            // Asking whether something off screen can be tapped fails the test.
+            let screen = app.frame
+            let shown = query.allElementsBoundByIndex.filter { !$0.frame.isEmpty && screen.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+            if let found = shown.first(where: { $0.isHittable }) { return found }
         }
-        return nil
+        // It may be further along in the row of tabs.
+        let screen = app.frame
+        guard scrolls > 0, let hidden = app.buttons.matching(match).allElementsBoundByIndex.map(\.frame).first(where: { !$0.isEmpty && $0.midX > screen.maxX && $0.maxY < 200 }) else { return nil }
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: screen.maxX - 60, dy: hidden.midY))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -220, dy: 0)))
+        sleep(1)
+        return hittable(label, in: app, scrolls: scrolls - 1)
     }
 
     @MainActor

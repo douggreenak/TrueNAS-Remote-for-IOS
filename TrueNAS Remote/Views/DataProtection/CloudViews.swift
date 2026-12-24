@@ -22,6 +22,16 @@ struct CloudField {
     var isRequired = true
     var initial = JSONValue.string("")
 
+    /// Whether something the service needs has not been filled in. A toggle always has a value.
+    func isMissing(in provider: Draft) -> Bool {
+        guard isRequired else { return false }
+        switch kind {
+        case .toggle: return false
+        case .number, .key: return provider[key].int == nil
+        case .text, .secret, .long, .choice: return provider.text(key).isEmpty
+        }
+    }
+
     static func fields(of provider: String) -> [CloudField] {
         func optional(_ key: String, _ title: String) -> CloudField { CloudField(key: key, title: title, isRequired: false) }
         let token = [CloudField(key: "token", title: "Access token (JSON)", kind: .long), optional("client_id", "Client ID"),
@@ -75,7 +85,7 @@ extension ObjectType {
         detail: { $0["provider"].object?["type"]?.string?.replacingOccurrences(of: "_", with: " ") ?? "" },
         isValid: { credential in
             let provider = Draft(credential["provider"].object ?? [:])
-            return !credential.text("name").isEmpty && CloudField.fields(of: provider.text("type")).allSatisfy { !$0.isRequired || !provider.text($0.key).isEmpty }
+            return !credential.text("name").isEmpty && !CloudField.fields(of: provider.text("type")).contains { $0.isMissing(in: provider) }
         },
         deletionEffects: { _ in ["The account itself and what it stores are not changed."] })
 
@@ -131,6 +141,10 @@ struct CloudCredentialFields: View {
                 ForEach(providers) { Text($0.title).tag($0.name) }
             }
         }
+        .task {
+            providers = (try? await TrueNASNetworkManager.shared.fetchCloudProviders()) ?? []
+            keys = ((try? await SSHCredential.all()) ?? []).filter(\.isKeyPair)
+        }
         Section {
             ForEach(fields, id: \.key) { field in input(field, provider) }
         } footer: {
@@ -140,13 +154,9 @@ struct CloudCredentialFields: View {
         }
         Section {
             Button(isChecking ? "Checking\u{2026}" : "Check", systemImage: "checkmark.shield") { Task { await check() } }
-                .disabled(isChecking || fields.contains { $0.isRequired && provider.wrappedValue.text($0.key).isEmpty })
+                .disabled(isChecking || fields.contains { $0.isMissing(in: provider.wrappedValue) })
         } footer: { if let verdict { Text(verdict.text).foregroundStyle(verdict.isGood ? .green : .red) } }
         .onChange(of: draft["provider"]) { verdict = nil }
-        .task {
-            providers = (try? await TrueNASNetworkManager.shared.fetchCloudProviders()) ?? []
-            keys = ((try? await SSHCredential.all()) ?? []).filter(\.isKeyPair)
-        }
     }
 
     @ViewBuilder private func input(_ field: CloudField, _ provider: Binding<Draft>) -> some View {
@@ -154,7 +164,7 @@ struct CloudCredentialFields: View {
         switch field.kind {
         case .text:   TextSetting(title: field.title, key: field.key, draft: provider, errors: errors, prompt: prompt)
         case .number: NumberSetting(title: field.title, key: field.key, draft: provider, errors: errors, prompt: prompt)
-        case .secret: SecureField(field.title, text: provider.text(field.key, emptyAsNull: field.initial == .null)).notSavedByiOS()
+        case .secret: SecretField(field.title, text: provider.text(field.key, emptyAsNull: field.initial == .null))
         case .toggle: Toggle(field.title, isOn: provider.bool(field.key))
         case .long:
             TextField(field.title, text: provider.text(field.key), axis: .vertical)
@@ -218,6 +228,12 @@ struct CloudTaskFields: View {
                 }
             }
         }
+        .task {
+            let network = TrueNASNetworkManager.shared
+            providers = (try? await network.fetchCloudProviders()) ?? []
+            do { credentials = try await network.call(method: "cloudsync.credentials.query", as: [Draft].self) } catch { problem = error.localizedDescription }
+        }
+        .task(id: "\(draft.text("credentials")) \(provider?.name ?? "")") { await readBuckets() }
         Section {
             ValidatedField(key: "credentials", errors: errors) {
                 ReferencePicker(title: "Account", key: "credentials", draft: $draft,
@@ -234,6 +250,8 @@ struct CloudTaskFields: View {
                     TextSetting(title: "Folder", key: "folder", draft: attributes, errors: errors, prompt: "/")
                     Button("Browse Cloud", systemImage: "folder") { isBrowsing = true }.labelStyle(.iconOnly).buttonStyle(.borderless)
                         .disabled(provider?.buckets == true && attributes.wrappedValue.text("bucket").isEmpty)
+                        // Here, not on the section: each row of a section would try to open it.
+                        .sheet(isPresented: $isBrowsing) { CloudFolderPicker(task: draft, folder: attributes.text("folder")) }
                 }
             }
             if provider?.takes("storage_class") == true {
@@ -248,11 +266,10 @@ struct CloudTaskFields: View {
             if let problem { Text(problem).foregroundStyle(.red) }
             else if isBackup { Text("TrueCloud uses Storj accounts. Add one under Credentials, Cloud.") }
         }
-        .sheet(isPresented: $isBrowsing) { CloudFolderPicker(task: draft, folder: attributes.text("folder")) }
         ScheduleEditor(schedule: $draft.schedule)
         if isBackup {
             Section {
-                ValidatedField(key: "password", errors: errors) { SecureField("Password", text: $draft.text("password")).notSavedByiOS() }
+                ValidatedField(key: "password", errors: errors) { SecretField("Password", text: $draft.text("password")) }
                 NumberSetting(title: "Backups to keep", key: "keep_last", draft: $draft, errors: errors, prompt: "Required")
                 Picker("Speed", selection: $draft.text("transfer_setting")) { Text("Normal").tag("DEFAULT"); Text("Faster").tag("PERFORMANCE"); Text("Fast storage").tag("FAST_STORAGE") }
             } header: { Text("Backup") } footer: { Text("Backups are encrypted with the password. Without it they cannot be restored.") }
@@ -260,8 +277,8 @@ struct CloudTaskFields: View {
             Section {
                 Toggle("Encrypt files in the cloud", isOn: $draft.bool("encryption"))
                 if draft.bool("encryption") {
-                    ValidatedField(key: "encryption_password", errors: errors) { SecureField("Password", text: $draft.text("encryption_password")).notSavedByiOS() }
-                    SecureField("Salt", text: $draft.text("encryption_salt")).notSavedByiOS()
+                    ValidatedField(key: "encryption_password", errors: errors) { SecretField("Password", text: $draft.text("encryption_password")) }
+                    SecretField("Salt", text: $draft.text("encryption_salt"))
                     Toggle("Encrypt file names too", isOn: $draft.bool("filename_encryption"))
                 }
             } header: { Text("Encryption") } footer: { if draft.bool("encryption") { Text("Keep the password and salt somewhere safe. Without them the files cannot be read.") } }
@@ -277,12 +294,6 @@ struct CloudTaskFields: View {
                 Toggle("Create empty folders", isOn: $draft.bool("create_empty_src_dirs"))
             }
         }
-        .task {
-            let network = TrueNASNetworkManager.shared
-            providers = (try? await network.fetchCloudProviders()) ?? []
-            do { credentials = try await network.call(method: "cloudsync.credentials.query", as: [Draft].self) } catch { problem = error.localizedDescription }
-        }
-        .task(id: "\(draft.text("credentials")) \(provider?.name ?? "")") { await readBuckets() }
     }
 
     private func readBuckets() async {

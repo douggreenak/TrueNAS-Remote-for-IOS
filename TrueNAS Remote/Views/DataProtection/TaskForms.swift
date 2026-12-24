@@ -202,6 +202,7 @@ struct RsyncFields: View {
             ValidatedField(key: "desc", errors: errors) { TextField("Description", text: $draft.text("desc")) }
             Toggle("Enabled", isOn: $draft.bool("enabled"))
         }
+        .task { connections = await SSHCredential.connections() }
         Section("Other Server") {
             Picker("Connect with", selection: Binding(get: { draft.text("mode") }, set: { mode in
                 draft["mode"] = .string(mode)
@@ -239,7 +240,6 @@ struct RsyncFields: View {
             }
         }
         StringListSection(title: "More Options", prompt: "--exclude=*.tmp", footer: "Passed to rsync as they are.", items: $draft.strings("extra"))
-            .task { connections = await SSHCredential.connections() }
     }
 }
 
@@ -272,7 +272,7 @@ struct VMwareFields: View {
         Section {
             TextSetting(title: "Host", key: "hostname", draft: $draft, errors: errors, prompt: "Required")
             TextSetting(title: "Username", key: "username", draft: $draft, errors: errors, prompt: "Required")
-            ValidatedField(key: "password", errors: errors) { SecureField("Password", text: $draft.text("password")).notSavedByiOS() }
+            ValidatedField(key: "password", errors: errors) { SecretField("Password", text: $draft.text("password")) }
             Button(isLooking ? "Connecting\u{2026}" : "Find Datastores", systemImage: "magnifyingglass") { Task { await look() } }
                 .disabled(isLooking || ["hostname", "username", "password"].contains { draft.text($0).isEmpty })
         } footer: { if let problem { Text(problem).foregroundStyle(.red) } }

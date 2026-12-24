@@ -113,23 +113,59 @@ extension ObjectType {
     }
 }
 
+/// Which form of a `DeviceSection` is open.
+///
+/// The page shows the forms, through `deviceForms`. A sheet attached to a `Section` belongs to each
+/// of its rows, and when they all try to open it, it may not open.
+@Observable
+final class DeviceForms {
+    struct Edited: Identifiable { let kind: DeviceKind; let device: Draft?; let id = UUID() }
+
+    var editing: Edited?
+    var removing: Edited?
+}
+
+private struct DeviceFormSheets: ViewModifier {
+    @Bindable var forms: DeviceForms
+    let owner: DeviceOwner
+    let id: Int64
+    let changed: () async -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                Color.clear.sheet(item: $forms.editing) { edited in
+                    ObjectForm(type: .device(edited.kind, of: owner, id: id), object: edited.device, saved: changed) { $draft, errors in
+                        DeviceFields(kind: edited.kind, owner: owner, isNew: edited.device == nil, attributes: $draft.object("attributes"), errors: errors)
+                        if owner == .vm, edited.device != nil, [.disk, .cdrom, .raw].contains(edited.kind) {
+                            Section { NumberSetting(title: "Boot order", key: "order", draft: $draft, errors: errors) } footer: { Text("The lowest number starts first.") }
+                        }
+                    }
+                }
+            }
+            .background { Color.clear.sheet(item: $forms.removing) { DeviceRemovalForm(owner: owner, kind: $0.kind, device: $0.device ?? Draft(), done: changed) } }
+    }
+}
+
+extension View {
+    /// Goes on the page that has the `DeviceSection`.
+    func deviceForms(_ forms: DeviceForms, owner: DeviceOwner, id: Int64, changed: @escaping () async -> Void) -> some View {
+        modifier(DeviceFormSheets(forms: forms, owner: owner, id: id, changed: changed))
+    }
+}
+
 /// The hardware of one virtual machine or container.
 struct DeviceSection: View {
     let owner: DeviceOwner
-    let id: Int64
     let devices: [Draft]
     let isStopped: Bool
-    let changed: () async -> Void
-    @State private var editing: Edited?
-    @State private var removing: Edited?
-
-    private struct Edited: Identifiable { let kind: DeviceKind; let device: Draft?; let id = UUID() }
+    let forms: DeviceForms
 
     var body: some View {
         Section {
             ForEach(devices, id: \.["id"].int) { device in
                 if let kind = DeviceKind.of(device) {
-                    Button { editing = Edited(kind: kind, device: device) } label: {
+                    Button { forms.editing = .init(kind: kind, device: device) } label: {
                         HStack(spacing: 12) {
                             Image(systemName: kind.icon).foregroundStyle(.tint).frame(width: 24)
                             VStack(alignment: .leading, spacing: 3) {
@@ -145,28 +181,17 @@ struct DeviceSection: View {
                     .contextMenu { removal(kind, device) }
                 }
             }
-            Menu("Add Device", systemImage: "plus") {
-                ForEach(owner.kinds) { kind in Button(kind.title, systemImage: kind.icon) { editing = Edited(kind: kind, device: nil) } }
+            RowMenu("Add Device", systemImage: "plus") {
+                ForEach(owner.kinds) { kind in Button(kind.title, systemImage: kind.icon) { forms.editing = .init(kind: kind, device: nil) } }
             }
             .requires("\(owner.service).create")
         } header: { Text("Devices") } footer: {
             if !isStopped { Text("Changes apply the next time the \(owner.name) starts. It must be stopped to remove a device.") }
         }
-        .background {
-            Color.clear.sheet(item: $editing) { edited in
-                ObjectForm(type: .device(edited.kind, of: owner, id: id), object: edited.device, saved: changed) { $draft, errors in
-                    DeviceFields(kind: edited.kind, owner: owner, isNew: edited.device == nil, attributes: $draft.object("attributes"), errors: errors)
-                    if owner == .vm, edited.device != nil, [.disk, .cdrom, .raw].contains(edited.kind) {
-                        Section { NumberSetting(title: "Boot order", key: "order", draft: $draft, errors: errors) } footer: { Text("The lowest number starts first.") }
-                    }
-                }
-            }
-        }
-        .background { Color.clear.sheet(item: $removing) { DeviceRemovalForm(owner: owner, kind: $0.kind, device: $0.device ?? Draft(), done: changed) } }
     }
 
     private func removal(_ kind: DeviceKind, _ device: Draft) -> some View {
-        Button("Remove", systemImage: "trash", role: .destructive) { removing = Edited(kind: kind, device: device) }
+        Button("Remove", systemImage: "trash", role: .destructive) { forms.removing = .init(kind: kind, device: device) }
             .requires("\(owner.service).delete").disabled(!isStopped)
     }
 }
@@ -286,7 +311,7 @@ struct DeviceFields: View {
     }
 
     @ViewBuilder private var display: some View {
-        LabeledContent("Password") { SecureField("Required", text: $attributes.text("password")).notSavedByiOS().multilineTextAlignment(.trailing) }
+        LabeledContent("Password") { SecretField("Required", text: $attributes.text("password")).multilineTextAlignment(.trailing) }
         Picker("Resolution", selection: $attributes.text("resolution")) {
             ForEach(["1920x1200", "1920x1080", "1600x1200", "1600x900", "1400x1050", "1280x1024", "1280x720", "1024x768", "800x600", "640x480"], id: \.self) { Text($0).tag($0) }
         }

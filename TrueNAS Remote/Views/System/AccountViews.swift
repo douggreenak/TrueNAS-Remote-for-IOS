@@ -140,6 +140,14 @@ struct UserFields: View {
             TextSetting(title: "Email", key: "email", draft: $draft, errors: errors, emptyAsNull: true)
             if !exists { NumberSetting(title: "User ID", key: "uid", draft: $draft, errors: errors) }
         }
+        .task(id: draft["groups"]) {
+            // Some shells are only for members of certain groups.
+            let ids = (draft["groups"].array ?? []).map(\.any)
+            guard let params = try? JSONSerialization.data(withJSONObject: [ids]) else { return }
+            if let choices = try? await TrueNASNetworkManager.shared.call(method: "user.shell_choices", params: params, as: Draft.self) {
+                shells = choices.values.compactMapValues(\.string)
+            }
+        }
         Section {
             if !draft.bool("password_disabled") {
                 ValidatedField(key: "password", errors: errors) {
@@ -183,14 +191,6 @@ struct UserFields: View {
             }
         } header: { Text("Terminal") } footer: { Text("SSH keys need a home folder on a pool.") }
         SudoSections(draft: $draft)
-        .task(id: draft["groups"]) {
-            // Some shells are only for members of certain groups.
-            let ids = (draft["groups"].array ?? []).map(\.any)
-            guard let params = try? JSONSerialization.data(withJSONObject: [ids]) else { return }
-            if let choices = try? await TrueNASNetworkManager.shared.call(method: "user.shell_choices", params: params, as: Draft.self) {
-                shells = choices.values.compactMapValues(\.string)
-            }
-        }
     }
 }
 
@@ -230,6 +230,11 @@ struct PrivilegeFields: View {
             TextSetting(title: "Name", key: "name", draft: $draft, errors: errors, prompt: "Required").disabled(isBuiltIn)
             ValidatedField(key: "web_shell", errors: errors) { Toggle("Can open the server\u{2019}s terminal", isOn: $draft.bool("web_shell")) }
         }
+        .task {
+            let all = (try? await TrueNASNetworkManager.shared.call(method: "privilege.roles", as: [Draft].self)) ?? []
+            // Others are the server's own building blocks, which it no longer takes here.
+            roles = all.filter { !$0.bool("builtin") }.map { $0.text("name") }.sorted()
+        }
         Section {
             ChoiceToggles(choices: (roles + current.filter { !roles.contains($0) }).map { ($0, ObjectType.roleTitle($0)) }, chosen: $draft.strings("roles"))
         } header: { Text("Allows") } footer: { if isBuiltIn { Text("What built-in privileges allow cannot be changed.") } }
@@ -237,11 +242,6 @@ struct PrivilegeFields: View {
         Section("Groups") {
             GroupToggles(groups: groups, number: { Int64($0.id) },
                          chosen: Binding(get: { draft["local_groups"].array ?? [] }, set: { draft["local_groups"] = .array($0) }))
-        }
-        .task {
-            let all = (try? await TrueNASNetworkManager.shared.call(method: "privilege.roles", as: [Draft].self)) ?? []
-            // Others are the server's own building blocks, which it no longer takes here.
-            roles = all.filter { !$0.bool("builtin") }.map { $0.text("name") }.sorted()
         }
     }
 }

@@ -94,6 +94,85 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(GraphInfo.short("sda | Type: HDD"), "sda")
     }
 
+    private func screen(_ text: String, columns: Int = 10, rows: Int = 3) -> Terminal {
+        var terminal = Terminal(columns: columns, rows: rows)
+        terminal.feed(Data(text.utf8))
+        return terminal
+    }
+
+    func testTerminalWrapsScrollsAndRemembers() {
+        let terminal = screen("one\r\ntwo\r\nthree\r\nabcdefghijkl")
+        XCTAssertEqual(terminal.screen.map { String($0.map(\.character)) }, ["three     ", "abcdefghij", "kl        "])
+        XCTAssertEqual(terminal.history.count, 2)
+        XCTAssertEqual(terminal.cursor.column, 2)
+        XCTAssertEqual(terminal.text, "one\ntwo\nthree\nabcdefghij\nkl")
+    }
+
+    func testTerminalMovesErasesAndColors() {
+        var terminal = screen("hello\u{1B}[1;2Hxy\u{1B}[K\u{1B}[3;1H\u{1B}[1;38;5;196;44mZ\u{1B}[0m")
+        XCTAssertEqual(terminal.text, "hxy\n\nZ")
+        XCTAssertEqual(terminal.screen[2][0].style, .init(foreground: .index(196), background: .index(4), isBold: true))
+        terminal.feed(Data("\u{1B}[6n".utf8))
+        XCTAssertEqual(terminal.takeReplies(), Data("\u{1B}[3;2R".utf8))
+        XCTAssertTrue(terminal.takeReplies().isEmpty)
+        XCTAssertEqual(TerminalPalette.value(.index(196)), 0xFF0000)
+    }
+
+    func testTerminalKeepsTheShellBehindAnEditor() {
+        var terminal = screen("shell\u{1B}[?1049h\u{1B}[Heditor\u{1B}[2;3r\u{1B}[3;1Ha\nb")
+        XCTAssertEqual(terminal.screen[0].first?.character, "e", "Scrolling part of the screen leaves the rest")
+        XCTAssertTrue(terminal.history.isEmpty)
+        terminal.feed(Data("\u{1B}[?1049l".utf8))
+        XCTAssertEqual(terminal.text, "shell")
+        XCTAssertEqual(terminal.cursor.column, 5)
+    }
+
+    func testTerminalTakesSplitAndBrokenText() {
+        var terminal = Terminal(columns: 10, rows: 2)
+        for byte in Data("é─\u{1B}]0;title\u{7}\u{1B}(0q\u{1B}(Bq".utf8) { terminal.feed(Data([byte])) }
+        XCTAssertEqual(terminal.text, "é──q")
+        terminal.feed(Data([0xE2, 0x94, 0x41]))
+        XCTAssertEqual(terminal.text, "é──q\u{FFFD}A")
+    }
+
+    func testTerminalSurvivesAnything() {
+        var generator = SystemRandomNumberGenerator()
+        let letters = Array("\u{1B}[?;0123456789ABCDHJKLMPSTXrmhl@\r\n\t\u{8}xé".utf8)
+        for _ in 0..<200 {
+            var terminal = Terminal(columns: 7, rows: 4)
+            for _ in 0..<10 {
+                terminal.feed(Data((0..<60).map { _ in letters.randomElement(using: &generator)! }))
+                terminal.resize(columns: .random(in: 1...12), rows: .random(in: 1...8))
+                XCTAssertEqual(terminal.screen.count, terminal.rows)
+                XCTAssertTrue(terminal.screen.allSatisfy { $0.count == terminal.columns })
+            }
+        }
+    }
+
+    func testTerminalKeys() {
+        XCTAssertEqual(TerminalKey.control("c"), Data([3]))
+        XCTAssertNil(TerminalKey.control("1"))
+        XCTAssertEqual(TerminalKey.up.bytes(application: true), Data("\u{1B}OA".utf8))
+    }
+
+    func testLargeUploadIsWrittenLikeASmallOne() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "a \"b\".txt")
+        try Data("content".utf8).write(to: file)
+        let body = try await TrueNASNetworkManager.multipartFile(Data("{}".utf8), file: file, boundary: "x")
+        XCTAssertEqual(try Data(contentsOf: body), TrueNASNetworkManager.multipart(Data("{}".utf8), file: Data("content".utf8), filename: file.lastPathComponent, boundary: "x"))
+        try FileManager.default.removeItem(at: body)
+        try FileManager.default.removeItem(at: file)
+    }
+
+    @MainActor
+    func testFileNamesAndPermissions() throws {
+        XCTAssertFalse(FilesView.isName("a/b"))
+        XCTAssertFalse(FilesView.isName(".."))
+        XCTAssertTrue(FilesView.isName("New folder"))
+        let file = try JSONDecoder().decode(ServerFile.self, from: Data(#"{"name": "a", "type": "FILE", "mode": 33188}"#.utf8))
+        XCTAssertEqual(file.permissions, "rw-r--r--")
+    }
+
     func testUploadPutsTheDescriptionFirst() throws {
         let body = TrueNASNetworkManager.multipart(Data(#"{"method":"config.upload"}"#.utf8), file: Data("DB".utf8), filename: "my\"\r\nX: file.db", boundary: "B")
         XCTAssertEqual(String(data: body, encoding: .utf8),
@@ -440,7 +519,7 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(shares.failures.items.count, 15)
         let system = SystemViewModel()
         await system.refresh()
-        XCTAssertEqual(system.failures.items.count, 6)    // includes the audit log, once silent
+        XCTAssertEqual(system.failures.items.count, 4)
     }
 
     func testIrreversibleActionsNeedTheExactName() {
@@ -562,7 +641,7 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(Set(SearchEntry.all.map(\.id)).count, SearchEntry.all.count)
         XCTAssertEqual(SearchEntry.matching("samba").map(\.title), ["SMB Shares"])
         XCTAssertEqual(SearchEntry.matching("snap").first?.title, "Snapshot Tasks")
-        XCTAssertEqual(SearchEntry.matching("cloud backup").map(\.title), ["Cloud Sync"])
+        XCTAssertEqual(SearchEntry.matching("cloud backup").map(\.title), ["TrueCloud Backup", "Cloud Sync"])
         XCTAssertTrue(SearchEntry.matching("  ").isEmpty)
         XCTAssertTrue(SearchEntry.matching("zzz").isEmpty)
     }
@@ -1445,5 +1524,64 @@ final class DemoDecodingTests: XCTestCase {
         XCTAssertEqual(SizeField.bytes("1.5", .gib), 1_610_612_736)
         XCTAssertNil(SizeField.bytes("", .gib))
         XCTAssertNil(SizeField.bytes("-1", .gib))
+    }
+
+    @MainActor
+    func testCloudCredentialNeedsOnlyWhatTheServiceNeeds() {
+        func credential(_ type: String, _ values: [String: JSONValue]) -> Draft {
+            var provider = CloudField.blank(type).object ?? [:]
+            provider.merge(values) { $1 }
+            return Draft(["name": .string("Backup"), "provider": .object(provider)])
+        }
+        let isValid = ObjectType.cloudCredential.isValid
+        XCTAssertFalse(isValid(credential("S3", ["access_key_id": .string("a")])))
+        XCTAssertTrue(isValid(credential("S3", ["access_key_id": .string("a"), "secret_access_key": .string("b")])))
+        XCTAssertFalse(isValid(credential("SFTP", ["host": .string("nas.example.test")])))
+        XCTAssertTrue(isValid(credential("SFTP", ["host": .string("nas.example.test"), "user": .string("alex")])))
+        XCTAssertFalse(isValid(credential("FTP", ["host": .string("nas.example.test"), "user": .string("alex"), "port": .null])))
+    }
+
+    @MainActor
+    func testWidgetSnapshot() async throws {
+        let pools = try await TrueNASNetworkManager.shared.fetchPools()
+        let alerts = try await TrueNASNetworkManager.shared.fetchAlerts()
+        let snapshot = ServerSnapshot(server: "demo-nas", pools: pools, alerts: alerts)
+        XCTAssertEqual(snapshot.level, .critical)
+        XCTAssertEqual(snapshot.pools.first?.isHealthy, false, "a pool with a problem comes first")
+        XCTAssertFalse(snapshot.isStale(at: snapshot.date.addingTimeInterval(60)))
+        XCTAssertTrue(snapshot.isStale(at: snapshot.date.addingTimeInterval(ServerSnapshot.staleAfter)))
+
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "widgetTest"))
+        defer { defaults.removePersistentDomain(forName: "widgetTest") }
+        XCTAssertNil(ServerSnapshot.load(from: defaults))
+        snapshot.save(to: defaults)
+        XCTAssertEqual(ServerSnapshot.load(from: defaults), snapshot)
+        ServerSnapshot.clear(in: defaults)
+        XCTAssertNil(ServerSnapshot.load(from: defaults))
+
+        let sizes: [(HealthWidgetView.Size, String, CGSize)] = [(.small, "Small", CGSize(width: 158, height: 158)), (.medium, "Medium", CGSize(width: 338, height: 158)),
+                                                                 (.lockScreen, "Lock", CGSize(width: 160, height: 72))]
+        for (size, name, area) in sizes {
+            for (state, now) in [("", snapshot.date), ("Old", snapshot.date.addingTimeInterval(ServerSnapshot.staleAfter))] {
+                let view = HealthWidgetView(snapshot: snapshot, size: size, now: now).padding(size == .lockScreen ? 0 : 16)
+                    .frame(width: area.width, height: area.height).background(.white)
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = 3
+                let shot = XCTAttachment(image: try XCTUnwrap(renderer.uiImage))
+                shot.name = "Widget\(name)\(state)"
+                shot.lifetime = .keepAlways
+                add(shot)
+            }
+        }
+    }
+
+    @MainActor
+    func testOnlyNewSeriousAlertsAreNotified() {
+        func alert(_ id: String, _ level: AlertLevel, dismissed: Bool = false) -> TrueNASAlert {
+            TrueNASAlert(id: id, level: level, message: id, source: "", timestamp: Date(), dismissed: dismissed)
+        }
+        let alerts = [alert("old", .critical), alert("info", .info), alert("warning", .warning), alert("gone", .critical, dismissed: true), alert("new", .critical)]
+        XCTAssertEqual(AlertNotifier.fresh(alerts, seen: ["old"]).map(\.id), ["new", "warning"])
+        XCTAssertTrue(AlertNotifier.fresh(alerts, seen: Set(alerts.map(\.id))).isEmpty)
     }
 }

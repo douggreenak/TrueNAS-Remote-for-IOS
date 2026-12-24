@@ -56,6 +56,11 @@ struct AppLogView: View {
         .navigationTitle(container.serviceName)
         .toolbarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .primaryAction) { ShareLink(item: lines.joined(separator: "\n")) } }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                if container.state == "running" { NavigationLink { ShellView(target: .app(name: appID, container: container.id)) } label: { Label("Shell", systemImage: "apple.terminal") } }
+            }
+        }
         .task(id: ServerEvents.shared.connections) {
             lines = []
             let arguments = try? JSONSerialization.data(withJSONObject: ["app_name": appID, "container_id": container.id, "tail_lines": 500] as [String: Any])
@@ -159,7 +164,7 @@ private struct ImagePullForm: View {
             Section { TextField("nginx:latest", text: $image).font(.body.monospaced()).autocorrectionDisabled().textInputAutocapitalization(.never) }
             Section {
                 TextField("Username", text: $username).autocorrectionDisabled().textInputAutocapitalization(.never)
-                SecureField("Password", text: $password).notSavedByiOS()
+                SecretField("Password", text: $password)
             } header: { Text("Sign In") } footer: { Text("Only for private images.") }
         }
     }
@@ -185,7 +190,7 @@ struct AppRegistryFields: View {
             TextSetting(title: "Name", key: "name", draft: $draft, errors: errors, prompt: "Required")
             TextSetting(title: "Address", key: "uri", draft: $draft, errors: errors, prompt: "Required")
             TextSetting(title: "Username", key: "username", draft: $draft, errors: errors, prompt: "Required")
-            ValidatedField(key: "password", errors: errors) { SecureField("Password or token", text: $draft.text("password")).notSavedByiOS() }
+            ValidatedField(key: "password", errors: errors) { SecretField("Password or token", text: $draft.text("password")) }
             TextSetting(title: "Description", key: "description", draft: $draft, errors: errors, emptyAsNull: true)
         }
     }

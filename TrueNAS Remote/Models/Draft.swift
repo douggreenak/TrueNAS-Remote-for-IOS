@@ -30,6 +30,7 @@ nonisolated enum JSONValue: Codable, Hashable, Sendable {
 
     var bool: Bool? { if case .bool(let v) = self { v } else { nil } }
     var int: Int64? { if case .int(let v) = self { v } else { nil } }
+    var double: Double? { if case .double(let v) = self { v } else { nil } }
     var string: String? { if case .string(let v) = self { v } else { nil } }
     var array: [JSONValue]? { if case .array(let v) = self { v } else { nil } }
     var object: [String: JSONValue]? { if case .object(let v) = self { v } else { nil } }

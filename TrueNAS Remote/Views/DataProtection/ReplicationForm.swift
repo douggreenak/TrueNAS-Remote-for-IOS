@@ -67,6 +67,8 @@ struct ReplicationFields: View {
             if let problem { Text(problem).foregroundStyle(.red) }
             else if way != .local, connections.isEmpty { Text("Add an SSH connection first, under Credentials.") }
         }
+        .task { await load() }
+        .task(id: draft["ssh_credentials"]) { await readRemote() }
         Section {
             ForEach(draft.strings("source_datasets"), id: \.self) { Text($0) }
                 .onDelete { offsets in
@@ -75,11 +77,11 @@ struct ReplicationFields: View {
                     draft["source_datasets"] = .array(chosen.map(JSONValue.string))
                 }
             ValidatedField(key: "source_datasets", errors: errors) {
-                Menu {
+                RowMenu(isReading ? "Reading datasets\u{2026}" : "Add Dataset", systemImage: "plus") {
                     ForEach(sources.filter { !draft.strings("source_datasets").contains($0) }, id: \.self) { name in
                         Button(name) { draft["source_datasets"] = .array((draft.strings("source_datasets") + [name]).map(JSONValue.string)) }
                     }
-                } label: { Label(isReading ? "Reading datasets\u{2026}" : "Add Dataset", systemImage: "plus") }
+                }
                 .disabled(sources.isEmpty)
             }
             ValidatedField(key: "recursive", errors: errors) {
@@ -115,8 +117,6 @@ struct ReplicationFields: View {
         retention
         encryption
         advanced
-            .task { await load() }
-            .task(id: draft["ssh_credentials"]) { await readRemote() }
     }
 
     @ViewBuilder private var snapshots: some View {
@@ -200,7 +200,7 @@ struct ReplicationFields: View {
                         if draft.text("encryption_key_format") == "HEX" {
                             Text(draft.text("encryption_key")).font(.caption.monospaced()).textSelection(.enabled)
                             Button("Copy Key", systemImage: "doc.on.doc") { UIPasteboard.general.string = draft.text("encryption_key") }
-                        } else { SecureField("Passphrase", text: $draft.text("encryption_key", emptyAsNull: true)).notSavedByiOS() }
+                        } else { SecretField("Passphrase", text: $draft.text("encryption_key", emptyAsNull: true)) }
                     }
                 }
             }

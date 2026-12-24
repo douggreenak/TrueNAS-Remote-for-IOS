@@ -39,11 +39,13 @@ struct SSHServiceForm: View {
             } footer: { if draft.bool("passwordauth") { Text("SSH keys are safer than passwords, which can be guessed.") } }
             if draft.bool("passwordauth") {
                 Section {
-                    ValidatedField(key: "password_login_groups", errors: errors) { ChoiceToggles(choices: groups.map { ($0, $0) }, chosen: $draft.strings("password_login_groups")) }
+                    ChoiceToggles(choices: groups.map { ($0, $0) }, chosen: $draft.strings("password_login_groups"))
+                FieldErrorTexts(key: "password_login_groups", errors: errors)
                 } header: { Text("Groups That May Use a Password") } footer: { Text("Users can also be allowed one by one, in their own settings.") }
             }
             Section {
-                ValidatedField(key: "bindiface", errors: errors) { ChoiceToggles(choices: interfaces, chosen: $draft.strings("bindiface")) }
+                ChoiceToggles(choices: interfaces, chosen: $draft.strings("bindiface"))
+                FieldErrorTexts(key: "bindiface", errors: errors)
             } header: { Text("Listen on") } footer: { if draft.strings("bindiface").isEmpty { Text("Every interface.") } }
             Section("Logs and Old Clients") {
                 Picker("SFTP log level", selection: $draft.text("sftp_log_level")) { ForEach(Self.logLevels, id: \.self) { Text($0.isEmpty ? "Default" : $0.capitalized).tag($0) } }
@@ -155,10 +157,10 @@ struct SNMPServiceForm: View {
                 if draft.bool("v3") {
                     TextSetting(title: "User", key: "v3_username", draft: $draft, errors: errors, prompt: "Required")
                     Picker("Sign-in", selection: $draft.text("v3_authtype")) { Text("None").tag(""); Text("MD5").tag("MD5"); Text("SHA").tag("SHA") }
-                    ValidatedField(key: "v3_password", errors: errors) { SecureField("Password, 8 or more characters", text: $draft.text("v3_password")).notSavedByiOS() }
+                    ValidatedField(key: "v3_password", errors: errors) { SecretField("Password, 8 or more characters", text: $draft.text("v3_password")) }
                     Picker("Encryption", selection: $draft.text("v3_privproto", emptyAsNull: true)) { Text("None").tag(""); Text("AES").tag("AES"); Text("DES").tag("DES") }
                     if !draft.text("v3_privproto").isEmpty {
-                        ValidatedField(key: "v3_privpassphrase", errors: errors) { SecureField("Encryption passphrase", text: $draft.text("v3_privpassphrase", emptyAsNull: true)).notSavedByiOS() }
+                        ValidatedField(key: "v3_privpassphrase", errors: errors) { SecretField("Encryption passphrase", text: $draft.text("v3_privpassphrase", emptyAsNull: true)) }
                     }
                 }
             }
@@ -205,7 +207,7 @@ struct UPSServiceForm: View {
             } header: { Text("When the Power Fails") } footer: { if draft.bool("powerdown") { Text("Everything else on the UPS loses power too.").foregroundStyle(.orange) } }
             Section {
                 TextSetting(title: "User", key: "monuser", draft: $draft, errors: errors, prompt: "Required")
-                ValidatedField(key: "monpwd", errors: errors) { LabeledContent("Password") { SecureField("Required", text: $draft.text("monpwd")).notSavedByiOS().multilineTextAlignment(.trailing) } }
+                ValidatedField(key: "monpwd", errors: errors) { LabeledContent("Password") { SecretField("Required", text: $draft.text("monpwd")).multilineTextAlignment(.trailing) } }
                 Toggle("Let other servers connect", isOn: $draft.bool("rmonitor"))
                 NumberSetting(title: "Warn after seconds without contact", key: "nocommwarntime", draft: $draft, errors: errors, prompt: "300")
                 NumberSetting(title: "Seconds to wait for other servers", key: "hostsync", draft: $draft, errors: errors, prompt: "15")

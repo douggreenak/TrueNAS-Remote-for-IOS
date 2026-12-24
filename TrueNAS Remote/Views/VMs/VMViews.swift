@@ -8,6 +8,7 @@ struct VMDetailView: View {
     @State private var pending: PendingAction?
     @State private var sheet: Sheet?
     @State private var log: ServerLog?
+    @State private var deviceForms = DeviceForms()
     @State private var isBusy = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -27,7 +28,7 @@ struct VMDetailView: View {
                 LabeledContent("Virtual CPUs", value: "\(virtualMachine.cpuCount)")
                 LabeledContent("Memory", value: virtualMachine.formattedMemory)
             }
-            DeviceSection(owner: .vm, id: Int64(id), devices: devices, isStopped: state == .stopped) { await load() }
+            DeviceSection(owner: .vm, devices: devices, isStopped: state == .stopped, forms: deviceForms)
             Section("Configuration") {
                 LabeledContent("Firmware", value: virtualMachine.bootloader == "UEFI_CSM" ? "Legacy BIOS" : virtualMachine.bootloader)
                 LabeledContent("Starts with the server", value: virtualMachine.autostart ? "Yes" : "No")
@@ -49,6 +50,7 @@ struct VMDetailView: View {
                 .disabled(machine == nil)
             }
         }
+        .deviceForms(deviceForms, owner: .vm, id: Int64(id)) { await load() }
         .confirmation($pending)
         .sheet(item: $sheet) { sheet in
             let machine = machine ?? Draft()
@@ -76,6 +78,7 @@ struct VMDetailView: View {
                     if devices.contains(where: { DeviceKind.of($0) == .display && $0["attributes"].object?["web"]?.bool == true }) {
                         Button("Open Display", systemImage: "display") { openDisplay() }
                     }
+                    NavigationLink { ShellView(target: .virtualMachine(id: id, name: name)) } label: { Label("Serial Console", systemImage: "apple.terminal") }
                     Button("Pause", systemImage: "pause.fill") { run("vm.suspend", [id], done: "Paused") }.requires("vm.suspend")
                     Button("Restart", systemImage: "arrow.clockwise") {
                         confirm("Restart", ["It is asked to shut down, and switched off if it has not after its time limit.", "Then it starts again."]) { run("vm.restart", [id], isJob: true, done: "Restarted") }
@@ -394,7 +397,7 @@ struct VMWizard: View {
             } header: { Text("Installer") } footer: { Text("Optional. The file must be in a dataset, not directly in a pool.") }
             Section {
                 Toggle("Add a display", isOn: $hasDisplay)
-                if hasDisplay { LabeledContent("Password") { SecureField("Required", text: $password).notSavedByiOS().multilineTextAlignment(.trailing).accessibilityIdentifier("displayPassword") } }
+                if hasDisplay { LabeledContent("Password") { SecretField("Required", text: $password).multilineTextAlignment(.trailing).accessibilityIdentifier("displayPassword") } }
             } header: { Text("Display") } footer: { Text("Opens in a web browser. Needed to install most systems.") }
             Section { Toggle("Start it now", isOn: $starts) }
         }

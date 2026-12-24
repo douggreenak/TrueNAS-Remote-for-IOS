@@ -158,6 +158,25 @@ struct ConfigForm<Fields: View>: View {
     }
 }
 
+/// A title with a text field after it. `LabeledContent` cuts a long title off instead of wrapping it.
+private struct TitledInput<Field: View>: View {
+    let title: String
+    let field: Field
+
+    init(_ title: String, @ViewBuilder field: () -> Field) {
+        self.title = title
+        self.field = field()
+    }
+
+    var body: some View {
+        HStack {
+            // The field carries the title for VoiceOver.
+            Text(title).fixedSize(horizontal: false, vertical: true).layoutPriority(1).accessibilityHidden(true)
+            field.multilineTextAlignment(.trailing).frame(minWidth: 80, maxWidth: .infinity).accessibilityLabel(title)
+        }
+    }
+}
+
 /// A titled text setting with the value at the trailing edge.
 struct TextSetting: View {
     let title: String
@@ -170,9 +189,9 @@ struct TextSetting: View {
 
     var body: some View {
         ValidatedField(key: key, errors: errors) {
-            LabeledContent(title) {
+            TitledInput(title) {
                 TextField(prompt, text: $draft.text(key, emptyAsNull: emptyAsNull))
-                    .multilineTextAlignment(.trailing).autocorrectionDisabled().textInputAutocapitalization(.never)
+                    .autocorrectionDisabled().textInputAutocapitalization(.never)
             }
         }
     }
@@ -188,9 +207,8 @@ struct NumberSetting: View {
 
     var body: some View {
         ValidatedField(key: key, errors: errors) {
-            LabeledContent(title) {
-                TextField(prompt, value: $draft.number(key), format: .number.grouping(.never))
-                    .multilineTextAlignment(.trailing).keyboardType(.numberPad)
+            TitledInput(title) {
+                TextField(prompt, value: $draft.number(key), format: .number.grouping(.never)).keyboardType(.numberPad)
             }
         }
     }

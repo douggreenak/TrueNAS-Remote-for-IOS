@@ -180,7 +180,7 @@ struct SEDPasswordForm: View {
             Section {
                 if let isSet { LabeledContent("Password for all disks", value: isSet ? "Set" : "Not set") }
                 Picker("ATA user", selection: $user) { Text("User").tag("USER"); Text("Master").tag("MASTER") }
-                if !clears { ValidatedField(key: "sed_passwd", errors: errors) { SecureField("New password", text: $password).notSavedByiOS() } }
+                if !clears { ValidatedField(key: "sed_passwd", errors: errors) { SecretField("New password", text: $password) } }
                 if isSet == true { Toggle("Forget the password", isOn: $clears) }
             } footer: {
                 Text(clears ? "Disks locked with this password stay locked after the next start." : "Unlocks disks that have no password of their own. This does not change the password on the disks. Keep a copy: without it, their data is lost.")

@@ -35,6 +35,7 @@ struct AllGraphsView: View {
                 } footer: { Text("Send measurements to a Graphite server.") }
             }
         }
+        .tightTop()
         .navigationTitle("All Graphs")
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
@@ -94,6 +95,7 @@ struct GraphView: View {
             Picker("Range", selection: $range) { ForEach(ReportingViewModel.TimeRange.allCases, id: \.self) { Text($0.label).tag($0) } }
                 .pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 10).background(.bar)
         }
+        .tightTop()
         .navigationTitle(graph.shortTitle)
         .toolbarTitleDisplayMode(.inline)
         .activityButton()

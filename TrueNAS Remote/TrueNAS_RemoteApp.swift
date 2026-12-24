@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct TrueNAS_RemoteApp: App {
@@ -11,6 +12,10 @@ struct TrueNAS_RemoteApp: App {
     @State private var reporting    = ReportingViewModel()
     @State private var system       = SystemViewModel()
     @State private var settings     = SettingsViewModel()
+
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() { UNUserNotificationCenter.current().delegate = NotificationTaps.shared }
 
     var body: some Scene {
         WindowGroup {
@@ -30,5 +35,12 @@ struct TrueNAS_RemoteApp: App {
         }
         .defaultSize(width: 1100, height: 750)
         .windowResizability(.contentMinSize)
+        .onChange(of: scenePhase) { if scenePhase == .background { BackgroundCheck.schedule() } }
+        .backgroundTask(.appRefresh(BackgroundCheck.id)) { await checkInBackground() }
+    }
+
+    private func checkInBackground() async {
+        guard settings.connection.canConnect else { return }
+        await BackgroundCheck.run(server: settings.activeServer?.displayName ?? "TrueNAS", notify: settings.alertNotifications)
     }
 }

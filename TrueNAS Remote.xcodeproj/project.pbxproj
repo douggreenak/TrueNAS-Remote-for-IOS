@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		AABB500D2FC2953A00BE21C8 /* TrueNAS Remote Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = AABB50012FC2953A00BE21C8 /* TrueNAS Remote Watch App.app */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		DD02002FC2953A00BE21C8 /* TrueNAS Widgets.appex */ = {isa = PBXBuildFile; fileRef = DD01002FC2953A00BE21C8; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -32,6 +33,13 @@
 			remoteGlobalIDString = 91BA50E02FC2953A00BE21C8;
 			remoteInfo = "TrueNAS Remote";
 		};
+		DD04002FC2953A00BE21C8 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 91BA50D92FC2953A00BE21C8;
+			proxyType = 1;
+			remoteGlobalIDString = DD08002FC2953A00BE21C8;
+			remoteInfo = "TrueNAS Widgets";
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -46,6 +54,17 @@
 			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DD03002FC2953A00BE21C8 /* Embed Widgets */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				DD02002FC2953A00BE21C8 /* TrueNAS Widgets.appex */,
+			);
+			name = "Embed Widgets";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -53,6 +72,7 @@
 		AABB50012FC2953A00BE21C8 /* TrueNAS Remote Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "TrueNAS Remote Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		CC01022FC2953A00BE21C800 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "TrueNAS RemoteTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		CC02022FC2953A00BE21C800 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "TrueNAS RemoteUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		DD01002FC2953A00BE21C8 /* TrueNAS Widgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "TrueNAS Widgets.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -74,6 +94,16 @@
 		CC02032FC2953A00BE21C800 = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = "TrueNAS RemoteUITests";
+			sourceTree = "<group>";
+		};
+		DD06002FC2953A00BE21C8 /* TrueNAS Widgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "TrueNAS Widgets";
+			sourceTree = "<group>";
+		};
+		DD07002FC2953A00BE21C8 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "Shared";
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -107,6 +137,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DD10002FC2953A00BE21C8 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -115,6 +152,8 @@
 			children = (
 				91BA50E32FC2953A00BE21C8 /* TrueNAS Remote */,
 				AABB50022FC2953A00BE21C8 /* TrueNAS Remote Watch App */,
+				DD06002FC2953A00BE21C8 /* TrueNAS Widgets */,
+				DD07002FC2953A00BE21C8 /* Shared */,
 				CC01032FC2953A00BE21C800,
 				CC02032FC2953A00BE21C800,
 				91BA50E22FC2953A00BE21C8 /* Products */,
@@ -127,6 +166,7 @@
 				91BA50E12FC2953A00BE21C8 /* TrueNAS Remote.app */,
 				AABB50012FC2953A00BE21C8 /* TrueNAS Remote Watch App.app */,
 				CC01022FC2953A00BE21C800,
+				DD01002FC2953A00BE21C8 /* TrueNAS Widgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -142,14 +182,17 @@
 				91BA50DE2FC2953A00BE21C8 /* Frameworks */,
 				91BA50DF2FC2953A00BE21C8 /* Resources */,
 				AABB500C2FC2953A00BE21C8 /* Embed Watch Content */,
+				DD03002FC2953A00BE21C8 /* Embed Widgets */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				AABB500B2FC2953A00BE21C8 /* PBXTargetDependency */,
+				DD05002FC2953A00BE21C8 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				91BA50E32FC2953A00BE21C8 /* TrueNAS Remote */,
+				DD07002FC2953A00BE21C8 /* Shared */,
 			);
 			name = "TrueNAS Remote";
 			packageProductDependencies = (
@@ -222,6 +265,27 @@
 			productReference = CC02022FC2953A00BE21C800;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		DD08002FC2953A00BE21C8 /* TrueNAS Widgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DD12002FC2953A00BE21C8;
+			buildPhases = (
+				DD09002FC2953A00BE21C8 /* Sources */,
+				DD10002FC2953A00BE21C8 /* Frameworks */,
+				DD11002FC2953A00BE21C8 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				DD06002FC2953A00BE21C8 /* TrueNAS Widgets */,
+				DD07002FC2953A00BE21C8 /* Shared */,
+			);
+			name = "TrueNAS Widgets";
+			productName = "TrueNAS Widgets";
+			productReference = DD01002FC2953A00BE21C8 /* TrueNAS Widgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -256,6 +320,7 @@
 			targets = (
 				91BA50E02FC2953A00BE21C8 /* TrueNAS Remote */,
 				AABB50062FC2953A00BE21C8 /* TrueNAS Remote Watch App */,
+				DD08002FC2953A00BE21C8 /* TrueNAS Widgets */,
 				CC01012FC2953A00BE21C800,
 				CC02012FC2953A00BE21C800,
 			);
@@ -285,6 +350,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		CC02062FC2953A00BE21C800 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DD11002FC2953A00BE21C8 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -322,6 +394,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DD09002FC2953A00BE21C8 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -339,6 +418,12 @@
 			isa = PBXTargetDependency;
 			target = 91BA50E02FC2953A00BE21C8;
 			targetProxy = CC02082FC2953A00BE21C800;
+		};
+		DD05002FC2953A00BE21C8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilter = ios;
+			target = DD08002FC2953A00BE21C8 /* TrueNAS Widgets */;
+			targetProxy = DD04002FC2953A00BE21C8;
 		};
 /* End PBXTargetDependency section */
 
@@ -468,7 +553,9 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphone*]" = Config/AppGroup.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "TrueNAS Remote/TrueNAS Remote-macOS.entitlements";
+				INFOPLIST_FILE = "Config/App-Info.plist";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEAD_CODE_STRIPPING = YES;
@@ -476,7 +563,7 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
-				ENABLE_USER_SELECTED_FILES = readonly;
+				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "TrueNAS Remote needs local network access to connect to your TrueNAS server.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -499,7 +586,7 @@
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = auto;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -516,7 +603,9 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphone*]" = Config/AppGroup.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "TrueNAS Remote/TrueNAS Remote-macOS.entitlements";
+				INFOPLIST_FILE = "Config/App-Info.plist";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEAD_CODE_STRIPPING = YES;
@@ -524,7 +613,7 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
-				ENABLE_USER_SELECTED_FILES = readonly;
+				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "TrueNAS Remote needs local network access to connect to your TrueNAS server.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -547,7 +636,7 @@
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = auto;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -687,6 +776,58 @@
 			};
 			name = Release;
 		};
+		DD13002FC2953A00BE21C8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/AppGroup.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 85687ZHB37;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Widgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "TrueNAS Remote";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "douggreenak.TrueNAS-Remote.widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		DD14002FC2953A00BE21C8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/AppGroup.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 85687ZHB37;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Widgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "TrueNAS Remote";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "douggreenak.TrueNAS-Remote.widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -731,6 +872,15 @@
 			buildConfigurations = (
 				CC02102FC2953A00BE21C800,
 				CC02112FC2953A00BE21C800,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DD12002FC2953A00BE21C8 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DD13002FC2953A00BE21C8 /* Debug */,
+				DD14002FC2953A00BE21C8 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

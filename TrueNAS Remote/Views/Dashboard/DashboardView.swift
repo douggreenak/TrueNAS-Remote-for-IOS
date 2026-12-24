@@ -143,6 +143,11 @@ struct DashboardView: View {
     /// paired Apple Watch via WatchConnectivity.  No-op when Watch app is not
     /// installed or the iPhone-Watch session is inactive.
     private func syncToWatch() {
+        // The widgets keep the last state that is known for certain.
+        if system.failures.loaded.contains("alerts"), storage.failures.loaded.contains("pools"),
+           !(system.failures.items + storage.failures.items).contains(where: { ["alerts", "pools"].contains($0.section) }) {
+            BackgroundCheck.publish(server: settings.activeServer?.displayName ?? vm.systemInfo.hostname, pools: storage.pools, alerts: system.alerts)
+        }
         WatchSyncManager.shared.send(payload: WatchPayload(
             hostname:   vm.systemInfo.hostname,
             cpuPercent: vm.systemInfo.cpuUsage,
