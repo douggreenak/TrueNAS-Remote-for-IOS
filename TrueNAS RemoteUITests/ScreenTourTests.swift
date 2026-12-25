@@ -22,9 +22,18 @@ final class ScreenTourTests: XCTestCase {
              suffix: "-large")
     }
 
+    /// Xcode's log of every element it looks at would go through the app's output. On GitHub's Macs that was
+    /// millions of lines, and the app stopped answering while it waited to write them.
+    @MainActor
+    private func quietApp() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["OS_ACTIVITY_DT_MODE"] = "NO"
+        return app
+    }
+
     @MainActor
     private func tour(arguments: [String] = [], suffix: String = "") {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"] + arguments
         app.launch()
         for screen in screens {
@@ -39,7 +48,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testRunningJobShowsProgress() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         open("Data Protection", in: app)
@@ -65,7 +74,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testOfflineBanner() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES", "-demoScenario", "offline"]
         app.launch()
         XCTAssertTrue(app.buttons["Retry"].firstMatch.waitForExistence(timeout: 5))
@@ -77,7 +86,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testUnverifiedCertificateAsks() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES", "-demoScenario", "untrusted"]
         app.launch()
         XCTAssertTrue(app.alerts["Unverified Certificate"].waitForExistence(timeout: 5))
@@ -89,7 +98,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testFailedLoadsAreShown() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES", "-demoScenario", "error"]
         app.launch()
         open("Shares", in: app)
@@ -141,7 +150,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testSignInAsksForACode() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         open("App Settings", in: app)
@@ -176,7 +185,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testEmptyListSaysSo() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES", "-demoScenario", "empty"]
         app.launch()
         open("Shares", in: app)
@@ -189,7 +198,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testSearchNarrowsAList() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         open("Shares", in: app)
@@ -208,7 +217,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testDisablingAShareAsksFirst() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         open("Shares", in: app)
@@ -224,7 +233,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testReadOnlyAccountCannotToggleShares() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES", "-demoScenario", "readonly"]
         app.launch()
         open("Shares", in: app)
@@ -239,7 +248,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testRejectedValueIsShownByItsField() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         open("Datasets", in: app)
@@ -263,7 +272,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testJobsAndAlertsOpenFromAnyScreen() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         open("Network", in: app)
@@ -289,7 +298,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testSearchOpensTheMatchingTab() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Browse"].waitForExistence(timeout: 30))
@@ -314,7 +323,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testDashboardCardsLinkAndHide() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["health"].firstMatch.waitForExistence(timeout: 30), app.debugDescription)
@@ -344,7 +353,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testDatasetFormsAndSnapshots() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         open("Datasets", in: app)
@@ -1681,7 +1690,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     private func launchDemo(_ more: String...) -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"] + more
         app.launch()
         return app
