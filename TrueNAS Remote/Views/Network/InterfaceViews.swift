@@ -140,7 +140,7 @@ struct NetworkLossesForm: View {
         }
         .task {
             // Starts with what is in use now.
-            guard let state = (try? await TrueNASNetworkManager.shared.fetchDraft("network.configuration.config"))?["state"].object else { return }
+            guard let state = (await optional("the current settings") { try await TrueNASNetworkManager.shared.fetchDraft("network.configuration.config") })?["state"].object else { return }
             for field in losses.fields + ["ipv4gateway"] where !draft.has(field) { draft[field] = state[field] ?? .string("") }
         }
     }
@@ -295,7 +295,7 @@ struct InterfaceForm: View {
         default: return
         }
         guard let body = try? JSONSerialization.data(withJSONObject: params) else { return }
-        candidates = ((try? await TrueNASNetworkManager.shared.call(method: method, params: body, as: Draft.self))?.values.keys.sorted()) ?? []
+        candidates = ((await optional("the interfaces to choose from") { try await TrueNASNetworkManager.shared.call(method: method, params: body, as: Draft.self) })?.values.keys.sorted()) ?? []
     }
 }
 
@@ -334,7 +334,7 @@ struct NetworkSettingsForm: View {
             } header: { Text("Outbound Traffic") } footer: { Text("Which of its own services the server may use the internet for.") }
         }
         .task {
-            let found = try? await TrueNASNetworkManager.shared.call(method: "network.configuration.activity_choices", as: [[String]].self)
+            let found = await optional("the network activities") { try await TrueNASNetworkManager.shared.call(method: "network.configuration.activity_choices", as: [[String]].self) }
             activities = (found ?? []).compactMap { $0.count == 2 ? ($0[0], $0[1]) : nil }
         }
     }
@@ -463,6 +463,7 @@ struct IPMIView: View {
             }
         }
         .confirmation($pending)
+        .loadFailures(failures, shownInPlace: ["IPMI"])
         .sheet(item: $editing) { IPMIForm(channel: $0.channel, done: load) }
         .errorAlert($problem)
         .task { await load() }
@@ -471,7 +472,7 @@ struct IPMIView: View {
     private func load() async {
         let network = TrueNASNetworkManager.shared
         if let value = failures.value("IPMI", await attempt { try await network.call(method: "ipmi.lan.query", as: [Draft].self) }) { channels = value }
-        chassis = try? await network.fetchDraft("ipmi.chassis.info")
+        if let value = failures.extra("the chassis status", await attempt { try await network.fetchDraft("ipmi.chassis.info") }) { chassis = value }
     }
 
     private func identify(_ verb: String) {

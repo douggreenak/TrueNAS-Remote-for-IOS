@@ -167,6 +167,7 @@ private struct FileDetails: View {
     let path: String
     let download: () -> Void
     @State private var stat: Draft?
+    @State private var failures = LoadFailures()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -187,8 +188,13 @@ private struct FileDetails: View {
             .navigationTitle(file.name)
             .toolbarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            .loadFailures(failures)
         }
         .presentationDetents([.medium, .large])
-        .task { stat = try? await TrueNASNetworkManager.shared.call(method: "filesystem.stat", params: JSONSerialization.data(withJSONObject: [path]), as: Draft.self) }
+        .task {
+            stat = failures.extra("its owner and date", await attempt {
+                try await TrueNASNetworkManager.shared.call(method: "filesystem.stat", params: JSONSerialization.data(withJSONObject: [path]), as: Draft.self)
+            })
+        }
     }
 }

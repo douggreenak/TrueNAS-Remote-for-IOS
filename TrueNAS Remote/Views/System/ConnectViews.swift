@@ -106,6 +106,7 @@ struct LicenseView: View {
     @State private var serial = ""
     @State private var isLoaded = false
     @State private var isAdding = false
+    @State private var failures = LoadFailures()
     @State private var entitlements: [(name: String, isEntitled: Bool, message: String)] = []
     @State private var problem: String?
 
@@ -151,6 +152,7 @@ struct LicenseView: View {
         .navigationTitle("License")
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
+        .loadFailures(failures)
         .sheet(isPresented: $isAdding) { LicenseForm { await load() } }
         .errorAlert($problem)
         .task { await load() }
@@ -167,7 +169,7 @@ struct LicenseView: View {
             let found = AccountAccess.shared.isAtLeast(27) ? try await network.call(method: "truenas.license.info", as: JSONValue.self) : info["license"]
             license = found.object.map(Draft.init)
             isLoaded = true
-            if AccountAccess.shared.isAtLeast(27), let all = try? await network.fetchDraft("truenas.entitlements.info")["features"].object {
+            if AccountAccess.shared.isAtLeast(27), let all = failures.extra("what this server may use", await attempt { try await network.fetchDraft("truenas.entitlements.info") })?["features"].object {
                 entitlements = all.map { ($0.key, $0.value.object?["entitled"]?.bool ?? false, $0.value.object?["message"]?.string ?? "") }.sorted { $0.name < $1.name }
             }
         } catch is CancellationError {} catch { problem = error.localizedDescription }
@@ -198,6 +200,7 @@ private struct LicenseForm: View {
 struct SupportView: View {
     @State private var isLicensed = false
     @State private var hasProactive = false
+    @State private var failures = LoadFailures()
     @State private var sheet: Sheet?
     private enum Sheet: String, Identifiable { case ticket, contacts; var id: String { rawValue } }
 
@@ -219,6 +222,7 @@ struct SupportView: View {
         .navigationTitle("Support")
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
+        .loadFailures(failures)
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .ticket:   TicketForm()
@@ -228,10 +232,10 @@ struct SupportView: View {
         .task {
             let network = TrueNASNetworkManager.shared
             if AccountAccess.shared.isAtLeast(27) {
-                let check = try? await network.call(method: "truenas.entitlements.info", as: Draft.self)
+                let check = failures.extra("the support contract", await attempt { try await network.call(method: "truenas.entitlements.info", as: Draft.self) })
                 isLicensed = check?["features"].object?["SUPPORT"]?.object?["entitled"]?.bool ?? false
-            } else { isLicensed = (try? await network.fetchDraft("system.info"))?["license"].object != nil }
-            hasProactive = (try? await network.call(method: "support.is_available", as: Bool.self)) ?? false
+            } else { isLicensed = failures.extra("the support contract", await attempt { try await network.fetchDraft("system.info") })?["license"].object != nil }
+            hasProactive = failures.extra("proactive support", await attempt { try await network.call(method: "support.is_available", as: Bool.self) }) ?? false
         }
     }
 }

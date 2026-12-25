@@ -228,7 +228,7 @@ private struct SMBAccessForm: View {
             do {
                 entries = try await network.fetchSMBAccess(share: share)
                 original = entries
-                accounts = (try? await network.fetchSMBAccounts()) ?? []
+                accounts = (await optional("the users and groups") { try await network.fetchSMBAccounts() }) ?? []
             } catch { problem = error.localizedDescription }
         }
     }

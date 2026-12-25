@@ -44,48 +44,34 @@ extension TrueNASNetworkManager {
     }
 
     func fetchReporting(named graph: String, identifier: String?, unit: String) async throws -> [ReportingSeries] {
-
-        // ── Response ──────────────────────────────────────────────────────
-        struct Response: Decodable {
-            let name: String
-            let data: [[Double?]]?
-            let legend: [String]?
-        }
-
-        // Decode + process the (potentially large) time-series payload off-actor
-        // so the actor stays free for other concurrent calls during chart updates.
-        func decode(_ raw: Data) async -> [ReportingSeries] {
-            let work = Task.detached { () -> [ReportingSeries] in
-                let decoder = JSONDecoder()
-                guard let results = try? decoder.decode([Response].self, from: raw),
-                      let first   = results.first,
-                      let rows    = first.data,
-                      !rows.isEmpty
-                else { return [] }
-
-                let names = Array((first.legend ?? ["time", "value"]).dropFirst())
-                var series: [ReportingSeries] = names.map { ReportingSeries(name: $0, points: []) }
-
-                for row in rows {
-                    guard row.count > 1, let ts = row.first, let timestamp = ts else { continue }
-                    let t = Date(timeIntervalSince1970: timestamp)
-                    for (i, val) in row.dropFirst().enumerated() {
-                        if i < series.count, let v = val {
-                            series[i].points.append(ReportingPoint(time: t, value: v))
-                        }
-                    }
-                }
-                return series
-            }
-            return await work.value
-        }
-
         // Build params: [[{"name": "cpu"}]] or [[{"name": "interface", "identifier": "em0"}]]
         // Omit "identifier" key entirely when nil (don't send "identifier": null)
         var graphItem: [String: Any] = ["name": graph]
         if let id = identifier { graphItem["identifier"] = id }
         let params = try JSONSerialization.data(withJSONObject: [[graphItem], ["unit": unit]])
         let raw = try await call(method: "reporting.get_data", params: params)
-        return await decode(raw)
+        // Off the actor, which stays free for other calls while a large answer is read.
+        return try await Task.detached { try Self.series(from: raw) }.value
+    }
+
+    private nonisolated struct Response: Decodable {
+        let data: [[Double?]]?
+        let legend: [String]?
+    }
+
+    private nonisolated static func series(from raw: Data) throws -> [ReportingSeries] {
+        let results: [Response]
+        do { results = try JSONDecoder().decode([Response].self, from: raw) } catch { throw NetworkError.decodingError(error.localizedDescription) }
+        guard let first = results.first, let rows = first.data, !rows.isEmpty else { return [] }
+        // The first column is the time.
+        var series = (first.legend ?? ["time", "value"]).dropFirst().map { ReportingSeries(name: $0, points: []) }
+        for row in rows {
+            guard row.count > 1, let start = row[0] else { continue }
+            let time = Date(timeIntervalSince1970: start)
+            for (i, value) in row.dropFirst().enumerated() where i < series.count {
+                if let value { series[i].points.append(ReportingPoint(time: time, value: value)) }
+            }
+        }
+        return series
     }
 }

@@ -159,6 +159,7 @@ struct BootPoolView: View {
         .toolbarTitleDisplayMode(.inline)
         .activityButton()
         .confirmation($pending)
+        .loadFailures(failures, shownInPlace: ["the boot disks"])
         .sheet(item: $form) { DiskForm(purpose: $0, done: load) }
         .errorAlert($problem)
         .task { await load() }
@@ -167,7 +168,7 @@ struct BootPoolView: View {
     private func load() async {
         let network = TrueNASNetworkManager.shared
         if let value = failures.value("the boot disks", await attempt { try await network.fetchDraft("boot.get_state") }) { pool = value }
-        interval = (try? await network.fetchDraft("system.advanced.config"))?["boot_scrub"].int
+        interval = failures.extra("the scrub schedule", await attempt { try await network.fetchDraft("system.advanced.config") })?["boot_scrub"].int
     }
 
     private func scrub() {
@@ -226,7 +227,7 @@ struct BootPoolView: View {
                 }
                 Section { Toggle("Erase everything on \(chosen.isEmpty ? "the new disk" : chosen)", isOn: $understands) }
             }
-            .task { disks = (try? await TrueNASNetworkManager.shared.fetchUnusedDisks()) ?? [] }
+            .task { disks = (await optional("the unused disks") { try await TrueNASNetworkManager.shared.fetchUnusedDisks() }) ?? [] }
         }
     }
 }

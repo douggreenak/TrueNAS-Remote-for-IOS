@@ -187,25 +187,25 @@ class DashboardViewModel {
 
     // MARK: - Range-aware chart history (for detail views, #11)
 
-    func fetchCPUHistory(unit: String) async -> [ReportingPoint] {
-        let data = (try? await network.fetchReporting(graph: .cpu, unit: unit)) ?? []
+    func fetchCPUHistory(unit: String) async throws -> [ReportingPoint] {
+        let data = try await network.fetchReporting(graph: .cpu, unit: unit)
         return (data.first(where: { $0.name == "cpu" }) ?? data.first)?.points ?? []
     }
 
-    func fetchMemoryHistory(unit: String, memTotal: Int64) async -> [ReportingPoint] {
-        let data = (try? await network.fetchReporting(graph: .memory, unit: unit)) ?? []
+    func fetchMemoryHistory(unit: String, memTotal: Int64) async throws -> [ReportingPoint] {
+        let data = try await network.fetchReporting(graph: .memory, unit: unit)
         let avail = (data.first(where: { $0.name.lowercased() == "available" }) ?? data.first)?.points ?? []
         let total = Double(memTotal)
         return avail.map { ReportingPoint(time: $0.time, value: max(0, total - $0.value)) }
     }
 
-    func fetchARCHistory(unit: String) async -> [ReportingPoint] {
-        let data = (try? await network.fetchReporting(graph: .arcsize, unit: unit)) ?? []
+    func fetchARCHistory(unit: String) async throws -> [ReportingPoint] {
+        let data = try await network.fetchReporting(graph: .arcsize, unit: unit)
         return (data.first(where: { $0.name.lowercased().contains("arc") }) ?? data.first)?.points ?? []
     }
 
-    func fetchTemperatureHistory(unit: String) async -> [ReportingPoint] {
-        let data = (try? await network.fetchReporting(graph: .cputemp, unit: unit)) ?? []
+    func fetchTemperatureHistory(unit: String) async throws -> [ReportingPoint] {
+        let data = try await network.fetchReporting(graph: .cputemp, unit: unit)
         return (data.first(where: { $0.name == "cpu" }) ?? data.first)?.points ?? []
     }
 }

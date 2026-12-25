@@ -98,14 +98,14 @@ struct SnapshotTaskForm: View {
             if losing > 0 { RetentionChoice(count: losing, fixesDates: $fixesDates) }
         }
         .task {
-            let all = (try? await TrueNASNetworkManager.shared.fetchDatasets()) ?? []
+            let all = (await optional("the datasets") { try await TrueNASNetworkManager.shared.fetchDatasets() }) ?? []
             datasets = (Dataset.unlockedNames(in: all, of: .filesystem) + Dataset.unlockedNames(in: all, of: .volume)).sorted()
         }
         .task(id: changes) {
             guard let id = task?["id"].int, !changes.isEmpty else { losing = 0; return }
             // Waits for typing to pause.
             guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
-            let count = try? await TrueNASNetworkManager.shared.snapshotsLosingRetention(task: Int(id), changes: changes)
+            let count = await optional("what this does to existing snapshots") { try await TrueNASNetworkManager.shared.snapshotsLosingRetention(task: Int(id), changes: changes) }
             if !Task.isCancelled { losing = count ?? 0 }
         }
     }

@@ -37,7 +37,7 @@ class NetworkViewModel {
         defer { isLoading = false }
         async let i = attempt { try await network.fetchInterfaces() }
         async let c = attempt { try await network.fetchNetworkConfig() }
-        if !hasAskedAboutIPMI, let found = try? await network.call(method: "ipmi.is_loaded", as: Bool.self) {
+        if !hasAskedAboutIPMI, let found = failures.extra("whether there is IPMI", await attempt { try await network.call(method: "ipmi.is_loaded", as: Bool.self) }) {
             hasIPMI = found
             hasAskedAboutIPMI = true
         }

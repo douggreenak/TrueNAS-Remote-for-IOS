@@ -36,6 +36,7 @@ struct TrueNAS_RemoteApp: App {
         }
         .defaultSize(width: 1100, height: 750)
         .windowResizability(.contentMinSize)
+        .onChange(of: settings.temperatureUnit) { WatchSyncManager.shared.use(settings.temperatureUnit) }
         .onChange(of: scenePhase) { if scenePhase == .background { BackgroundCheck.schedule() } }
         .backgroundTask(.appRefresh(BackgroundCheck.id)) { await checkInBackground() }
     }

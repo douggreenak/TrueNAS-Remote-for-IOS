@@ -42,6 +42,29 @@ struct LoadFailures: Equatable {
     }
 }
 
+extension LoadFailures {
+    /// For something a page can be used without. A server whose version lacks the method is not a failure.
+    mutating func extra<T>(_ section: String, _ result: Result<T, any Error>) -> T? {
+        if case .failure(NetworkError.rpcError(-32601, _)) = result { return nil }
+        return value(section, result)
+    }
+}
+
+/// What the form on screen could not load, besides the thing it edits. `ServerForm` shows it.
+@Observable
+final class FormLoads {
+    static let shared = FormLoads()
+    fileprivate(set) var failures = LoadFailures()
+    func clear() { failures = LoadFailures() }
+}
+
+/// Loads something a form can be used without, such as a list of choices. A failure is noted on the
+/// form, except when the server's version does not have the method.
+func optional<T>(_ name: String, _ operation: () async throws -> T) async -> T? {
+    let result = await attempt(operation)
+    return FormLoads.shared.failures.extra(name, result)
+}
+
 /// A short confirmation that something the user asked for was done.
 @Observable
 final class Notices {

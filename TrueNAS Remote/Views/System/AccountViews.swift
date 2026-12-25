@@ -144,7 +144,7 @@ struct UserFields: View {
             // Some shells are only for members of certain groups.
             let ids = (draft["groups"].array ?? []).map(\.any)
             guard let params = try? JSONSerialization.data(withJSONObject: [ids]) else { return }
-            if let choices = try? await TrueNASNetworkManager.shared.call(method: "user.shell_choices", params: params, as: Draft.self) {
+            if let choices = await optional("the shells", { try await TrueNASNetworkManager.shared.call(method: "user.shell_choices", params: params, as: Draft.self) }) {
                 shells = choices.values.compactMapValues(\.string)
             }
         }
@@ -231,7 +231,7 @@ struct PrivilegeFields: View {
             ValidatedField(key: "web_shell", errors: errors) { Toggle("Can open the server\u{2019}s terminal", isOn: $draft.bool("web_shell")) }
         }
         .task {
-            let all = (try? await TrueNASNetworkManager.shared.call(method: "privilege.roles", as: [Draft].self)) ?? []
+            let all = (await optional("the roles") { try await TrueNASNetworkManager.shared.call(method: "privilege.roles", as: [Draft].self) }) ?? []
             // Others are the server's own building blocks, which it no longer takes here.
             roles = all.filter { !$0.bool("builtin") }.map { $0.text("name") }.sorted()
         }

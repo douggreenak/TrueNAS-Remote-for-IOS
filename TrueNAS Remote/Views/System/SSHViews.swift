@@ -14,7 +14,7 @@ struct SSHCredential: Identifiable {
         try await TrueNASNetworkManager.shared.call(method: "keychaincredential.query", as: [Draft].self).map(SSHCredential.init)
     }
     static func connections() async -> [(id: Int64, title: String)] {
-        ((try? await all()) ?? []).filter { !$0.isKeyPair }.map { ($0.id, $0.name) }
+        ((await optional("the SSH connections") { try await all() }) ?? []).filter { !$0.isKeyPair }.map { ($0.id, $0.name) }
     }
 
     /// One line per host key, such as "ed25519 SHA256:…", as ssh itself shows them.

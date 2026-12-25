@@ -57,7 +57,7 @@ struct SSHServiceForm: View {
         .task {
             interfaces = await TrueNASNetworkManager.shared.fetchChoices("ssh.bindiface_choices")
             // Built-in groups are for the system's own accounts, except those for administrators.
-            groups = ((try? await TrueNASNetworkManager.shared.fetchGroups()) ?? []).filter { !$0.builtIn || $0.name.contains("administrators") }.map(\.name)
+            groups = ((await optional("the groups") { try await TrueNASNetworkManager.shared.fetchGroups() }) ?? []).filter { !$0.builtIn || $0.name.contains("administrators") }.map(\.name)
         }
     }
 }
@@ -136,7 +136,7 @@ struct FTPServiceForm: View {
             OptionsSection(key: "options", draft: $draft, errors: errors)
         }
         .task {
-            guard let found = try? await TrueNASNetworkManager.shared.fetchCertificates() else { return }
+            guard let found = await optional("the certificates", { try await TrueNASNetworkManager.shared.fetchCertificates() }) else { return }
             certificates = found.map { (Int64($0.id), $0.name) }
         }
     }
@@ -217,7 +217,7 @@ struct UPSServiceForm: View {
             OptionsSection(title: "Options for the Service (upsd.conf)", key: "optionsupsd", draft: $draft, errors: errors)
         }
         .task {
-            ports = (try? await TrueNASNetworkManager.shared.call(method: "ups.port_choices", as: [String].self)) ?? []
+            ports = (await optional("the ports") { try await TrueNASNetworkManager.shared.call(method: "ups.port_choices", as: [String].self) }) ?? []
             drivers = await TrueNASNetworkManager.shared.fetchChoices("ups.driver_choices")
         }
     }

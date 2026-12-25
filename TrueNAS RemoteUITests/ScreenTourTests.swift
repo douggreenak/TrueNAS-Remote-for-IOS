@@ -102,6 +102,43 @@ final class ScreenTourTests: XCTestCase {
         add(shot)
     }
 
+    /// Forms and charts say which part is missing, and the GPU form does not start from an empty list.
+    @MainActor
+    func testMissingPartsAreShown() {
+        let app = launchDemo("-demoFailing", "system.advanced.config,pool.dataset.query,reporting.get_data,update.config")
+        open("System", in: app)
+        hittable("Update", in: app)?.tap()
+        XCTAssertTrue(app.staticTexts["Could not load the update settings"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("Missing-Update", app)
+        hittable("Settings", in: app)?.tap()
+        let gpus = app.buttons["Isolated GPUs"]
+        XCTAssertTrue(app.buttons["Web Interface"].waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<5 where !canTap(gpus, in: app) { app.swipeUp() }
+        gpus.tap()
+        let form = app.navigationBars["Isolated GPUs"]
+        XCTAssertTrue(app.staticTexts["Demo error for system.advanced.config"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(form.buttons["Save"].isEnabled)
+        XCTAssertEqual(app.switches.count, 0)
+        attach("Missing-GPUs", app)
+        form.buttons["Cancel"].tap()
+        XCTAssertTrue(form.waitForNonExistence(timeout: 10))
+
+        open("Data Protection", in: app)
+        let row = app.staticTexts["tank/media"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+        row.tap()
+        XCTAssertTrue(app.staticTexts["Could not load the datasets"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("Missing-Datasets", app)
+        app.navigationBars["Edit Snapshot Task"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Edit Snapshot Task"].waitForNonExistence(timeout: 10))
+
+        open("Dashboard", in: app)
+        app.swipeUp(velocity: .slow)   // the warnings cover the lower cards
+        hittable("CPU", in: app)?.tap()
+        XCTAssertTrue(app.staticTexts["Could not load CPU history"].waitForExistence(timeout: 15), app.debugDescription)
+        attach("Missing-CPU", app)
+    }
+
     @MainActor
     func testSignInAsksForACode() {
         let app = XCUIApplication()

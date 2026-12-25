@@ -351,9 +351,9 @@ private struct DirectoryJoinForm: View {
         }
         .task {
             let network = TrueNASNetworkManager.shared
-            certificates = (try? await network.fetchDraft("directoryservices.certificate_choices"))?.values.keys.sorted() ?? []
+            certificates = (await optional("the certificates") { try await network.fetchDraft("directoryservices.certificate_choices") })?.values.keys.sorted() ?? []
             if join.configuration["hostname"].string == nil, join.type != .ldap,
-               let name = try? await network.fetchDraft("network.configuration.config")["hostname"] { join.configuration["hostname"] = name }
+               let name = await optional("the server's name", { try await network.fetchDraft("network.configuration.config")["hostname"] }) { join.configuration["hostname"] = name }
         }
     }
 

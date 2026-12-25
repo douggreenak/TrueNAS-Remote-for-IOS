@@ -281,8 +281,8 @@ struct ContainerForm: View {
         }
         .task {
             let network = TrueNASNetworkManager.shared
-            pools = ((try? await network.fetchDraft("container.pool_choices"))?.values.keys.sorted()) ?? []
-            preferred = (try? await network.fetchDraft("lxc.config"))?["preferred_pool"].string
+            pools = ((await optional("the pools") { try await network.fetchDraft("container.pool_choices") })?.values.keys.sorted()) ?? []
+            preferred = (await optional("the preferred pool") { try await network.fetchDraft("lxc.config") })?["preferred_pool"].string
         }
     }
 }
@@ -345,8 +345,8 @@ struct ContainerDefaultsForm: View {
         }
         .task {
             let network = TrueNASNetworkManager.shared
-            pools = ((try? await network.fetchDraft("container.pool_choices"))?.values.keys.sorted()) ?? []
-            bridges = ((try? await network.fetchDraft("lxc.bridge_choices"))?.values ?? [:]).filter { $0.value.string != "Automatic" && !$0.key.isEmpty }
+            pools = ((await optional("the pools") { try await network.fetchDraft("container.pool_choices") })?.values.keys.sorted()) ?? []
+            bridges = ((await optional("the bridges") { try await network.fetchDraft("lxc.bridge_choices") })?.values ?? [:]).filter { $0.value.string != "Automatic" && !$0.key.isEmpty }
                 .map { ($0.key, $0.value.string ?? $0.key) }.sorted { $0.0 < $1.0 }
         }
     }

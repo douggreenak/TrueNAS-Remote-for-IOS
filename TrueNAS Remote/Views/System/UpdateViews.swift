@@ -9,6 +9,7 @@ struct UpdatePage: View {
     @State private var installing: Version?
     @State private var isRestarting = false
     @State private var isInstalled = false
+    @State private var failures = LoadFailures()
     @State private var problem: String?
 
     struct Version: Identifiable {
@@ -68,6 +69,7 @@ struct UpdatePage: View {
         .sheet(item: $installing) { version in InstallForm(version: version) { isInstalled = true } }
         .background { Color.clear.sheet(isPresented: $isRestarting) { PowerForm(action: .restart, reason: "System update") } }
         .errorAlert($problem)
+        .loadFailures(failures)
         .task { await load(force: false) }
         .refreshable { await load(force: true) }
     }
@@ -79,10 +81,9 @@ struct UpdatePage: View {
     private func load(force: Bool) async {
         await dashboard.checkForUpdate(force: force)
         let network = TrueNASNetworkManager.shared
-        settings = try? await network.fetchDraft("update.config")
-        profiles = (try? await network.call(method: "update.profile_choices", as: [String: Draft].self)) ?? [:]
-        // The check above already tells about failures.
-        let found = (try? await network.call(method: "update.available_versions", as: [Draft].self)) ?? []
+        settings = failures.extra("the update settings", await attempt { try await network.fetchDraft("update.config") })
+        profiles = failures.extra("the kinds of updates", await attempt { try await network.call(method: "update.profile_choices", as: [String: Draft].self) }) ?? [:]
+        let found = failures.extra("the available versions", await attempt { try await network.call(method: "update.available_versions", as: [Draft].self) }) ?? []
         versions = found.compactMap { entry in entry["version"].object.map { Version(train: entry.text("train"), details: Draft($0)) } }
     }
 
