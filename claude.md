@@ -14,7 +14,7 @@
 - **Widgets**: `TrueNAS Widgets` shows the `ServerSnapshot` that the app saves in the app group. It never contacts the server. `BackgroundCheck` refreshes it while the app is closed and posts new alerts
 - **Forms**: put `.task` on the first `Section`. A `Form` creates later sections only when they are scrolled to, so their tasks start late
 - **Lists**: use `ItemList` (flat, with search and sort) or `ListState` (sectioned); both tell loading, failed and empty apart from the view model's `LoadFailures`
-- **CI**: `.github/workflows/ci.yml` builds and tests every pull request
+- **CI**: `.github/workflows/ci.yml` builds and tests every pull request. The tests run in two halves (`.github/ui-tests.py`), then the Release and Mac builds, as GitHub rarely has more than two of these Macs free. UI tests start the app through `quietApp()`, which keeps its log out of the test output
 - **Demo mode**: launch with `-demoMode YES` (Debug builds); `-demoScenario empty|error|offline|untrusted|readonly|old`; `-demoFailing <method>,<method>` makes only those fail. The Watch app takes `-demoMode YES` too
 - **Stay off the actor**: `TrueNASNetworkManager` is an actor, so parsing and decoding large answers happens outside it (`_parseMessage`, `call<T>()`, `series(from:)`)
 - **Watch**: `WatchPayload` is declared in both the app and the Watch app; keep the two the same, and new fields optional
