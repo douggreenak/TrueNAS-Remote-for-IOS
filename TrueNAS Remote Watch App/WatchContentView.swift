@@ -72,12 +72,12 @@ private struct WatchMetricsPage: View {
                 }
 
                 // CPU temperature (shown when reporting data is available)
-                if let t = payload.tempC {
+                if let t = payload.tempC, let shown = payload.temperature {
                     HStack(spacing: 3) {
                         Image(systemName: "thermometer.medium")
                             .font(.caption2)
                             .foregroundStyle(t > 80 ? Color.red : t > 60 ? Color.orange : Color.secondary)
-                        Text(String(format: "%.0f°C", t))
+                        Text(shown)
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(t > 80 ? Color.red : t > 60 ? Color.orange : Color.secondary)
                     }

@@ -161,6 +161,10 @@ nonisolated enum DemoServer {
         if scenario == "error" && method != "system.info" {
             throw NetworkError.rpcError(-32001, "Demo error for \(method)")
         }
+        // `-demoFailing system.advanced.config,pool.dataset.query` makes only those fail.
+        if UserDefaults.standard.string(forKey: "demoFailing")?.split(separator: ",").contains(Substring(method)) == true {
+            throw NetworkError.rpcError(-32001, "Demo error for \(method)")
+        }
         if scenario == "empty" && method.hasSuffix(".query") {
             return Data("[]".utf8)
         }

@@ -156,6 +156,7 @@ struct DashboardView: View {
             poolsOK:    storage.pools.isEmpty || storage.pools.allSatisfy { $0.status.isHealthy },
             alertCount: system.activeAlerts.count,
             tempC:      vm.temperatures.last?.value,
+            isFahrenheit: settings.temperatureUnit == .fahrenheit,
             pools:      storage.pools.map { p in
                 WatchPool(name: p.name, statusOK: p.status.isHealthy,
                           usedPercent: p.usedFraction * 100)
@@ -707,6 +708,7 @@ struct CPUDetailView: View {
     @State private var displayTempHistory: [ReportingPoint] = []
     @State private var isLoadingHistory = false
     @State private var cpuChartSelection: Date? = nil
+    @State private var failures = LoadFailures()
     @State private var tempChartSelection: Date? = nil
 
     private var color: Color {
@@ -876,6 +878,7 @@ struct CPUDetailView: View {
         .listStyle(.insetGrouped)
         .listSectionSpacing(.default)
         .tightTop()
+        .loadFailures(failures)
         .task(id: timeRange) { await loadHistory() }
     }
 
@@ -883,13 +886,16 @@ struct CPUDetailView: View {
         isLoadingHistory = true
         defer { isLoadingHistory = false }
         if timeRange == .hour && !vm.cpuHistory.isEmpty {
+            failures = LoadFailures()
             displayHistory     = vm.cpuHistory
             displayTempHistory = vm.temperatures
         } else {
-            async let cpuFetch  = vm.fetchCPUHistory(unit: timeRange.rawValue)
-            async let tempFetch = vm.fetchTemperatureHistory(unit: timeRange.rawValue)
-            displayHistory     = await cpuFetch
-            displayTempHistory = await tempFetch
+            async let cpuFetch  = attempt { try await vm.fetchCPUHistory(unit: timeRange.rawValue) }
+            async let tempFetch = attempt { try await vm.fetchTemperatureHistory(unit: timeRange.rawValue) }
+            let (cpu, temperature) = await (cpuFetch, tempFetch)
+            guard !Task.isCancelled else { return }
+            displayHistory     = failures.value("CPU history", cpu) ?? []
+            displayTempHistory = failures.value("CPU temperature", temperature) ?? []
         }
     }
 
@@ -913,6 +919,7 @@ struct MemoryDetailView: View {
     @State private var displayARCHistory: [ReportingPoint] = []
     @State private var isLoadingHistory = false
     @State private var memChartSelection: Date? = nil
+    @State private var failures = LoadFailures()
     @State private var arcChartSelection: Date? = nil
 
     private var appsUsed: Int64 { max(0, vm.systemInfo.memoryUsed - vm.systemInfo.memoryZFSCache) }
@@ -1105,6 +1112,7 @@ struct MemoryDetailView: View {
         .listStyle(.insetGrouped)
         .listSectionSpacing(.default)
         .tightTop()
+        .loadFailures(failures)
         .task(id: timeRange) { await loadHistory() }
     }
 
@@ -1112,13 +1120,16 @@ struct MemoryDetailView: View {
         isLoadingHistory = true
         defer { isLoadingHistory = false }
         if timeRange == .hour && !vm.memoryHistory.isEmpty {
+            failures = LoadFailures()
             displayMemHistory = vm.memoryHistory
             displayARCHistory = vm.arcHistory
         } else {
-            async let memFetch = vm.fetchMemoryHistory(unit: timeRange.rawValue, memTotal: vm.systemInfo.memoryTotal)
-            async let arcFetch = vm.fetchARCHistory(unit: timeRange.rawValue)
-            displayMemHistory  = await memFetch
-            displayARCHistory  = await arcFetch
+            async let memFetch = attempt { try await vm.fetchMemoryHistory(unit: timeRange.rawValue, memTotal: vm.systemInfo.memoryTotal) }
+            async let arcFetch = attempt { try await vm.fetchARCHistory(unit: timeRange.rawValue) }
+            let (memory, cache) = await (memFetch, arcFetch)
+            guard !Task.isCancelled else { return }
+            displayMemHistory = failures.value("memory history", memory) ?? []
+            displayARCHistory = failures.value("ZFS cache history", cache) ?? []
         }
     }
 

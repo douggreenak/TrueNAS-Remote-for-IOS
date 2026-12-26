@@ -262,6 +262,6 @@ struct BindAddressSection: View {
             if all.isEmpty { Text("No addresses to choose from").foregroundStyle(.secondary) }
             ChoiceToggles(choices: all.map { ($0, $0) }, chosen: $draft.strings("bindip"))
         } header: { Text("Addresses") } footer: { Text("It answers on every address when none is chosen.") }
-        .task { addresses = (try? await TrueNASNetworkManager.shared.fetchDraft("\(service).bindip_choices"))?.values.keys.sorted() ?? [] }
+        .task { addresses = (await optional("the addresses") { try await TrueNASNetworkManager.shared.fetchDraft("\(service).bindip_choices") })?.values.keys.sorted() ?? [] }
     }
 }

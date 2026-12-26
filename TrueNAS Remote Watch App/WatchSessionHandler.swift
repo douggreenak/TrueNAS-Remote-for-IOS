@@ -21,9 +21,12 @@ final class WatchSessionHandler: NSObject {
 }
 
 extension WatchSessionHandler: WCSessionDelegate {
+    /// Starts with what the iPhone sent last, which is not delivered again after a relaunch.
     nonisolated func session(_ session: WCSession,
                  activationDidCompleteWith state: WCSessionActivationState,
-                 error: (any Error)?) {}
+                 error: (any Error)?) {
+        receive(session.receivedApplicationContext)
+    }
 
     // Receive dictionary pushed by iOS via updateApplicationContext
     nonisolated func session(_ session: WCSession,
@@ -45,6 +48,6 @@ extension WatchSessionHandler: WCSessionDelegate {
     private func apply(_ data: Data) {
         guard let payload = try? JSONDecoder().decode(WatchPayload.self, from: data) else { return }
         viewModel?.payload     = payload
-        viewModel?.lastUpdated = Date()
+        viewModel?.lastUpdated = payload.timestamp
     }
 }

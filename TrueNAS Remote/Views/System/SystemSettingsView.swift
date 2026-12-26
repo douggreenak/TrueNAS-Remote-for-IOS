@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct SystemSettingsView: View {
     @State private var sheet: Sheet?
     @State private var restartReasons: [String] = []
+    @State private var failures = LoadFailures()
     @State private var pending: PendingAction?
     @State private var problem: String?
     @State private var debugFile: URL?
@@ -84,6 +85,7 @@ struct SystemSettingsView: View {
             }
         }
         .savesFile($debugFile)
+        .loadFailures(failures)
         .errorAlert($problem)
         .task { await load() }
         .refreshable { await load() }
@@ -94,7 +96,7 @@ struct SystemSettingsView: View {
     }
 
     private func load() async {
-        let info = try? await TrueNASNetworkManager.shared.fetchDraft("system.reboot.info")
+        let info = failures.extra("whether a restart is needed", await attempt { try await TrueNASNetworkManager.shared.fetchDraft("system.reboot.info") })
         restartReasons = info?["reboot_required_reasons"].array?.compactMap { $0.object?["reason"]?.string } ?? []
     }
 
@@ -207,8 +209,10 @@ struct ConfigurationFileView: View {
 
 extension TrueNASNetworkManager {
     /// Choices the server gives as an object from value to title.
-    func fetchChoices(_ method: String) async -> [(value: String, title: String)] {
-        guard let found = try? await fetchDraft(method) else { return [] }
+    @MainActor func fetchChoices(_ method: String) async -> [(value: String, title: String)] {
+        // "system.general.timezone_choices" becomes "the timezone choices".
+        let name = "the " + (method.split(separator: ".").last ?? "").replacing("_", with: " ")
+        guard let found = await optional(name, { try await fetchDraft(method) }) else { return [] }
         return found.values.map { ($0.key, $0.value.string ?? $0.key) }.sorted { $0.1.localizedStandardCompare($1.1) == .orderedAscending }
     }
 }

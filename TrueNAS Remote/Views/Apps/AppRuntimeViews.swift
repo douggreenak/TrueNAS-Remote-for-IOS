@@ -242,8 +242,8 @@ struct AppSettingsForm: View {
             do {
                 draft = try await network.fetchDraft("docker.config")
                 original = draft
-                status = try? await network.fetchDraft("docker.status")
-                pools = ((try? await network.fetchPools()) ?? []).map(\.name)
+                status = await optional("the status") { try await network.fetchDraft("docker.status") }
+                pools = ((await optional("the pools") { try await network.fetchPools() }) ?? []).map(\.name)
             } catch { problem = error.localizedDescription }
         }
     }

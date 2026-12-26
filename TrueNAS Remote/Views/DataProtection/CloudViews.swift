@@ -142,8 +142,8 @@ struct CloudCredentialFields: View {
             }
         }
         .task {
-            providers = (try? await TrueNASNetworkManager.shared.fetchCloudProviders()) ?? []
-            keys = ((try? await SSHCredential.all()) ?? []).filter(\.isKeyPair)
+            providers = (await optional("the cloud providers") { try await TrueNASNetworkManager.shared.fetchCloudProviders() }) ?? []
+            keys = ((await optional("the SSH keys") { try await SSHCredential.all() }) ?? []).filter(\.isKeyPair)
         }
         Section {
             ForEach(fields, id: \.key) { field in input(field, provider) }
@@ -230,7 +230,7 @@ struct CloudTaskFields: View {
         }
         .task {
             let network = TrueNASNetworkManager.shared
-            providers = (try? await network.fetchCloudProviders()) ?? []
+            providers = (await optional("the cloud providers") { try await network.fetchCloudProviders() }) ?? []
             do { credentials = try await network.call(method: "cloudsync.credentials.query", as: [Draft].self) } catch { problem = error.localizedDescription }
         }
         .task(id: "\(draft.text("credentials")) \(provider?.name ?? "")") { await readBuckets() }

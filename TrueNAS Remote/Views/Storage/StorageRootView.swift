@@ -404,6 +404,7 @@ struct DiskDetailView: View {
     @State private var editing: DiskSettings?
     @State private var isWiping = false
     @State private var lock: DriveLock?
+    @State private var failures = LoadFailures()
     @State private var driveAction: DriveForm.Action?
 
     init(disk: Disk) { opened = disk }
@@ -524,6 +525,7 @@ struct DiskDetailView: View {
         .activityButton()
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
+        .loadFailures(failures)
         .accessNotice("disk.update")
         .task(id: disk.settings?.isSelfEncrypting) { await loadLock() }
         .sheet(item: $driveAction, onDismiss: { Task { await loadLock() } }) { DriveForm(action: $0, disk: disk, vm: vm) }
@@ -535,7 +537,7 @@ struct DiskDetailView: View {
     }
     private func loadLock() async {
         guard disk.settings?.isSelfEncrypting == true else { return }
-        lock = try? await TrueNASNetworkManager.shared.driveLock(name: disk.id)
+        lock = failures.extra("the drive's lock", await attempt { try await TrueNASNetworkManager.shared.driveLock(name: disk.id) }) ?? nil
     }
 
     private func formatBytes(_ b: Int64) -> String {

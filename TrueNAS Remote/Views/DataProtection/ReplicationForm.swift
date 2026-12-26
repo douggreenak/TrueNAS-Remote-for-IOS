@@ -276,8 +276,8 @@ struct ReplicationFields: View {
     private func load() async {
         let network = TrueNASNetworkManager.shared
         connections = await SSHCredential.connections()
-        snapshotTasks = (try? await network.fetchSnapshotTasks()) ?? []
-        let all = (try? await network.fetchDatasets()) ?? []
+        snapshotTasks = (await optional("the snapshot tasks") { try await network.fetchSnapshotTasks() }) ?? []
+        let all = (await optional("the datasets") { try await network.fetchDatasets() }) ?? []
         local = (Dataset.unlockedNames(in: all, of: .filesystem) + Dataset.unlockedNames(in: all, of: .volume)).sorted()
     }
 

@@ -136,7 +136,8 @@ struct CertificateDetailView: View {
     private func reload() async {
         await changed()
         let network = TrueNASNetworkManager.shared
-        if let id = entry["id"].int, let new = try? await network.fetchDraft("certificate", id: Int(id)) { entry = new }
+        guard let id = entry["id"].int else { return }
+        do { entry = try await network.fetchDraft("certificate", id: Int(id)) } catch is CancellationError {} catch { problem = error.localizedDescription }
     }
 
     private func confirmDeletion() {
@@ -335,7 +336,7 @@ struct CertificateForm: View {
                 curves = await network.fetchChoices("certificate.ec_curve_choices").map(\.value)
             case .acme:
                 servers = await network.fetchChoices("certificate.acme_server_choices")
-                providers = ((try? await network.call(method: "acme.dns.authenticator.query", as: [Draft].self)) ?? []).compactMap { entry in entry["id"].int.map { ($0, entry.text("name")) } }
+                providers = ((await optional("the DNS providers") { try await network.call(method: "acme.dns.authenticator.query", as: [Draft].self) }) ?? []).compactMap { entry in entry["id"].int.map { ($0, entry.text("name")) } }
             default: break
             }
         }

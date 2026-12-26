@@ -85,8 +85,8 @@ struct S3GrantsSection: View {
             }
         } header: { Text(title) } footer: { Text(footer) }
         .task {
-            users = (try? await TrueNASNetworkManager.shared.fetchUsers()) ?? []
-            groups = (try? await TrueNASNetworkManager.shared.fetchGroups()) ?? []
+            users = (await optional("the users") { try await TrueNASNetworkManager.shared.fetchUsers() }) ?? []
+            groups = (await optional("the groups") { try await TrueNASNetworkManager.shared.fetchGroups() }) ?? []
         }
     }
 
@@ -119,7 +119,7 @@ struct AccountPicker: View {
             if current.isEmpty { Text("Choose").tag("") }
             ForEach(names + (current.isEmpty || names.contains(current) ? [] : [current]), id: \.self) { Text($0).tag($0) }
         }
-        .task { names = ((try? await TrueNASNetworkManager.shared.fetchUsers()) ?? []).filter(include).map(\.username).sorted() }
+        .task { names = ((await optional("the users") { try await TrueNASNetworkManager.shared.fetchUsers() }) ?? []).filter(include).map(\.username).sorted() }
     }
 }
 
@@ -143,7 +143,7 @@ struct S3BucketFields: View {
             ValidatedField(key: "owner", errors: errors) { AccountPicker(title: "Owner", key: "owner", draft: $draft) }
             Toggle("Enabled", isOn: $draft.bool("enabled"))
         } footer: { Text("Names have 3 or more lowercase letters, digits, dots and dashes.") }
-        .task { datasets = Dataset.unlockedNames(in: (try? await TrueNASNetworkManager.shared.fetchDatasets()) ?? [], of: .filesystem) }
+        .task { datasets = Dataset.unlockedNames(in: (await optional("the datasets") { try await TrueNASNetworkManager.shared.fetchDatasets() }) ?? [], of: .filesystem) }
         Section {
             ValidatedField(key: "dataset", errors: errors) {
                 if exists {
@@ -264,9 +264,9 @@ private struct S3ServiceFields: View {
         } footer: { if listeners.isEmpty { Text("Programs cannot connect until you add an address.") } }
         .task {
             let network = TrueNASNetworkManager.shared
-            addresses = (try? await network.fetchDraft("s3.bindip_choices"))?.values.keys.sorted() ?? []
-            certificates = (try? await network.fetchCertificates()) ?? []
-            datasets = Dataset.unlockedNames(in: (try? await network.fetchDatasets()) ?? [], of: .filesystem)
+            addresses = (await optional("the addresses") { try await network.fetchDraft("s3.bindip_choices") })?.values.keys.sorted() ?? []
+            certificates = (await optional("the certificates") { try await network.fetchCertificates() }) ?? []
+            datasets = Dataset.unlockedNames(in: (await optional("the datasets") { try await network.fetchDatasets() }) ?? [], of: .filesystem)
         }
         Section {
             ValidatedField(key: "certificate", errors: errors) {

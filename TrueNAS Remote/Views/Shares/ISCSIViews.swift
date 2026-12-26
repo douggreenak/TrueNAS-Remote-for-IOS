@@ -79,7 +79,7 @@ struct ISCSIPortalFields: View {
         Section {
             ValidatedField(key: "comment", errors: errors) { TextField("Comment", text: $draft.text("comment")) }
         }
-        .task { addresses = (try? await TrueNASNetworkManager.shared.fetchDraft("iscsi.portal.listen_ip_choices"))?.values.keys.sorted() ?? [] }
+        .task { addresses = (await optional("the addresses") { try await TrueNASNetworkManager.shared.fetchDraft("iscsi.portal.listen_ip_choices") })?.values.keys.sorted() ?? [] }
         Section {
             ChoiceToggles(choices: all.map { ($0, $0 == "0.0.0.0" ? "Every IPv4 address" : $0 == "::" ? "Every IPv6 address" : $0) }, chosen: chosen)
             FieldErrorTexts(key: "listen", errors: errors)
@@ -188,7 +188,7 @@ struct ISCSIExtentFields: View {
             Toggle("Enabled", isOn: $draft.bool("enabled"))
             Toggle("Read-only", isOn: $draft.bool("ro"))
         }
-        .task { volumes = (try? await TrueNASNetworkManager.shared.fetchDraft("iscsi.extent.disk_choices"))?.values.keys.sorted() ?? [] }
+        .task { volumes = (await optional("the volumes") { try await TrueNASNetworkManager.shared.fetchDraft("iscsi.extent.disk_choices") })?.values.keys.sorted() ?? [] }
         Section {
             Picker("Stored in", selection: $draft.text("type")) { Text("Zvol").tag("DISK"); Text("File").tag("FILE") }
             if draft.text("type") == "FILE" {
@@ -497,8 +497,8 @@ struct ISCSISetupForm: View {
         .task {
             portal = vm.iscsiPortals.first?["id"].int
             let network = TrueNASNetworkManager.shared
-            volumes = (try? await network.fetchDraft("iscsi.extent.disk_choices"))?.values.keys.sorted() ?? []
-            parents = Dataset.unlockedNames(in: (try? await network.fetchDatasets()) ?? [], of: .filesystem)
+            volumes = (await optional("the volumes") { try await network.fetchDraft("iscsi.extent.disk_choices") })?.values.keys.sorted() ?? []
+            parents = Dataset.unlockedNames(in: (await optional("the datasets") { try await network.fetchDatasets() }) ?? [], of: .filesystem)
             if parent.isEmpty { parent = parents.first ?? "" }
         }
     }

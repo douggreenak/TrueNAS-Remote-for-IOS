@@ -189,8 +189,8 @@ struct SEDPasswordForm: View {
         }
         .task {
             let network = TrueNASNetworkManager.shared
-            if let current = try? await network.fetchDraft("system.advanced.config").text("sed_user"), !current.isEmpty { user = current }
-            isSet = try? await network.call(method: "system.advanced.sed_global_password_is_set", as: Bool.self)
+            if let current = await optional("the current settings", { try await network.fetchDraft("system.advanced.config").text("sed_user") }), !current.isEmpty { user = current }
+            isSet = await optional("whether a password is set") { try await network.call(method: "system.advanced.sed_global_password_is_set", as: Bool.self) }
         }
     }
 }
@@ -199,13 +199,15 @@ struct GPUForm: View {
     @State private var choices: [(slot: String, title: String, reason: String?)]?
     @State private var chosen: Set<String> = []
     @State private var original: Set<String> = []
+    @State private var problem: String?
     var body: some View {
         ServerForm(title: "Isolated GPUs", submitLabel: "Save", shownFields: [], canSubmit: chosen != original, isLong: true) {
             try await TrueNASNetworkManager.shared.send("system.advanced.update_gpu_pci_ids", [chosen.sorted()])
             Notices.shared.show("Restart the server to apply")
         } fields: { _ in
             Section {
-                if let choices {
+                if let problem { Text(problem).foregroundStyle(.red) }
+                else if let choices {
                     if choices.isEmpty { Text("No GPUs found").foregroundStyle(.secondary) }
                     ForEach(choices, id: \.slot) { gpu in
                         VStack(alignment: .leading, spacing: 4) {
@@ -219,9 +221,13 @@ struct GPUForm: View {
         }
         .task {
             let network = TrueNASNetworkManager.shared
-            original = Set((try? await network.fetchDraft("system.advanced.config"))?.strings("isolated_gpu_pci_ids") ?? [])
-            chosen = original
-            let found = (try? await network.fetchDraft("system.advanced.get_gpu_pci_choices")) ?? Draft()
+            let found: Draft
+            do {
+                // Saving replaces the whole list, so it must not start from an empty one.
+                original = Set(try await network.fetchDraft("system.advanced.config").strings("isolated_gpu_pci_ids"))
+                chosen = original
+                found = try await network.fetchDraft("system.advanced.get_gpu_pci_choices")
+            } catch { problem = error.localizedDescription; return }
             choices = found.values.sorted { $0.key < $1.key }.compactMap { title, value in
                 // 25.10 may give only the slot.
                 if let slot = value.string { return (slot, title, nil) }
@@ -237,20 +243,24 @@ struct SystemDatasetForm: View {
     @State private var pool = ""
     @State private var original: String?
     @State private var pools: [(value: String, title: String)] = []
+    @State private var problem: String?
     var body: some View {
         ServerForm(title: "System Dataset", submitLabel: "Move", shownFields: ["pool"], canSubmit: original != nil && pool != original && !pool.isEmpty) {
             try await TrueNASNetworkManager.shared.sendFollowing("systemdataset.update", [["pool": pool]], title: "Move system dataset")
             Notices.shared.show("System dataset moved")
         } fields: { errors in
             Section {
-                if original == nil { ProgressView() }
+                if let problem { Text(problem).foregroundStyle(.red) }
+                else if original == nil { ProgressView() }
                 else { ValidatedField(key: "pool", errors: errors) { NamePicker(title: "Pool", names: pools.map(\.value), name: $pool) } }
             } footer: { Text("Holds logs, reports and settings of SMB. SMB shares disconnect for a moment while it moves.") }
         }
         .task {
             pools = await TrueNASNetworkManager.shared.fetchChoices("systemdataset.pool_choices")
-            pool = (try? await TrueNASNetworkManager.shared.fetchDraft("systemdataset.config"))?.text("pool") ?? ""
-            original = pool
+            do {
+                pool = try await TrueNASNetworkManager.shared.fetchDraft("systemdataset.config").text("pool")
+                original = pool
+            } catch { problem = error.localizedDescription }
         }
     }
 }
@@ -291,7 +301,7 @@ struct KMIPForm: View {
         .task {
             let network = TrueNASNetworkManager.shared
             do { draft = try await network.fetchDraft("kmip.config"); original = draft } catch { problem = error.localizedDescription }
-            guard let found = try? await network.call(method: "certificate.query", as: [Draft].self) else { return }
+            guard let found = await optional("the certificates", { try await network.call(method: "certificate.query", as: [Draft].self) }) else { return }
             certificates = found.compactMap { entry in entry["id"].int.map { ($0, entry.text("name")) } }
             authorities = certificates
         }

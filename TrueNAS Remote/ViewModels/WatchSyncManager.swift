@@ -22,7 +22,17 @@ final class WatchSyncManager: NSObject {
         WCSession.default.activate()
     }
 
+    private var last: WatchPayload?
+
+    /// Sends the last state again in another temperature unit.
+    func use(_ unit: SettingsViewModel.TemperatureUnit) {
+        guard var payload = last else { return }
+        payload.isFahrenheit = unit == .fahrenheit
+        send(payload: payload)
+    }
+
     func send(payload: WatchPayload) {
+        last = payload
         guard WCSession.isSupported(),
               WCSession.default.activationState == .activated
         else { return }
@@ -59,6 +69,7 @@ final class WatchSyncManager {
     static let shared = WatchSyncManager()
     private init() {}
     func send(payload: WatchPayload) {}
+    func use(_ unit: SettingsViewModel.TemperatureUnit) {}
 }
 
 #endif
@@ -74,6 +85,7 @@ struct WatchPayload: Codable {
     var poolsOK:    Bool
     var alertCount: Int
     var tempC:      Double?     // CPU temperature °C; nil if reporting data not yet loaded
+    var isFahrenheit: Bool?     // the unit to show it in; nil from older versions of the app
     var pools:      [WatchPool]
     var timestamp:  Date
 }

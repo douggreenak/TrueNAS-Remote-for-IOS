@@ -41,6 +41,7 @@ struct PermissionsView: View {
             }
         }
         .accessNotice("filesystem.setacl")
+        .loadFailures(failures, shownInPlace: ["permissions"])
         .errorAlert($errorMessage)
     }
 
@@ -95,7 +96,7 @@ struct PermissionsView: View {
         async let found = attempt { try await network.fetchACLPresets(path: path) }
         if let value = failures.value("permissions", await attempt { try await network.fetchACL(path: path) }) { acl = value }
         // Without presets the list can still be edited by hand.
-        if case .success(let value) = await found { presets = value }
+        if let value = failures.extra("the presets", await found) { presets = value }
     }
 }
 

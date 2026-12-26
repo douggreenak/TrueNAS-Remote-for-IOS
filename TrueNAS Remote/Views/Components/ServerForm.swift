@@ -96,7 +96,9 @@ struct ServerForm<Fields: View>: View {
                 }
             }
             .interactiveDismissDisabled(isSubmitting)
+            .loadFailures(FormLoads.shared.failures)
         }
+        .onDisappear { FormLoads.shared.clear() }
         .environment(\.formIsClosing, isClosing)
         .presentationDetents(isLong ? [.large] : [.medium, .large])
     }

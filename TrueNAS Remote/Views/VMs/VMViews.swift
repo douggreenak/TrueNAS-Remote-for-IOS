@@ -418,9 +418,9 @@ struct VMWizard: View {
         }
         .task {
             let network = TrueNASNetworkManager.shared
-            parents = (try? await network.fetchFilesystemNames()) ?? []
-            zvols = ((try? await network.fetchDraft("vm.device.disk_choices"))?.values ?? [:]).map { ($0.key, $0.value.string ?? $0.key) }.sorted { $0.1 < $1.1 }
-            networks = ((try? await network.fetchDraft("vm.device.nic_attach_choices"))?.values ?? [:]).sorted { $0.key < $1.key }.flatMap { $0.value.strings }
+            parents = (await optional("the datasets") { try await network.fetchFilesystemNames() }) ?? []
+            zvols = ((await optional("the volumes") { try await network.fetchDraft("vm.device.disk_choices") })?.values ?? [:]).map { ($0.key, $0.value.string ?? $0.key) }.sorted { $0.1 < $1.1 }
+            networks = ((await optional("the networks") { try await network.fetchDraft("vm.device.nic_attach_choices") })?.values ?? [:]).sorted { $0.key < $1.key }.flatMap { $0.value.strings }
             if disk.text("zvol_name").isEmpty, let first = parents.first { disk["zvol_name"] = .string("\(first)/\(draft.text("name"))") }
             if adapter["nic_attach"] == .null, let first = networks.first { adapter["nic_attach"] = .string(first) }
         }

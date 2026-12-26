@@ -8,6 +8,7 @@ struct PoolDetailView: View {
     @State private var isExporting = false
     @State private var isAdding = false
     @State private var isUpgraded: Bool?
+    @State private var failures = LoadFailures()
     @Environment(\.dismiss) private var dismiss
 
     // Always read from the live ViewModel so disk enrichment (model/serial/temp)
@@ -134,8 +135,9 @@ struct PoolDetailView: View {
         .errorAlert(Bindable(vm).errorMessage)
         .task {
             await vm.refresh()
-            isUpgraded = try? await TrueNASNetworkManager.shared.isPoolUpgraded(id: pool.id)
+            await checkUpgrade()
         }
+        .loadFailures(failures)
         .accessNotice("pool.export")
         .confirmation($pending)
         .sheet(isPresented: $isAdding) { PoolWizard(pool: livePool, vm: vm) }
@@ -147,6 +149,10 @@ struct PoolDetailView: View {
         } message: {
             Text("A scrub will check all data on \"\(livePool.name)\" for errors. This may take hours.")
         }
+    }
+
+    private func checkUpgrade() async {
+        isUpgraded = failures.extra("whether the pool can be upgraded", await attempt { try await TrueNASNetworkManager.shared.isPoolUpgraded(id: pool.id) })
     }
 
     private var management: some View {
@@ -186,7 +192,7 @@ struct PoolDetailView: View {
                                             button: "Upgrade") {
                         Task {
                             await vm.changeDisk("\(pool.name) upgraded") { try await $0.upgradePool(id: pool.id) }
-                            isUpgraded = try? await TrueNASNetworkManager.shared.isPoolUpgraded(id: pool.id)
+                            await checkUpgrade()
                         }
                     }
                 }

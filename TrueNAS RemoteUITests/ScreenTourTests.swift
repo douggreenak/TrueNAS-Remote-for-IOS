@@ -22,9 +22,18 @@ final class ScreenTourTests: XCTestCase {
              suffix: "-large")
     }
 
+    /// Xcode's log of every element it looks at would go through the app's output. On GitHub's Macs that was
+    /// millions of lines, and the app stopped answering while it waited to write them.
+    @MainActor
+    private func quietApp() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["OS_ACTIVITY_DT_MODE"] = "NO"
+        return app
+    }
+
     @MainActor
     private func tour(arguments: [String] = [], suffix: String = "") {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"] + arguments
         app.launch()
         for screen in screens {
@@ -39,7 +48,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testRunningJobShowsProgress() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         open("Data Protection", in: app)
@@ -65,7 +74,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testOfflineBanner() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES", "-demoScenario", "offline"]
         app.launch()
         XCTAssertTrue(app.buttons["Retry"].firstMatch.waitForExistence(timeout: 5))
@@ -77,7 +86,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testUnverifiedCertificateAsks() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES", "-demoScenario", "untrusted"]
         app.launch()
         XCTAssertTrue(app.alerts["Unverified Certificate"].waitForExistence(timeout: 5))
@@ -89,7 +98,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testFailedLoadsAreShown() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES", "-demoScenario", "error"]
         app.launch()
         open("Shares", in: app)
@@ -102,9 +111,46 @@ final class ScreenTourTests: XCTestCase {
         add(shot)
     }
 
+    /// Forms and charts say which part is missing, and the GPU form does not start from an empty list.
+    @MainActor
+    func testMissingPartsAreShown() {
+        let app = launchDemo("-demoFailing", "system.advanced.config,pool.dataset.query,reporting.get_data,update.config")
+        open("System", in: app)
+        hittable("Update", in: app)?.tap()
+        XCTAssertTrue(app.staticTexts["Could not load the update settings"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("Missing-Update", app)
+        hittable("Settings", in: app)?.tap()
+        let gpus = app.buttons["Isolated GPUs"]
+        XCTAssertTrue(app.buttons["Web Interface"].waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<5 where !canTap(gpus, in: app) { app.swipeUp() }
+        gpus.tap()
+        let form = app.navigationBars["Isolated GPUs"]
+        XCTAssertTrue(app.staticTexts["Demo error for system.advanced.config"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(form.buttons["Save"].isEnabled)
+        XCTAssertEqual(app.switches.count, 0)
+        attach("Missing-GPUs", app)
+        form.buttons["Cancel"].tap()
+        XCTAssertTrue(form.waitForNonExistence(timeout: 10))
+
+        open("Data Protection", in: app)
+        let row = app.staticTexts["tank/media"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+        row.tap()
+        XCTAssertTrue(app.staticTexts["Could not load the datasets"].waitForExistence(timeout: 10), app.debugDescription)
+        attach("Missing-Datasets", app)
+        app.navigationBars["Edit Snapshot Task"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Edit Snapshot Task"].waitForNonExistence(timeout: 10))
+
+        open("Dashboard", in: app)
+        app.swipeUp(velocity: .slow)   // the warnings cover the lower cards
+        hittable("CPU", in: app)?.tap()
+        XCTAssertTrue(app.staticTexts["Could not load CPU history"].waitForExistence(timeout: 15), app.debugDescription)
+        attach("Missing-CPU", app)
+    }
+
     @MainActor
     func testSignInAsksForACode() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         open("App Settings", in: app)
@@ -139,7 +185,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testEmptyListSaysSo() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES", "-demoScenario", "empty"]
         app.launch()
         open("Shares", in: app)
@@ -152,7 +198,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testSearchNarrowsAList() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         open("Shares", in: app)
@@ -171,7 +217,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testDisablingAShareAsksFirst() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         open("Shares", in: app)
@@ -187,7 +233,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testReadOnlyAccountCannotToggleShares() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES", "-demoScenario", "readonly"]
         app.launch()
         open("Shares", in: app)
@@ -202,7 +248,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testRejectedValueIsShownByItsField() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         open("Datasets", in: app)
@@ -226,7 +272,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testJobsAndAlertsOpenFromAnyScreen() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         open("Network", in: app)
@@ -252,7 +298,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testSearchOpensTheMatchingTab() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Browse"].waitForExistence(timeout: 30))
@@ -277,7 +323,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testDashboardCardsLinkAndHide() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["health"].firstMatch.waitForExistence(timeout: 30), app.debugDescription)
@@ -307,7 +353,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     func testDatasetFormsAndSnapshots() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"]
         app.launch()
         open("Datasets", in: app)
@@ -1644,7 +1690,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor
     private func launchDemo(_ more: String...) -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-demoMode", "YES"] + more
         app.launch()
         return app
